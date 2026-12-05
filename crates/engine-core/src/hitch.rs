@@ -56,6 +56,18 @@ pub enum Count {
     Surfaces,
     Buffers,
     Shaders,
+    /// The time texture creations took (`CreateTexture`/`CreateCubeTexture`, the backend's texture included), on main
+    /// and on the game's other threads (ns): two clock reads a texture, which costs far more.
+    TextureCreateNsMain,
+    TextureCreateNsOther,
+    /// Native drawing's hand-overs (the model takes a section's changes and its packets go into the stream: at the
+    /// section's end and at each boundary), their time on main and on the game's other threads (ns), the
+    /// boundaries among them (a reach of the device state inside a section, from any thread) and the packets'
+    /// bytes.
+    NativeHandOverNsMain,
+    NativeHandOverNsOther,
+    NativeBoundaries,
+    NativePacketBytes,
     /// Bytes the game uploaded into textures and surfaces, and into vertex and index buffers.
     TextureBytes,
     BufferBytes,
@@ -337,6 +349,13 @@ impl Drop for Span {
 #[inline]
 pub fn span(c: Count) -> Span {
     Span(timed_here().then(|| (c, std::time::Instant::now())))
+}
+
+/// Times work on any thread until the returned span is dropped: into `main` on main's side, `other` on another game
+/// thread ([`side`]). Nothing with the log off.
+#[inline]
+pub fn span_on_any(main: Count, other: Count) -> Span {
+    Span(on().then(|| (side(main, other), std::time::Instant::now())))
 }
 
 thread_local! {

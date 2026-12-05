@@ -783,6 +783,10 @@ fn hand_over(state: &mut DeviceState, count: bool) {
     let Some(n) = o.native.as_deref_mut() else {
         return;
     };
+    let _timed = engine_core::hitch::span_on_any(
+        engine_core::hitch::Count::NativeHandOverNsMain,
+        engine_core::hitch::Count::NativeHandOverNsOther,
+    );
     let mut busy = false;
     if n.rec.model_pending() {
         if let Some(d) = o.devices.get_mut(&n.device) {
@@ -796,6 +800,10 @@ fn hand_over(state: &mut DeviceState, count: bool) {
         let packets = n.rec.packets();
         if !packets.is_empty() {
             crate::d3d9real::submit_packets(real, n.device, packets);
+            engine_core::hitch::add(
+                engine_core::hitch::Count::NativePacketBytes,
+                packets.len() as u64,
+            );
             n.chunks += 1;
         }
         n.rec.clear_packets();
@@ -804,6 +812,7 @@ fn hand_over(state: &mut DeviceState, count: bool) {
     let here = engine_core::native_draw::in_section();
     if busy && count {
         n.boundaries[usize::from(!here)] += 1;
+        engine_core::hitch::one(engine_core::hitch::Count::NativeBoundaries);
     }
     n.reload = n.reload.max(if here { 1 } else { 2 });
 }

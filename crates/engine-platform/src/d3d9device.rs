@@ -1208,6 +1208,10 @@ fn fwd_create_texture(
     out: Ptr,
     shared: u32,
 ) -> u32 {
+    let _timed = engine_core::hitch::span_on_any(
+        engine_core::hitch::Count::TextureCreateNsMain,
+        engine_core::hitch::Count::TextureCreateNsOther,
+    );
     let model = create_texture(
         e, this, width, height, levels, usage, format, pool, out, shared,
     );
@@ -1243,6 +1247,10 @@ fn fwd_create_cube_texture(
     out: Ptr,
     shared: u32,
 ) -> u32 {
+    let _timed = engine_core::hitch::span_on_any(
+        engine_core::hitch::Count::TextureCreateNsMain,
+        engine_core::hitch::Count::TextureCreateNsOther,
+    );
     let model = create_cube_texture(e, this, edge, levels, usage, format, pool, out, shared);
     if model == D3D_OK {
         let texture = e.mem.u32(out.addr());

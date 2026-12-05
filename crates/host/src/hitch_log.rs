@@ -846,6 +846,8 @@ impl Frame {
             (Count::LoadFinishNs, "finishing background loads on main"),
             (Count::HavokNsMain, "in the physics update"),
             (Count::ScriptNsMain, "running scripts"),
+            (Count::TextureCreateNsMain, "creating textures"),
+            (Count::NativeHandOverNsMain, "handing native packets over"),
         ] {
             let ns = self.g(count);
             if ns > 0 {
@@ -1266,6 +1268,42 @@ impl Frame {
         put(
             g(Count::Textures),
             format!("{} textures created", g(Count::Textures)),
+        );
+        put(
+            g(Count::TextureCreateNsMain) / TENTH_MS,
+            format!(
+                "main creating textures {:.1} ms",
+                ms(g(Count::TextureCreateNsMain))
+            ),
+        );
+        put(
+            g(Count::TextureCreateNsOther) / TENTH_MS,
+            format!(
+                "other threads creating textures {:.1} ms",
+                ms(g(Count::TextureCreateNsOther))
+            ),
+        );
+        put(
+            g(Count::NativeHandOverNsMain) / TENTH_MS,
+            format!(
+                "main handing native packets over {:.1} ms",
+                ms(g(Count::NativeHandOverNsMain))
+            ),
+        );
+        put(
+            g(Count::NativeHandOverNsOther) / TENTH_MS,
+            format!(
+                "other threads handing native packets over {:.1} ms",
+                ms(g(Count::NativeHandOverNsOther))
+            ),
+        );
+        put(
+            g(Count::NativeBoundaries),
+            format!("{} native section boundaries", g(Count::NativeBoundaries)),
+        );
+        put(
+            g(Count::NativePacketBytes),
+            format!("{} of native packets", bytes(g(Count::NativePacketBytes))),
         );
         put(
             g(Count::Surfaces),
@@ -2570,6 +2608,41 @@ mod tests {
         let l = f.line();
         assert!(!l.contains("Havok reference changes"), "{l}");
         assert!(!l.contains("Havok world lock"), "{l}");
+    }
+
+    /// Texture creations' time is in the work, main's and the other threads' apart, and main's names the cause.
+    #[test]
+    fn the_line_says_the_time_textures_took_to_create() {
+        let mut f = frame();
+        f.game[Count::Textures as usize] = 12;
+        f.game[Count::TextureCreateNsMain as usize] = 30_000_000;
+        f.game[Count::TextureCreateNsOther as usize] = 4_500_000;
+        let l = f.line();
+        assert!(
+            l.contains(
+                "12 textures created, main creating textures 30.0 ms, other threads creating textures 4.5 ms"
+            ),
+            "{l}"
+        );
+        assert!(l.contains("30 ms creating textures"), "{l}");
+    }
+
+    /// Native drawing's hand-overs: main's and the other threads' time, the boundaries and the packets' bytes.
+    #[test]
+    fn the_line_says_native_drawing_hand_overs() {
+        let mut f = frame();
+        f.game[Count::NativeHandOverNsMain as usize] = 12_000_000;
+        f.game[Count::NativeHandOverNsOther as usize] = 200_000;
+        f.game[Count::NativeBoundaries as usize] = 7;
+        f.game[Count::NativePacketBytes as usize] = 3 << 20;
+        let l = f.line();
+        assert!(
+            l.contains(
+                "main handing native packets over 12.0 ms, other threads handing native packets over 0.2 ms, 7 native section boundaries, 3.0 MB of native packets"
+            ),
+            "{l}"
+        );
+        assert!(l.contains("12 ms handing native packets over"), "{l}");
     }
 
     /// The line: the frame against the typical one, big from 16 ms, the place, the stages, only the counts that are
