@@ -1,0 +1,38 @@
+version: 3
+language: en-US
+inheritance: false
+reviews:
+  behavior:
+    profile: chill
+    auto_approvals:
+      enabled: false
+    code_guidelines:
+      enabled: true
+      filePatterns:
+        - "CONTRIBUTING.md"
+  auto_review:
+    enabled: false
+    incremental_review: false
+    drafts: false
+  output:
+    review_info: false
+    review_details: false
+    summary:
+      placement: "off"
+    walkthrough:
+      collapse: true
+      review_status: false
+      changed_files_summary: false
+      related_issues: false
+      related_prs: false
+    metadata:
+      labels:
+        mode: "off"
+      reviewers:
+        mode: "off"
+  tools:
+    clippy:
+      enabled: false
+fun:
+  in_progress_fortune: false
+  art: false
