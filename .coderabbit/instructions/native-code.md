@@ -16,3 +16,4 @@ paths:
 - Flag relabels (functions that only wrap `e.call` to native siblings instead of using `typed_call!`) and modules that still call `x87_*` helpers while their comments claim native float math.
 - Reuse a family's existing helpers instead of duplicating them in a new module.
 - Doc comments naming calling conventions or control flow must be accurate (`CALL` + `RET` is not a tail call; `RET n` is not `cdecl`).
+- Where a doc comment gives a field offset, its words must name the field at that offset in the struct layout, when the repository declares one.
