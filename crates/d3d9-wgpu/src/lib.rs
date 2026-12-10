@@ -42,6 +42,7 @@ pub mod gpu_times;
 pub mod graph;
 mod lighting_ahead;
 pub mod loading;
+pub mod native_tier;
 mod prepare;
 mod pso_cache;
 pub mod ramp;

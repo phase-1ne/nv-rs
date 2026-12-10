@@ -1488,7 +1488,7 @@ pub struct Device {
     /// a draw reads a word for each of its samplers instead of making and hashing each key.
     sampler_keys: Vec<SamplerKey>,
     sampler_ids: Map<SamplerKey, u32>,
-    groups: Map<GroupKey, wgpu::BindGroup>,
+    groups: crate::pso_cache::PsoCache<GroupKey, wgpu::BindGroup>,
     blit: Map<(wgpu::TextureFormat, bool), wgpu::RenderPipeline>,
     blit_layout: Option<wgpu::BindGroupLayout>,
     /// The game's brightness ([`crate::ramp`]): its last gamma ramp as the copy into the window's
@@ -1547,6 +1547,8 @@ pub struct Device {
     target_copies: Map<u64, Arc<Tex>>,
     /// Aliased physical texture pool backing transient render-graph scratch targets across frames.
     transient_pool: crate::graph::TransientPool<Tex>,
+    /// Capability-gated native submission tier (active only when `NV_NATIVE_RENDERER=1`).
+    native_tier: Option<crate::native_tier::NativeTier>,
     /// Textures and surfaces destroyed since the last `Present`, by id: the cached bind groups and
     /// depth stand-ins that hold them are dropped then ([`Device::purge_destroyed`]).
     destroyed: HashSet<u64>,
@@ -2227,12 +2229,23 @@ impl Device {
         });
         // The registers from storage only when asked for and possible: otherwise the ring and its
         // group are made as without the switch, and nothing else is made.
-        let storable =
-            storage_regs_possible(adapter.get_downlevel_capabilities().flags, &device.limits());
-        let storage_on =
-            storable && std::env::var("NV_WGPU_STORAGE_REGS").is_ok_and(|v| v.trim() == "1");
+        let native_on = crate::native_tier::env_enabled();
+        let downlevel_flags = adapter.get_downlevel_capabilities().flags;
+        let storable = storage_regs_possible(downlevel_flags, &device.limits());
+        let storage_on = storable
+            && (native_on || std::env::var("NV_WGPU_STORAGE_REGS").is_ok_and(|v| v.trim() == "1"));
         let (ring_buffer, ring_group) = register_ring(&device, &uniform_layout, storage_on);
         let storage_regs_gpu = storage_on.then(|| StorageRegs::new(&device, &ring_buffer));
+        let native_tier = native_on.then(|| {
+            let caps = crate::native_tier::Capabilities::negotiate(
+                features,
+                downlevel_flags,
+                &device.limits(),
+                storage_on,
+                crate::native_tier::TierOverrides::from_env(),
+            );
+            crate::native_tier::NativeTier::new(&device, caps)
+        });
         let stage_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("upload stage"),
             size: STAGE,
@@ -2308,12 +2321,15 @@ impl Device {
             storable,
             storage_regs_gpu,
             table: Vec::new(),
-            merge_draws: std::env::var("NV_WGPU_MERGE_DRAWS").is_ok_and(|v| v.trim() == "1")
+            merge_draws: native_on
+                || std::env::var("NV_WGPU_MERGE_DRAWS").is_ok_and(|v| v.trim() == "1")
                 || std::env::var("NV_WGPU_SORT_DRAWS")
                     .is_ok_and(|v| v.trim() == "1" || v.trim() == "pass"),
-            sort_draws: std::env::var("NV_WGPU_SORT_DRAWS")
-                .is_ok_and(|v| v.trim() == "1" || v.trim() == "pass"),
-            across: std::env::var("NV_WGPU_SORT_DRAWS").is_ok_and(|v| v.trim() == "pass"),
+            sort_draws: native_on
+                || std::env::var("NV_WGPU_SORT_DRAWS")
+                    .is_ok_and(|v| v.trim() == "1" || v.trim() == "pass"),
+            across: native_on
+                || std::env::var("NV_WGPU_SORT_DRAWS").is_ok_and(|v| v.trim() == "pass"),
             held_after: Vec::new(),
             held: Vec::new(),
             held_index: Map::default(),
@@ -2376,7 +2392,7 @@ impl Device {
             samplers: Map::default(),
             sampler_keys: Vec::new(),
             sampler_ids: Map::default(),
-            groups: Map::default(),
+            groups: crate::pso_cache::PsoCache::with_capacity(8192),
             blit: Map::default(),
             blit_layout: None,
             ramp: None,
@@ -2405,6 +2421,7 @@ impl Device {
             hdr_watch: bright::Watch::new(),
             target_copies: Map::default(),
             transient_pool: crate::graph::TransientPool::new(),
+            native_tier,
             destroyed: HashSet::new(),
             next_id: 1,
             buffers_made: 0,
@@ -2851,6 +2868,11 @@ impl Device {
             self.objects.insert(h, Obj::Surface(s));
             surfaces.push(h);
         }
+        if !cube {
+            if let Some(tier) = self.native_tier.as_mut() {
+                let _ = tier.bindless.register(texture);
+            }
+        }
         self.objects.insert(texture, Obj::Texture(tex, surfaces));
     }
 
@@ -3065,6 +3087,9 @@ impl Device {
         }
         match self.objects.remove(&object) {
             Some(Obj::Texture(t, surfaces)) => {
+                if let Some(tier) = self.native_tier.as_mut() {
+                    tier.bindless.unregister(object);
+                }
                 if let Some(c) = self.target_copies.remove(&t.id) {
                     self.destroyed.insert(c.id);
                 }
@@ -4990,12 +5015,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     }));
             }
             self.empty_groups[k].clone().expect("made above")
-        } else if let Some(g) = self.groups.get(key) {
+        } else if let Some(g) = self.groups.get_mut(key) {
             g.clone()
         } else {
-            if self.groups.len() > 8192 {
-                self.groups.clear();
-            }
             let mut views = Vec::new();
             let mut samps = Vec::new();
             for (&((binding, dim, _), slot), e) in samplers.iter().zip(key) {
@@ -12197,6 +12219,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         }
         self.flush();
         self.transient_pool.begin_frame();
+        if let Some(tier) = self.native_tier.as_mut() {
+            tier.begin_frame();
+        }
         // The HDR watch's reads of this frame, mapped once their submit has run.
         if let Some(job) = self.hdr_watch.map_to_ask() {
             self.on_queue(move |_| job());
@@ -12701,6 +12726,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         self.groups.clear();
         self.depth_parts.clear();
         self.transient_pool.clear();
+        if let Some(tier) = self.native_tier.as_mut() {
+            tier.reset();
+        }
         for h in std::mem::take(&mut self.back_buffers) {
             self.objects.remove(&h);
         }
@@ -12967,7 +12995,7 @@ fn open(
     } else {
         wanted
     };
-    let wanted = wanted | gpu_times::wanted_features();
+    let wanted = wanted | gpu_times::wanted_features() | crate::native_tier::WANTED_FEATURES;
     let features = adapter.features() & wanted;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("d3d9-wgpu"),

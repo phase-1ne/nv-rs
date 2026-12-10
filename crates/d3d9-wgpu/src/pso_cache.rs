@@ -3,6 +3,7 @@
 //! incrementally without full-cache rebuild hitches.
 
 use crate::fxhash::Map;
+use std::borrow::Borrow;
 use std::hash::Hash;
 
 /// Default maximum cached render pipelines before incremental cold eviction begins.
@@ -68,12 +69,34 @@ impl<K: Eq + Hash + Clone, V> PsoCache<K, V> {
     }
 
     #[inline]
-    pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+    pub(crate) fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
         let &slot = self.index.get(key)?;
         self.stats.hits += 1;
         let entry = self.entries[slot].as_mut()?;
         entry.score = entry.score.saturating_add(1).min(MAX_SCORE);
         Some(&mut entry.value)
+    }
+
+    pub(crate) fn retain<F>(&mut self, mut keep: F)
+    where
+        F: FnMut(&K, &V) -> bool,
+    {
+        for (slot, cell) in self.entries.iter_mut().enumerate() {
+            let drop_it = match cell.as_ref() {
+                Some(entry) => !keep(&entry.key, &entry.value),
+                None => false,
+            };
+            if drop_it {
+                if let Some(removed) = cell.take() {
+                    self.index.remove(&removed.key);
+                    self.free.push(slot);
+                }
+            }
+        }
     }
 
     /// Inserts or replaces `key`. When at capacity, evicts cold entries via a clock sweep
