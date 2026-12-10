@@ -1425,8 +1425,8 @@ pub struct Device {
         ),
     >,
     /// The pipelines by key (none: refused), each with the plane states its draws were listed
-    /// with this run (bit 0 none on, bit 1 one on; [`clip_code`]).
-    pipelines: Map<PipeKey, (Option<Pipe>, u8)>,
+    /// with this run (bit 0 none on, bit 1 one on; [`clip_code`]), bounded by incremental LRU eviction.
+    pipelines: crate::pso_cache::PsoCache<PipeKey, (Option<Pipe>, u8)>,
     /// The last draw's pipeline key and pipeline, each stage's sampler group's key and group
     /// (the pixel shader's first), its vertex link; the vertex links by shader and declaration;
     /// what the open pass was given.
@@ -1545,6 +1545,8 @@ pub struct Device {
     /// The copies of textures a draw samples while drawing into them, by the texture's id
     /// ([`Device::copy_for_sampling`]).
     target_copies: Map<u64, Arc<Tex>>,
+    /// Aliased physical texture pool backing transient render-graph scratch targets across frames.
+    transient_pool: crate::graph::TransientPool<Tex>,
     /// Textures and surfaces destroyed since the last `Present`, by id: the cached bind groups and
     /// depth stand-ins that hold them are dropped then ([`Device::purge_destroyed`]).
     destroyed: HashSet<u64>,
@@ -2330,7 +2332,7 @@ impl Device {
             blocks: [0; 4],
             block_fregs: [0; 2],
             sampler_layouts: Map::default(),
-            pipelines: Map::default(),
+            pipelines: crate::pso_cache::PsoCache::new(),
             last_pipeline: None,
             last_groups: [(Vec::new(), None), (Vec::new(), None)],
             empty_groups: [None, None],
@@ -2402,6 +2404,7 @@ impl Device {
             reduce: Map::default(),
             hdr_watch: bright::Watch::new(),
             target_copies: Map::default(),
+            transient_pool: crate::graph::TransientPool::new(),
             destroyed: HashSet::new(),
             next_id: 1,
             buffers_made: 0,
@@ -4131,21 +4134,34 @@ impl Device {
     /// next pass loads the targets again. One scratch texture is kept for each such texture.
     fn copy_for_sampling(&mut self, t: &Arc<Tex>) -> Option<Arc<Tex>> {
         self.end_pass();
-        let copy = match self.target_copies.get(&t.id) {
-            Some(c) => c.clone(),
-            None => {
-                let c = self.new_texture(
-                    t.width,
-                    t.height,
-                    t.levels,
-                    t.format.d3d,
-                    t.cube,
-                    false,
-                    t.samples,
-                )?;
-                self.target_copies.insert(t.id, c.clone());
+        let copy = if let Some(c) = self.target_copies.get(&t.id) {
+            c.clone()
+        } else {
+            let spec = crate::graph::TargetSpec {
+                width: t.width,
+                height: t.height,
+                levels: t.levels,
+                format: t.format.wgpu,
+                samples: t.samples,
+                cube: t.cube,
+                usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            };
+            let (w, h, lv, d3d, cube, samp) =
+                (t.width, t.height, t.levels, t.format.d3d, t.cube, t.samples);
+            let mut created = None;
+            let pooled = self.transient_pool.acquire(spec, || None);
+            let c = if let Some(c) = pooled {
                 c
+            } else {
+                let fresh = self.new_texture(w, h, lv, d3d, cube, false, samp)?;
+                created = Some(fresh.clone());
+                fresh
+            };
+            if let Some(fresh) = created {
+                let _ = self.transient_pool.acquire(spec, || Some(fresh));
             }
+            self.target_copies.insert(t.id, c.clone());
+            c
         };
         let layers = if t.cube { 6 } else { 1 };
         for level in 0..t.levels {
@@ -6307,11 +6323,6 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                     (p.clone(), new)
                 }
                 None => {
-                    // Bounded: render states with continuous values (depth bias) could grow
-                    // it without end.
-                    if self.pipelines.len() >= 4096 {
-                        self.pipelines.clear();
-                    }
                     let sampler_keys: Vec<(u32, u8, bool)> =
                         samplers.iter().map(|(k, _)| *k).collect();
                     let p = self.make_pipeline(
@@ -12185,6 +12196,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             frame_texture = Some(t);
         }
         self.flush();
+        self.transient_pool.begin_frame();
         // The HDR watch's reads of this frame, mapped once their submit has run.
         if let Some(job) = self.hdr_watch.map_to_ask() {
             self.on_queue(move |_| job());
@@ -12688,6 +12700,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         self.counting = None;
         self.groups.clear();
         self.depth_parts.clear();
+        self.transient_pool.clear();
         for h in std::mem::take(&mut self.back_buffers) {
             self.objects.remove(&h);
         }

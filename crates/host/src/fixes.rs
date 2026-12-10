@@ -1485,6 +1485,8 @@ fn parse_limit(value: &str, source: &str) -> Result<u32, String> {
 /// before the game's first frame (EXTENDER-HOOKS R1). Each exe address has one implementation
 /// for the whole run.
 pub fn install(e: &mut Engine, choice: &Choice) {
+    engine::native_renderer::set_vanilla(choice.preset == Preset::Vanilla);
+    engine::native_renderer::set_recording(std::env::var_os("NV_D3D9_RECORD").is_some());
     crate::uncap::set_frame_limit(choice.frame_limit);
     crate::uncap::set_menu_frame_limit(choice.bound_menu_frame_limit());
     // The crash and leak fixes install part by part, each by its own switch.
