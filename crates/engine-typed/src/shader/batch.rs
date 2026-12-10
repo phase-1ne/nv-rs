@@ -449,6 +449,40 @@ pub fn render_pass(
     capture::set_own_at(e, RENDERING_PASS, pass.addr());
     let geometry = e.get(pass, RenderPass::pGeometry);
     let shader = e.get(geometry, NiGeometry::m_spShader);
+    if crate::draw::extract::is_active() {
+        let is_plain = e.get(geometry, NiGeometry::m_spSkinInstance).is_null()
+            && geometry_word(e, geometry.addr(), slot::OWN_A) == 0
+            && geometry_word(e, geometry.addr(), slot::OWN_B) == 0;
+        if is_plain {
+            let flags = (low8(first) != 0, low8(second) != 0, low8(third) != 0);
+            if crate::draw::extract::try_extract_or_capture(
+                e,
+                pass,
+                pass_type,
+                geometry,
+                shader,
+                flags,
+                |e| render_pass_reference(e, pass, pass_type, first, second, third),
+            ) {
+                return;
+            }
+        } else {
+            crate::draw::extract::flush(e);
+        }
+    }
+    render_pass_reference(e, pass, pass_type, first, second, third);
+}
+
+fn render_pass_reference(
+    e: &mut Engine,
+    pass: Ptr<RenderPass>,
+    pass_type: u32,
+    first: u32,
+    second: u32,
+    third: u32,
+) {
+    let geometry = e.get(pass, RenderPass::pGeometry);
+    let shader = e.get(geometry, NiGeometry::m_spShader);
     let mut begun = false;
     if capture::own_at::<u32>(e, CURRENT_PASS_TYPE) != pass_type
         || pass_type == 0x2f6

@@ -466,6 +466,24 @@ pub(super) fn first_device_in(r: &Real) -> Option<u32> {
     r.devices.first().map(|(d, _)| *d)
 }
 
+/// Submits a frame-boundary 64-bit SoA [`Cmd::NativeScene`] payload directly into the active
+/// stream under the device lock, without mutating the D3D9 device model state.
+pub(crate) fn submit_native_scene(e: &mut Engine, payload: &[u8]) -> bool {
+    let _device = engine_core::real_threads::device_guard(e);
+    let Some(device) = first_device(e) else {
+        return false;
+    };
+    if let Some(mut s) = sink_of(e) {
+        s.submit_now(Cmd::NativeScene {
+            device,
+            payload: Data::Bytes(payload),
+        });
+        true
+    } else {
+        false
+    }
+}
+
 /// A native section's packets for `device` into main's stream (B.10: ahead of whatever comes
 /// next), when the backend has the device.
 pub(super) fn submit_packets(r: &mut Real, device: u32, packets: &[u8]) {
@@ -618,6 +636,7 @@ pub fn forget(e: &mut Engine, object: u32) {
         None => false,
     };
     if r.forwarded.remove(&object) || device {
+        engine_core::native_renderer::bump_destroy_gen();
         if let Some(s) = r.stream.as_mut() {
             s.submit(Cmd::Destroy { object });
         }
@@ -1473,6 +1492,8 @@ pub fn device_created(
     let behavior = behavior | MULTITHREADED;
     let create = |e: &mut Engine| {
         super::d3d9items::bump_epoch();
+        engine_core::native_renderer::register_submitter(submit_native_scene);
+        engine_core::native_renderer::bump_destroy_gen();
         call(
             e,
             Cmd::CreateDevice {
@@ -1573,6 +1594,7 @@ pub fn device_reset(
         },
     };
     super::d3d9items::bump_epoch();
+    engine_core::native_renderer::bump_destroy_gen();
     record(
         e,
         this,

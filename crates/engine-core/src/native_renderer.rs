@@ -5,6 +5,40 @@
 use crate::typed::FamilyId;
 use crate::Engine;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed};
+use std::sync::OnceLock;
+
+/// Hook registered by `engine-platform` to push a [`d3d9_stream::Cmd::NativeScene`] payload
+/// straight into the D3D9 command stream under the device lock.
+type SceneSubmitFn = fn(&mut Engine, &[u8]) -> bool;
+static SCENE_SUBMITTER: OnceLock<SceneSubmitFn> = OnceLock::new();
+/// Monotonically incremented whenever a forwarded D3D9 resource is destroyed or the device resets.
+static DESTROY_GEN: AtomicU64 = AtomicU64::new(1);
+
+/// Registers the platform layer's `Cmd::NativeScene` submitter (called once on device creation).
+pub fn register_submitter(f: SceneSubmitFn) {
+    let _ = SCENE_SUBMITTER.set(f);
+}
+
+/// Submits an encoded `d3d9_stream::scene::SceneOp` payload into the backend stream.
+#[inline]
+pub fn submit_scene(e: &mut Engine, payload: &[u8]) -> bool {
+    match SCENE_SUBMITTER.get() {
+        Some(f) => f(e, payload),
+        None => false,
+    }
+}
+
+/// Bumps the global D3D9 resource destruction / reset generation counter.
+#[inline]
+pub fn bump_destroy_gen() {
+    DESTROY_GEN.fetch_add(1, Relaxed);
+}
+
+/// Current D3D9 resource destruction / reset generation counter.
+#[inline(always)]
+pub fn destroy_gen() -> u64 {
+    DESTROY_GEN.load(Relaxed)
+}
 
 /// `NV_NATIVE_RENDERER` parsed once: 0 uninitialized, 1 off, 2 on.
 static SWITCH: AtomicU8 = AtomicU8::new(0);

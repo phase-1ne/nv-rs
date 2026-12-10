@@ -1012,6 +1012,11 @@ fn every_command<'a>(p: &'a Payloads, big: Data<'a>) -> Vec<Cmd<Data<'a>>> {
             device: d,
             packets: Data::Bytes(&[1, 1, 0, 0, 7, 0, 0, 0, 1, 0, 0, 0]),
         },
+        // One native scene invalidation op (`scene::SceneOp::InvalidateTemplates`).
+        Cmd::NativeScene {
+            device: d,
+            payload: Data::Bytes(&[0x31, 0x53, 0x56, 0x4e, 2]),
+        },
     ]
 }
 

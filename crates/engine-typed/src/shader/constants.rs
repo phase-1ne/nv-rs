@@ -103,6 +103,14 @@ pub fn set_shader_constants(
                     let register = e.mem.u32(entry.wrapping_add(0x1c));
                     let data = e.mem.u32(entry.wrapping_add(0x30));
                     let count = e.mem.u32(entry.wrapping_add(0x20));
+                    if crate::draw::extract::is_capturing() {
+                        crate::draw::extract::note_constant_upload(
+                            program_type,
+                            register,
+                            data,
+                            count,
+                        );
+                    }
                     let device = e.mem.u32(base.wrapping_add(0x38));
                     // The data is often the draw's own constants (the shader statics): an image of the packet's copy.
                     let result = crate::draw::capture::own_image(

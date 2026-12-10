@@ -502,6 +502,11 @@ commands! {
     // ([`crate::wire::PATCHED_LIST_HASH`]).
 
     Packets { device: Handle, packets: payload },
+
+    /// A frame-boundary 64-bit SoA native scene packet (`crate::scene`): template capture tags
+    /// and extracted draw batches carried straight to `Prepare -> Queue -> Render`.
+    /// Added after `Packets`, so files written before it still read ([`crate::wire::PACKETS_LIST_HASH`]).
+    NativeScene { device: Handle, payload: payload },
 }
 
 impl Cmd<Data<'_>> {
@@ -610,6 +615,9 @@ impl Cmd<Data<'_>> {
                         bad.at
                     ))
                 }),
+            Cmd::NativeScene { payload, .. } => {
+                crate::scene::validate(&payload.bytes()).map_err(|why| format!("{name}: {why}"))
+            }
             _ => Ok(()),
         }
     }

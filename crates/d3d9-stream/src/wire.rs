@@ -33,10 +33,14 @@ pub const ITEMS_LIST_HASH: u64 = 0xb4a5_77bb_8c31_dff2;
 /// added at its end: such a file (main's before the Direct3D 9 removal's stage 1) is read as ever.
 pub const PATCHED_LIST_HASH: u64 = 0x28b3_1b98_8153_1e39;
 
+/// The [`LIST_HASH`] of the list with `Packets`, before `NativeScene` was added at its end.
+pub const PACKETS_LIST_HASH: u64 = 0x993f_fb30_53c3_5aef;
+
 /// Whether a file written with the command list of hash `file` is read: this build's,
-/// [`ITEMS_LIST_HASH`] or [`OLDER_LIST_HASH`].
+/// [`PACKETS_LIST_HASH`], [`PATCHED_LIST_HASH`], [`ITEMS_LIST_HASH`] or [`OLDER_LIST_HASH`].
 fn reads_list(file: u64) -> bool {
     file == LIST_HASH
+        || file == PACKETS_LIST_HASH
         || file == PATCHED_LIST_HASH
         || file == ITEMS_LIST_HASH
         || file == OLDER_LIST_HASH
@@ -727,12 +731,22 @@ pub(crate) const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 mod list_tests {
     use super::*;
 
-    /// The list before `Packets` was added at its end is [`PATCHED_LIST_HASH`]'s, so its files read.
+    /// The list before `NativeScene` was added at its end is [`PACKETS_LIST_HASH`]'s, and before
+    /// `Packets` is [`PATCHED_LIST_HASH`]'s, so older files read.
     #[test]
     fn the_list_before_the_packets_is_the_patched_list() {
-        let old = &LIST[..LIST
+        let before_native = &LIST[..LIST
+            .rfind(", NativeScene")
+            .expect("NativeScene is the last command")];
+        assert_eq!(
+            hash_const(before_native.as_bytes()),
+            PACKETS_LIST_HASH,
+            "{:#018x}",
+            hash_const(before_native.as_bytes())
+        );
+        let old = &before_native[..before_native
             .rfind(", Packets")
-            .expect("Packets is the last command")];
+            .expect("Packets precedes NativeScene")];
         assert_eq!(
             hash_const(old.as_bytes()),
             PATCHED_LIST_HASH,

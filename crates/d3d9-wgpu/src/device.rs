@@ -11,6 +11,7 @@
 //! state ([`Device::draw_packet`]) and the executor draws it ([`Device::execute_draw`]).
 
 mod native;
+mod native_scene;
 mod packet;
 mod store;
 
@@ -1549,6 +1550,10 @@ pub struct Device {
     transient_pool: crate::graph::TransientPool<Tex>,
     /// Capability-gated native submission tier (active only when `NV_NATIVE_RENDERER=1`).
     native_tier: Option<crate::native_tier::NativeTier>,
+    /// Render-side draw templates captured on cold draws and replayed by `Cmd::NativeScene`.
+    native_templates: Map<u32, Arc<native_scene::NativeTemplate>>,
+    native_template_handles: Map<Handle, Vec<u32>>,
+    capture_next: Option<(u32, d3d9_stream::scene::DynamicBindings, [f32; 3], [f32; 3])>,
     /// Textures and surfaces destroyed since the last `Present`, by id: the cached bind groups and
     /// depth stand-ins that hold them are dropped then ([`Device::purge_destroyed`]).
     destroyed: HashSet<u64>,
@@ -2422,6 +2427,9 @@ impl Device {
             target_copies: Map::default(),
             transient_pool: crate::graph::TransientPool::new(),
             native_tier,
+            native_templates: Map::default(),
+            native_template_handles: Map::default(),
+            capture_next: None,
             destroyed: HashSet::new(),
             next_id: 1,
             buffers_made: 0,
@@ -3075,6 +3083,7 @@ impl Device {
     }
 
     pub(crate) fn destroy(&mut self, object: Handle) {
+        self.invalidate_native_templates_for_handle(object);
         self.forget(object);
         if let Some(levels) = self.keeps.remove(&object) {
             for h in levels {
@@ -6019,7 +6028,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         }
         let packet = self.draw_packet(kind, indexed, base_vertex, start, count, up.map(|u| u.1));
         match packet {
-            Some(p) => self.execute_draw(&p, up.map(|u| u.0)),
+            Some(p) => {
+                if self.capture_next.is_some() {
+                    self.maybe_capture_template(&p);
+                }
+                self.execute_draw(&p, up.map(|u| u.0));
+            }
             None => self.skipped += 1,
         }
     }
@@ -12726,6 +12740,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         self.groups.clear();
         self.depth_parts.clear();
         self.transient_pool.clear();
+        self.clear_native_templates();
         if let Some(tier) = self.native_tier.as_mut() {
             tier.reset();
         }

@@ -38,6 +38,7 @@ use super::Device;
 use super::{Arc, Buf, DrawRecord, Handle, Tex};
 
 /// One draw as the executor draws it ([`Device::execute_draw`]).
+#[derive(Clone)]
 pub(super) struct DrawPacket {
     /// The pipeline block resolved, with the key's fields of the draw's own (strides, topology,
     /// index size, filtering) set; the occlusion count's and the sun shadows' are the executor's.
@@ -88,6 +89,7 @@ pub(super) struct DrawPacket {
 /// What the sun shadows' caster record reads besides the draw's own inputs
 /// ([`Device::sun_record`] and its helpers `sun_bounds`, `sun_skin_spheres` and `sun_wait`), from
 /// the state block the packet is built from.
+#[derive(Clone)]
 pub(super) struct SunSources {
     /// Sampler 0's texture, sampled by the shaders or not (a cut-out's alpha).
     pub(super) texture0: Option<Arc<Tex>>,
@@ -101,6 +103,7 @@ pub(super) struct SunSources {
 }
 
 /// The vertex and index buffers a draw reads.
+#[derive(Clone)]
 pub(super) struct VertexSources {
     /// For each stream the vertex layout reads (0 to 7), the buffer and offset (None: none bound),
     /// and what it was bound with (handle, offset, stride: the draw digests name it); nothing for

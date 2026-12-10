@@ -886,6 +886,7 @@ dependencies = [
 name = "engine-typed"
 version = "0.1.0"
 dependencies = [
+ "d3d9-stream",
  "engine-core",
 ]
 

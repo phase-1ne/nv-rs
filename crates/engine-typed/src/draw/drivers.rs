@@ -72,11 +72,13 @@ pub fn world_draw_first(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulato
     // The half draws from the copied state as fields of this engine ([`super::capture::serve`]).
     super::capture::serve(e);
     // The world draw: the only scene whose draws are kept (`super::keep`).
+    super::extract::begin_world_first(e, packet::render_mode(e, acc));
     super::keep::world_draw(|| {
         with_packet_guard(e, |e| {
             e.vcall(acc.addr(), SLOT_DRAW, &args![camera, acc, third]);
         });
     });
+    super::extract::flush(e);
     // What runs before the second half (the VATS target's draw) is not the world draw: it reads guest memory (the
     // pause takes the copied state back off the engine first).
     super::capture::pause(e);
@@ -108,11 +110,13 @@ fn with_packet_guard(e: &mut Engine, f: impl FnOnce(&mut Engine)) {
 pub fn world_draw_second(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulator>, third: u32) {
     super::capture::resume(e);
     super::capture::serve(e);
+    super::extract::resume_world_second(e);
     super::keep::world_draw(|| {
         with_packet_guard(e, |e| {
             e.vcall(acc.addr(), SLOT_FINISH, &args![camera, acc, third]);
         });
     });
+    super::extract::end_world(e);
     super::capture::unserve(e);
     // Step 1 of the drawing thread: the view's words back to guest memory as the draw ends.
     super::detach::close(e);
@@ -136,7 +140,9 @@ pub fn world_draw_second(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulat
 pub fn scene_draw(e: &mut Engine, camera: u32, acc: Ptr<BSShaderAccumulator>) -> u32 {
     engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Scene, |e| {
         // Not the world draw, also when drawn from inside it: nothing kept (`super::keep`).
-        super::keep::outside_world_draw(|| scene_draw_now(e, camera, acc))
+        super::extract::suspended(e, |e| {
+            super::keep::outside_world_draw(|| scene_draw_now(e, camera, acc))
+        })
     })
 }
 
@@ -230,12 +236,14 @@ pub fn first_half(e: &mut Engine, acc: Ptr<BSShaderAccumulator>) {
             0x00b6_3770,
             draw_types(e, acc, 1u32, 0x237u32, 0u32, -1i32)
         );
+        super::extract::note_clip_planes(e, 0);
         own::clip_planes(e, 0);
         typed_call!(
             FAMILY,
             0x00b6_3770,
             draw_types(e, acc, 0x238u32, 0x25bu32, 0u32, -1i32)
         );
+        super::extract::note_clip_planes(e, 1);
         own::clip_planes(e, 1);
     } else {
         typed_call!(
@@ -244,8 +252,10 @@ pub fn first_half(e: &mut Engine, acc: Ptr<BSShaderAccumulator>) {
             draw_types(e, acc, 1u32, 0x25bu32, 0u32, -1i32)
         );
     }
+    super::extract::flush(e);
     let saved = own::swap_group_zero_flag(e, 1);
     typed_call!(FAMILY, 0x00b6_39e0, draw_group(e, acc, 0u32, 0u32));
+    super::extract::flush(e);
     own::swap_group_zero_flag(e, saved);
     typed_call!(FAMILY, 0x00b6_4e30, decal_pass(e, acc));
     typed_call!(
@@ -266,9 +276,11 @@ pub fn decal_pass(e: &mut Engine, acc: Ptr<BSShaderAccumulator>) {
     if !packet::render_decals(e, acc) || packet::render_mode(e, acc) == 8 {
         return;
     }
+    super::extract::note_decal_state(e, 1);
     own::decal_state_on(e);
     typed_call!(FAMILY, 0x00b6_39e0, draw_group(e, acc, 2u32, 1u32));
     typed_call!(FAMILY, 0x00b6_39e0, draw_group(e, acc, 3u32, 1u32));
+    super::extract::note_decal_state(e, 0);
     own::decal_state_off(e);
 }
 
@@ -296,6 +308,7 @@ pub fn second_half(e: &mut Engine, acc: Ptr<BSShaderAccumulator>) {
             0x004e_9bb0,
             packet::hand_camera(e, renderer, camera)
         );
+        super::extract::refresh_frame(e);
     }
     typed_call!(
         FAMILY,
@@ -313,11 +326,13 @@ pub fn second_half(e: &mut Engine, acc: Ptr<BSShaderAccumulator>) {
         draw_types(e, acc, 0x2acu32, 0x2ceu32, 0u32, -1i32)
     );
     if packet::copy_reflection(e, acc) {
+        super::extract::flush(e);
         own::return_reflection(e);
     }
     typed_call!(FAMILY, 0x00b6_39e0, draw_group(e, acc, 9u32, 1u32));
     let group = u32::from(packet::late_alpha_group(e, acc));
     typed_call!(FAMILY, 0x00b6_50c0, alpha::draw_alpha_group(e, acc, group));
+    super::extract::flush(e);
     own::alpha_blend_off(e);
     own::alpha_blend_off(e);
     typed_call!(

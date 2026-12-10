@@ -279,6 +279,7 @@ impl Backend for WgpuBackend {
                 | Cmd::SetScissorRect { .. }
                 | Cmd::SetClipPlane { .. }
                 | Cmd::Packets { .. }
+                | Cmd::NativeScene { .. }
         ) {
             d.emit_held();
         }
@@ -472,6 +473,7 @@ impl Backend for WgpuBackend {
             // A native section's packets (stage 1 of the Direct3D 9 removal): drawn from the
             // executor's native state block ([`device::Device::packets`]).
             Cmd::Packets { packets, .. } => d.packets(&packets.bytes()),
+            Cmd::NativeScene { payload, .. } => d.native_scene(&payload.bytes()),
             // Kept draw records: carried out by `d3d9_stream::Kept` in front of the backend, which
             // the platform puts there whenever the game side may send them.
             Cmd::RecordNext { .. }
