@@ -265,46 +265,59 @@ impl SceneOp {
                 }
             }
             SceneOp::DrawBatch(scene) => {
-                out.push(OP_DRAW_BATCH);
-                let f = &scene.frame;
-                put_f32_slice(out, &f.view_proj);
-                put_f32_slice(out, &f.camera_origin);
-                put_f32_slice(out, &f.camera_eye);
-                for plane in &f.frustum_planes {
-                    put_f32_slice(out, plane);
-                }
-                put_f32_slice(out, &f.fog_params);
-                put_f32_slice(out, &f.fog_color);
-                put_f32_slice(out, &f.game_times);
-                put_f32(out, f.hdr_scale);
-                put_f32_slice(out, &f.sun_dir);
-                put_f32_slice(out, &f.sun_diffuse_factor);
-                put_f32_slice(out, &f.sun_ambient_factor);
-                out.push(f.sun_valid);
-                out.push(f.frustum_valid);
-
-                let n = scene.len();
-                put_u32(out, n as u32);
-                for &id in &scene.template_ids {
-                    put_u32(out, id);
-                }
-                for &k in &scene.sort_keys {
-                    put_u64(out, k);
-                }
-                for &p in &scene.pass_types {
-                    put_u16(out, p);
-                }
-                out.extend_from_slice(&scene.flags);
-                for rot in &scene.world_rot {
-                    put_f32_slice(out, rot);
-                }
-                for ps in &scene.world_pos_scale {
-                    put_f32_slice(out, ps);
-                }
-                for b in &scene.world_bound {
-                    put_f32_slice(out, b);
-                }
+                Self::encode_batch_body(scene, out);
             }
+        }
+    }
+
+    /// Encodes a borrowed [`ExtractedScene`] directly into `out` without taking or boxing it.
+    pub fn encode_batch_into(scene: &ExtractedScene, out: &mut Vec<u8>) {
+        out.clear();
+        // Frame header (~260 B) + per-draw SoA payload (83 B/draw).
+        out.reserve(300 + scene.len() * 84);
+        put_u32(out, SCENE_MAGIC);
+        Self::encode_batch_body(scene, out);
+    }
+
+    fn encode_batch_body(scene: &ExtractedScene, out: &mut Vec<u8>) {
+        out.push(OP_DRAW_BATCH);
+        let f = &scene.frame;
+        put_f32_slice(out, &f.view_proj);
+        put_f32_slice(out, &f.camera_origin);
+        put_f32_slice(out, &f.camera_eye);
+        for plane in &f.frustum_planes {
+            put_f32_slice(out, plane);
+        }
+        put_f32_slice(out, &f.fog_params);
+        put_f32_slice(out, &f.fog_color);
+        put_f32_slice(out, &f.game_times);
+        put_f32(out, f.hdr_scale);
+        put_f32_slice(out, &f.sun_dir);
+        put_f32_slice(out, &f.sun_diffuse_factor);
+        put_f32_slice(out, &f.sun_ambient_factor);
+        out.push(f.sun_valid);
+        out.push(f.frustum_valid);
+
+        let n = scene.len();
+        put_u32(out, n as u32);
+        for &id in &scene.template_ids {
+            put_u32(out, id);
+        }
+        for &k in &scene.sort_keys {
+            put_u64(out, k);
+        }
+        for &p in &scene.pass_types {
+            put_u16(out, p);
+        }
+        out.extend_from_slice(&scene.flags);
+        for rot in &scene.world_rot {
+            put_f32_slice(out, rot);
+        }
+        for ps in &scene.world_pos_scale {
+            put_f32_slice(out, ps);
+        }
+        for b in &scene.world_bound {
+            put_f32_slice(out, b);
         }
     }
 

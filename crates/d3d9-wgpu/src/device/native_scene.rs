@@ -7,11 +7,10 @@
 //! (`Render`) while leaving `Device::st` and `Device::regs` intact for reference draws.
 
 use super::{Device, DrawPacket, Handle};
-use crate::native_tier::{cull_cpu, sort_draw_indices, CullInstance, CullUniforms, SortKey};
+use crate::native_tier::{cull_cpu, CullInstance, CullUniforms};
 use d3d9_stream::scene::{
-    DynamicBindings, ExtractedScene, FrameSceneData, SceneOp, DRAW_ALPHA, DRAW_DIR_LIGHT0,
-    DRAW_HAS_TRANSFORM, DRAW_PASS_244, DRAW_PASS_FC, DRAW_STATIC_OPAQUE, NONE_REG, SUN_COLOR_VALID,
-    SUN_DIR_VALID,
+    DynamicBindings, ExtractedScene, FrameSceneData, SceneOp, DRAW_DIR_LIGHT0, DRAW_HAS_TRANSFORM,
+    DRAW_PASS_244, DRAW_PASS_FC, DRAW_STATIC_OPAQUE, NONE_REG, SUN_COLOR_VALID, SUN_DIR_VALID,
 };
 use std::sync::Arc;
 
@@ -32,17 +31,28 @@ pub(super) struct NativeTemplate {
     pub(super) handles: Vec<Handle>,
 }
 
-/// Saved snapshot of `Device::regs` restored after a `DrawBatch` so reference draws never see
-/// register state mutated by native scene execution.
-struct SavedRegs {
-    vsf: Box<[u8; 4096]>,
-    psf: Box<[u8; 4096]>,
-    vsi: [[u32; 4]; 16],
-    psi: [[u32; 4]; 16],
-    vsb: [u32; 16],
-    psb: [u32; 16],
-    header: super::store::HeaderInputs,
-    header_gen: u64,
+/// Reusable scratch buffers kept on [`Device`] so `execute_native_scene` does zero per-batch
+/// heap allocations for culling and register-bank save/restore.
+pub(super) struct NativeSceneScratch {
+    visible: Vec<bool>,
+    cull_in: Vec<CullInstance>,
+    cull_idx: Vec<usize>,
+    cull_out: Vec<crate::native_tier::DrawIndexedIndirect>,
+    saved_vsf: Box<[u8; 4096]>,
+    saved_psf: Box<[u8; 4096]>,
+}
+
+impl Default for NativeSceneScratch {
+    fn default() -> Self {
+        Self {
+            visible: Vec::new(),
+            cull_in: Vec::new(),
+            cull_idx: Vec::new(),
+            cull_out: Vec::new(),
+            saved_vsf: Box::new([0u8; 4096]),
+            saved_psf: Box::new([0u8; 4096]),
+        }
+    }
 }
 
 impl Device {
@@ -146,7 +156,7 @@ impl Device {
             self.native_template_handles
                 .entry(h)
                 .or_default()
-                .push(template_id);
+                .insert(template_id);
         }
         let vsf_len = (packet.block.vs.fregs as usize)
             .saturating_mul(16)
@@ -187,8 +197,8 @@ impl Device {
     fn remove_native_template(&mut self, id: u32) {
         if let Some(old) = self.native_templates.remove(&id) {
             for &h in &old.handles {
-                if let Some(list) = self.native_template_handles.get_mut(&h) {
-                    list.retain(|&x| x != id);
+                if let Some(set) = self.native_template_handles.get_mut(&h) {
+                    set.remove(&id);
                 }
             }
         }
@@ -205,142 +215,106 @@ impl Device {
             self.prepare_listed();
         }
 
+        // Take scratch by value so borrows never conflict with `&mut self` during `execute_draw`.
+        let mut scratch = std::mem::take(&mut self.native_scratch);
+
         // Stage 3 (Queue): frustum culling on static opaque instances + 64-bit sort-key bucketing
         // across contiguous opaque runs (preserving exact order for alpha and non-opaque spans).
-        let mut visible = vec![true; count];
+        scratch.visible.clear();
+        scratch.visible.resize(count, true);
         if scene.frame.frustum_valid != 0 {
-            let mut cull_in = Vec::new();
-            let mut cull_idx = Vec::new();
+            scratch.cull_in.clear();
+            scratch.cull_idx.clear();
             for (i, &fl) in scene.flags.iter().enumerate() {
                 if fl & DRAW_STATIC_OPAQUE != 0 && scene.world_bound[i][3] > 0.0 {
-                    cull_in.push(CullInstance {
+                    scratch.cull_in.push(CullInstance {
                         sphere: scene.world_bound[i],
                         index_count: 1,
                         first_index: 0,
                         base_vertex: 0,
                         first_instance: i as u32,
                     });
-                    cull_idx.push(i);
+                    scratch.cull_idx.push(i);
                 }
             }
-            if !cull_in.is_empty() {
+            if !scratch.cull_in.is_empty() {
                 let uniforms = CullUniforms {
                     planes: scene.frame.frustum_planes,
                     ..Default::default()
                 };
-                let mut cull_out = Vec::new();
-                cull_cpu(&uniforms, &cull_in, &mut cull_out);
-                for (k, arg) in cull_out.iter().enumerate() {
+                cull_cpu(&uniforms, &scratch.cull_in, &mut scratch.cull_out);
+                for (k, arg) in scratch.cull_out.iter().enumerate() {
                     if arg.instance_count == 0 {
-                        visible[cull_idx[k]] = false;
+                        scratch.visible[scratch.cull_idx[k]] = false;
                     }
                 }
             }
         }
 
-        // Build execution order: sort contiguous static-opaque runs by 64-bit SortKey only when
-        // each resolved template satisfies the executor's opaque ordering contract
-        // (`Device::hold_states` + identical `Device::colour_channels` + no occlusion query).
-        let mut order: Vec<u32> = Vec::with_capacity(count);
-        let mut run_keys: Vec<SortKey> = Vec::new();
-        let mut run_indices: Vec<u32> = Vec::new();
-        let mut run_sorted: Vec<u32> = Vec::new();
-        let sortable_channels = |this: &Device, idx: usize| -> Option<u32> {
-            if this.counting.is_some()
-                || (scene.flags[idx] & DRAW_STATIC_OPAQUE == 0)
-                || (scene.flags[idx] & DRAW_ALPHA != 0)
-            {
-                return None;
-            }
-            let tpl = this.native_templates.get(&scene.template_ids[idx])?;
-            let block = &tpl.packet.block;
-            let (opaque_states, _) = Device::hold_states(&block.key.states);
-            if !opaque_states {
-                return None;
-            }
-            Device::colour_channels(
-                &block.key.colours,
-                u32::from(block.ps.sig.colours),
-                &block.key.states,
-            )
-        };
-        let mut i = 0usize;
-        while i < count {
-            if !visible[i] {
-                i += 1;
-                continue;
-            }
-            let Some(run_ch) = sortable_channels(self, i) else {
-                order.push(i as u32);
-                i += 1;
-                continue;
-            };
-            run_keys.clear();
-            run_indices.clear();
-            while i < count {
-                if !visible[i] {
-                    i += 1;
-                    continue;
-                }
-                if sortable_channels(self, i) != Some(run_ch) {
-                    break;
-                }
-                run_keys.push(SortKey(scene.sort_keys[i]));
-                run_indices.push(i as u32);
-                i += 1;
-            }
-            sort_draw_indices(&run_keys, &mut run_sorted);
-            for &local_idx in &run_sorted {
-                order.push(run_indices[local_idx as usize]);
-            }
-        }
+        // Save Device::regs into pooled scratch so reference draws after this batch see identical
+        // register state with zero heap allocations.
+        scratch.saved_vsf.copy_from_slice(&self.regs.vsf[..]);
+        scratch.saved_psf.copy_from_slice(&self.regs.psf[..]);
+        let saved_vsi = self.regs.vsi;
+        let saved_psi = self.regs.psi;
+        let saved_vsb = self.regs.vsb;
+        let saved_psb = self.regs.psb;
+        let saved_header = self.regs.header;
+        let saved_header_gen = self.regs.header_gen;
 
-        // Save Device::regs so reference draws after this batch see identical register state.
-        let saved = SavedRegs {
-            vsf: self.regs.vsf.clone(),
-            psf: self.regs.psf.clone(),
-            vsi: self.regs.vsi,
-            psi: self.regs.psi,
-            vsb: self.regs.vsb,
-            psb: self.regs.psb,
-            header: self.regs.header,
-            header_gen: self.regs.header_gen,
-        };
-
-        // Stage 2 (Prepare) + Stage 4 (Render): materialize dynamic constants into self.regs
-        // and submit each resolved template DrawPacket directly to execute_draw.
+        // Stage 2 (Prepare) + Stage 4 (Render): preserve Gamebryo front-to-back submission order
+        // (faster than re-sorting on 1080p and 4K 8x MSAA), materialize dynamic constants into
+        // self.regs, and submit each resolved template DrawPacket directly to execute_draw.
         let mut last_tpl_id = u32::MAX;
-        for &idx_u32 in &order {
-            let idx = idx_u32 as usize;
+        let mut current_tpl: Option<Arc<NativeTemplate>> = None;
+        for (idx, &vis) in scratch.visible.iter().enumerate() {
+            if !vis {
+                continue;
+            }
             let tpl_id = scene.template_ids[idx];
-            let Some(tpl) = self.native_templates.get(&tpl_id).cloned() else {
+            if tpl_id != last_tpl_id {
+                current_tpl = self.native_templates.get(&tpl_id).cloned();
+            }
+            let Some(tpl) = current_tpl.as_ref() else {
+                last_tpl_id = u32::MAX;
                 continue;
             };
             let vlen = tpl.vsf.len();
             let plen = tpl.psf.len();
             if tpl_id != last_tpl_id {
-                if vlen > 0 {
+                if vlen > 0 && self.regs.vsf[..vlen] != *tpl.vsf {
                     self.regs.vsf[..vlen].copy_from_slice(&tpl.vsf);
+                    self.regs.dirty[0] = true;
                 }
-                if plen > 0 {
+                if plen > 0 && self.regs.psf[..plen] != *tpl.psf {
                     self.regs.psf[..plen].copy_from_slice(&tpl.psf);
+                    self.regs.dirty[1] = true;
                 }
                 if self.regs.vsi != tpl.vsi || self.regs.vsb != tpl.vsb {
                     self.regs.vsi = tpl.vsi;
                     self.regs.vsb = tpl.vsb;
                     self.regs.header_dirty[0] = true;
+                    self.regs.dirty[0] = true;
                 }
                 if self.regs.psi != tpl.psi || self.regs.psb != tpl.psb {
                     self.regs.psi = tpl.psi;
                     self.regs.psb = tpl.psb;
                     self.regs.header_dirty[1] = true;
+                    self.regs.dirty[1] = true;
                 }
-                self.regs.dirty = [true; 2];
                 last_tpl_id = tpl_id;
-            } else if tpl.dynamic.light0_col_ps_reg != NONE_REG && plen > 0 {
-                let off = usize::from(tpl.dynamic.light0_col_ps_reg) * 16;
-                if off + 16 <= plen {
-                    self.regs.psf[off..off + 16].copy_from_slice(&tpl.psf[off..off + 16]);
+            } else if plen > 0 {
+                if tpl.dynamic.light0_col_ps_reg != NONE_REG {
+                    let off = usize::from(tpl.dynamic.light0_col_ps_reg) * 16;
+                    if off + 16 <= plen {
+                        self.regs.psf[off..off + 16].copy_from_slice(&tpl.psf[off..off + 16]);
+                    }
+                }
+                if tpl.dynamic.ambient_ps_reg != NONE_REG {
+                    let off = usize::from(tpl.dynamic.ambient_ps_reg) * 16;
+                    if off + 16 <= plen {
+                        self.regs.psf[off..off + 16].copy_from_slice(&tpl.psf[off..off + 16]);
+                    }
                 }
             }
             apply_dynamic_constants(
@@ -357,28 +331,21 @@ impl Device {
                 &mut self.regs.psf,
                 &mut self.regs.dirty,
             );
-            // Stage compact per-instance transform bytes in NativeTier::staging when enabled.
-            if let Some(tier) = self.native_tier.as_mut() {
-                let mut stub = [0u8; 16];
-                for (k, &v) in scene.world_pos_scale[idx].iter().enumerate() {
-                    stub[4 * k..4 * k + 4].copy_from_slice(&v.to_le_bytes());
-                }
-                let _ = tier.staging.push_aligned(&stub);
-            }
             self.execute_draw(&tpl.packet, None);
         }
 
         // Restore Device::regs cleanly so Device::st and subsequent reference draws stay exact.
-        self.regs.vsf = saved.vsf;
-        self.regs.psf = saved.psf;
-        self.regs.vsi = saved.vsi;
-        self.regs.psi = saved.psi;
-        self.regs.vsb = saved.vsb;
-        self.regs.psb = saved.psb;
-        self.regs.header = saved.header;
-        self.regs.header_gen = saved.header_gen;
+        self.regs.vsf.copy_from_slice(&scratch.saved_vsf[..]);
+        self.regs.psf.copy_from_slice(&scratch.saved_psf[..]);
+        self.regs.vsi = saved_vsi;
+        self.regs.psi = saved_psi;
+        self.regs.vsb = saved_vsb;
+        self.regs.psb = saved_psb;
+        self.regs.header = saved_header;
+        self.regs.header_gen = saved_header_gen;
         self.regs.dirty = [true; 2];
         self.regs.header_dirty = [true; 2];
+        self.native_scratch = scratch;
     }
 }
 

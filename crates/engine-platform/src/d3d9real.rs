@@ -535,6 +535,16 @@ fn record(e: &mut Engine, this: u32, cmd: Cmd<Data<'_>>) {
 /// state sets in one pass): the same look-up of the device and the same sink.
 #[inline]
 pub(super) fn record_in(r: &mut Real, this: u32, cmd: Cmd<Data<'_>>) {
+    if engine_core::native_renderer::wanted()
+        && matches!(
+            cmd,
+            Cmd::DrawPrimitive { .. }
+                | Cmd::DrawIndexedPrimitive { .. }
+                | Cmd::DrawPrimitiveUp { .. }
+        )
+    {
+        engine_core::native_renderer::note_draw_submitted();
+    }
     if let Some(mut s) = stream_of(r, this) {
         s.submit(cmd);
     }
@@ -2551,9 +2561,6 @@ pub fn set_indices(e: &mut Engine, this: u32, buffer: u32, model: u32) {
 
 pub fn draw_primitive(e: &mut Engine, this: u32, kind: u32, start: u32, count: u32, model: u32) {
     let _ = model;
-    if engine_core::native_renderer::wanted() {
-        engine_core::native_renderer::note_draw_submitted();
-    }
     record(
         e,
         this,
@@ -2579,9 +2586,6 @@ pub fn draw_indexed_primitive(
     model: u32,
 ) {
     let _ = model;
-    if engine_core::native_renderer::wanted() {
-        engine_core::native_renderer::note_draw_submitted();
-    }
     record(
         e,
         this,

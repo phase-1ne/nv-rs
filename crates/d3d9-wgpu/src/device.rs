@@ -1552,7 +1552,8 @@ pub struct Device {
     native_tier: Option<crate::native_tier::NativeTier>,
     /// Render-side draw templates captured on cold draws and replayed by `Cmd::NativeScene`.
     native_templates: Map<u32, Arc<native_scene::NativeTemplate>>,
-    native_template_handles: Map<Handle, Vec<u32>>,
+    native_template_handles: Map<Handle, crate::fxhash::Set<u32>>,
+    native_scratch: native_scene::NativeSceneScratch,
     capture_next: Option<(u32, d3d9_stream::scene::DynamicBindings, [f32; 3], [f32; 3])>,
     /// Textures and surfaces destroyed since the last `Present`, by id: the cached bind groups and
     /// depth stand-ins that hold them are dropped then ([`Device::purge_destroyed`]).
@@ -2237,8 +2238,11 @@ impl Device {
         let native_on = crate::native_tier::env_enabled();
         let downlevel_flags = adapter.get_downlevel_capabilities().flags;
         let storable = storage_regs_possible(downlevel_flags, &device.limits());
-        let storage_on = storable
-            && (native_on || std::env::var("NV_WGPU_STORAGE_REGS").is_ok_and(|v| v.trim() == "1"));
+        // Keep storage-backed register reads opt-in (`NV_WGPU_STORAGE_REGS=1`) even under
+        // `NV_NATIVE_RENDERER=1`: reading constants via `var<storage, read>` bypasses the GPU
+        // constant cache (`LDC`) and regressed 4K 8x MSAA `world` GPU time (+0.25 ms measured).
+        let storage_on =
+            storable && std::env::var("NV_WGPU_STORAGE_REGS").is_ok_and(|v| v.trim() == "1");
         let (ring_buffer, ring_group) = register_ring(&device, &uniform_layout, storage_on);
         let storage_regs_gpu = storage_on.then(|| StorageRegs::new(&device, &ring_buffer));
         let native_tier = native_on.then(|| {
@@ -2326,15 +2330,15 @@ impl Device {
             storable,
             storage_regs_gpu,
             table: Vec::new(),
-            merge_draws: native_on
-                || std::env::var("NV_WGPU_MERGE_DRAWS").is_ok_and(|v| v.trim() == "1")
+            // Keep draw holding/re-sorting opt-in (`NV_WGPU_MERGE_DRAWS` / `NV_WGPU_SORT_DRAWS`)
+            // even under `NV_NATIVE_RENDERER=1`: `sort_draws` destroys front-to-back Early-Z
+            // ordering at 4K 8x MSAA, and `merge_draws` requires `storage_regs`.
+            merge_draws: std::env::var("NV_WGPU_MERGE_DRAWS").is_ok_and(|v| v.trim() == "1")
                 || std::env::var("NV_WGPU_SORT_DRAWS")
                     .is_ok_and(|v| v.trim() == "1" || v.trim() == "pass"),
-            sort_draws: native_on
-                || std::env::var("NV_WGPU_SORT_DRAWS")
-                    .is_ok_and(|v| v.trim() == "1" || v.trim() == "pass"),
-            across: native_on
-                || std::env::var("NV_WGPU_SORT_DRAWS").is_ok_and(|v| v.trim() == "pass"),
+            sort_draws: std::env::var("NV_WGPU_SORT_DRAWS")
+                .is_ok_and(|v| v.trim() == "1" || v.trim() == "pass"),
+            across: std::env::var("NV_WGPU_SORT_DRAWS").is_ok_and(|v| v.trim() == "pass"),
             held_after: Vec::new(),
             held: Vec::new(),
             held_index: Map::default(),
@@ -2429,6 +2433,7 @@ impl Device {
             native_tier,
             native_templates: Map::default(),
             native_template_handles: Map::default(),
+            native_scratch: native_scene::NativeSceneScratch::default(),
             capture_next: None,
             destroyed: HashSet::new(),
             next_id: 1,
