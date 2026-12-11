@@ -1957,60 +1957,92 @@ fn search_exponent_offset(e: &mut Engine, me: u32) -> f32 {
     ((upper as f64 + lower as f64) * half - eleven) as f32
 }
 
+use std::cell::RefCell;
+
+thread_local! {
+    /// Reusable host-side scratch buffers for hot broadphase queries (`cast_ray`,
+    /// `mark_nodes_in_box`, `quick_sort_recursive`). Taken by value during a call so re-entrant
+    /// collector callbacks never alias or panic on `RefCell`.
+    static SWEEP_SCRATCH: RefCell<SweepScratch> = const { RefCell::new(SweepScratch::new()) };
+}
+
+struct SweepScratch {
+    bytes: Vec<u8>,
+    axis: Vec<u8>,
+    words: Vec<u32>,
+    bits: Vec<u32>,
+}
+
+impl SweepScratch {
+    const fn new() -> Self {
+        Self {
+            bytes: Vec::new(),
+            axis: Vec::new(),
+            words: Vec::new(),
+            bits: Vec::new(),
+        }
+    }
+}
+
+fn take_scratch() -> SweepScratch {
+    SWEEP_SCRATCH.with(|s| match s.try_borrow_mut() {
+        Ok(mut slot) => std::mem::replace(&mut *slot, SweepScratch::new()),
+        Err(_) => SweepScratch::new(),
+    })
+}
+
+fn return_scratch(mut scratch: SweepScratch) {
+    SWEEP_SCRATCH.with(|s| {
+        if let Ok(mut slot) = s.try_borrow_mut() {
+            if scratch.bytes.capacity() >= slot.bytes.capacity() {
+                slot.bytes = std::mem::take(&mut scratch.bytes);
+            }
+            if scratch.axis.capacity() >= slot.axis.capacity() {
+                slot.axis = std::mem::take(&mut scratch.axis);
+            }
+            if scratch.words.capacity() >= slot.words.capacity() {
+                slot.words = std::mem::take(&mut scratch.words);
+            }
+            if scratch.bits.capacity() >= slot.bits.capacity() {
+                slot.bits = std::mem::take(&mut scratch.bits);
+            }
+        }
+    });
+}
+
 // Translated from 00d19fa0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkAlgorithm::quickSortRecursive<hkpBpEndPoint, less>` (Xbox PDB): sorts the endpoints
 /// (4 bytes: `u16` value, `u16` node index) at `base[lo..=hi]` ascending by value, then node
 /// index. `comparator` (the empty `less` passed by value) is only handed on.
-pub fn quick_sort_recursive(e: &mut Engine, base: u32, lo: i32, hi: i32, comparator: u32) {
-    let at = |index: i32| base.wrapping_add((index as u32).wrapping_mul(4));
-    let mut lo = lo;
-    loop {
-        let pivot = e.mem.u32(at(lo.wrapping_add(hi) >> 1));
-        let pivot_value = pivot as u16;
-        let pivot_id = (pivot >> 16) as u16;
-        let mut i = lo;
-        let mut j = hi;
-        loop {
-            loop {
-                let value = e.mem.u16(at(i));
-                if value > pivot_value || (value == pivot_value && e.mem.u16(at(i) + 2) >= pivot_id)
-                {
-                    break;
-                }
-                i = i.wrapping_add(1);
-            }
-            loop {
-                let value = e.mem.u16(at(j));
-                if !(pivot_value < value
-                    || (pivot_value == value && pivot_id < e.mem.u16(at(j) + 2)))
-                {
-                    break;
-                }
-                j = j.wrapping_sub(1);
-            }
-            if j < i {
-                break;
-            }
-            if j != i {
-                let left = e.mem.u32(at(i));
-                let right = e.mem.u32(at(j));
-                e.mem.set_u32(at(j), left);
-                e.mem.set_u32(at(i), right);
-            }
-            j = j.wrapping_sub(1);
-            i = i.wrapping_add(1);
-            if i > j {
-                break;
-            }
-        }
-        if lo < j {
-            quick_sort_recursive(e, base, lo, j, comparator);
-        }
-        if i >= hi {
-            return;
-        }
-        lo = i;
+pub fn quick_sort_recursive(e: &mut Engine, base: u32, lo: i32, hi: i32, _comparator: u32) {
+    if lo >= hi {
+        return;
     }
+    let count = (hi as i64 - lo as i64 + 1) as usize;
+    let byte_len = count * 4;
+    let start = base.wrapping_add((lo as u32).wrapping_mul(4));
+    let mut scratch = take_scratch();
+    scratch.axis.resize(byte_len, 0);
+    e.mem.read(start, &mut scratch.axis[..byte_len]);
+    scratch.words.clear();
+    scratch.words.reserve(count);
+    for chunk in scratch.axis[..byte_len].chunks_exact(4) {
+        scratch
+            .words
+            .push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+    }
+    // Each endpoint is `(value: u16, node_id: u16)` in little-endian: rotating left 16 bits
+    // places `value` in the high half and `node_id` in the low half, so ascending u32 order
+    // matches `(value, node_id)` identically.
+    scratch.words.sort_unstable_by_key(|&w| w.rotate_left(16));
+    for (dst, &w) in scratch.axis[..byte_len]
+        .chunks_exact_mut(4)
+        .zip(scratch.words.iter())
+    {
+        dst.copy_from_slice(&w.to_le_bytes());
+    }
+    e.mem.write(start, &scratch.axis[..byte_len]);
+    return_scratch(scratch);
 }
 
 // ---------------------------------------------------------------------------
@@ -2355,25 +2387,45 @@ fn quantise_corner(e: &Engine, this: u32, corner: u32, offset: u32) -> [u32; 4] 
 /// `setBitsBasedOnXInterval` does for a node) and finds the box's y and z endpoint indices.
 /// Returns the box as the two `u32`s a node's y and z indices make: `(low, high)`, each
 /// `y | z << 16`.
-fn mark_nodes_in_box(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, bits: u32) -> (u32, u32) {
+/// Marks in host `bits` every node whose x interval overlaps the float box `aabb` (using the
+/// same marker jump and endpoint sweep as `setBitsBasedOnXInterval`) and finds the box's y and z
+/// endpoint indices. Returns `(low, high)`, each `y | z << 16`.
+fn mark_nodes_in_box(
+    e: &mut Engine,
+    this: Ptr<Hkp3AxisSweep>,
+    aabb: u32,
+    bits: &mut Vec<u32>,
+    buf: &mut Vec<u8>,
+) -> (u32, u32) {
     let me = this.addr();
     let count = e.get(this, Hkp3AxisSweep::node_count);
-    let mut blocks = count >> 7;
-    let mut at = bits;
-    while blocks >= 0 {
-        for i in 0..4 {
-            e.mem.set_u32(at + 4 * i, 0);
+    let word_len = (((count.max(0) as usize) >> 5) + 8).max(8);
+    bits.clear();
+    bits.resize(word_len, 0);
+    #[inline(always)]
+    fn toggle_host(bits: &mut [u32], value: u32) {
+        let idx = (value >> 5) as usize;
+        if idx < bits.len() {
+            bits[idx] ^= 1u32 << (value & 31);
         }
-        at = at.wrapping_add(16);
-        blocks -= 1;
     }
+    #[inline(always)]
+    fn clear_host(bits: &mut [u32], value: u32) {
+        let idx = (value >> 5) as usize;
+        if idx < bits.len() {
+            bits[idx] &= !(1u32 << (value & 31));
+        }
+    }
+
     let low = quantise_corner(e, me, aabb, OFFSET_LOW);
     let high = quantise_corner(e, me, aabb + 0x10, OFFSET_HIGH);
     let min_values = [0, 1, 2].map(|lane: usize| low[lane] & 0xfffe);
     let max_values = [0, 1, 2].map(|lane: usize| (high[lane] & 0xffff) | 1);
     let (min_x, min_y, min_z) = (min_values[0], min_values[1], min_values[2]);
     let (max_x, max_y, max_z) = (max_values[0], max_values[1], max_values[2]);
-    let mut cursor = e.get(this, Hkp3AxisSweep::x_endpoints).wrapping_add(4);
+    let x_base = e.get(this, Hkp3AxisSweep::x_endpoints);
+    let x_size = e.mem.i32(me + AXIS_ARRAYS[0] + 4).max(0) as usize;
+    let mut cursor_idx: usize = 1;
     if e.get(this, Hkp3AxisSweep::marker_count) != 0 {
         let shift = 0x10u32.wrapping_sub(e.get(this, Hkp3AxisSweep::marker_bits) as u32) & 31;
         let index = (min_x as i32) >> shift;
@@ -2383,40 +2435,70 @@ fn mark_nodes_in_box(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, bits: 
                 .wrapping_add((index as u32) << 4)
                 .wrapping_sub(0x10);
             let marker_node = e.mem.u16(marker) as u32;
-            toggle_bit(e, bits, marker_node);
-            let mut left = e.mem.i32(marker + 8).wrapping_sub(1);
-            let mut overlap = e.mem.u32(marker + 4);
-            while left >= 0 {
-                let other = e.mem.u16(overlap) as u32;
-                overlap = overlap.wrapping_add(2);
-                toggle_bit(e, bits, other);
-                left -= 1;
+            toggle_host(bits, marker_node);
+            let overlap_count = e.mem.i32(marker + 8);
+            if overlap_count > 0 {
+                let overlap_addr = e.mem.u32(marker + 4);
+                let byte_len = (overlap_count as usize) * 2;
+                buf.resize(byte_len, 0);
+                e.mem.read(overlap_addr, &mut buf[..byte_len]);
+                for pair in buf[..byte_len].chunks_exact(2) {
+                    toggle_host(bits, u16::from_le_bytes([pair[0], pair[1]]) as u32);
+                }
             }
-            let x = e.get(this, Hkp3AxisSweep::x_endpoints);
             let node = e
                 .get(this, Hkp3AxisSweep::nodes)
-                .wrapping_add((e.mem.u16(marker) as u32) << 4);
-            let mut from = x + (e.mem.u16(node + 8) as u32) * 4 + 4;
-            let to = x + (e.mem.u16(node + 0xa) as u32) * 4;
-            while from < to {
-                if e.mem.u8(from) & 1 == 0 {
-                    clear_bit(e, bits, e.mem.u16(from + 2) as u32);
+                .wrapping_add(marker_node << 4);
+            let from_idx = (e.mem.u16(node + 8) as usize) + 1;
+            let to_idx = e.mem.u16(node + 0xa) as usize;
+            if from_idx < to_idx {
+                let byte_len = (to_idx - from_idx) * 4;
+                buf.resize(byte_len, 0);
+                e.mem.read(
+                    x_base.wrapping_add((from_idx as u32) * 4),
+                    &mut buf[..byte_len],
+                );
+                for ep in buf[..byte_len].chunks_exact(4) {
+                    if ep[0] & 1 == 0 {
+                        let id = u16::from_le_bytes([ep[2], ep[3]]) as u32;
+                        clear_host(bits, id);
+                    }
                 }
-                from += 4;
             }
-            let x = e.get(this, Hkp3AxisSweep::x_endpoints);
-            cursor = x + (e.mem.u16(node + 8) as u32) * 4 + 4;
+            cursor_idx = from_idx;
         }
     }
-    while (e.mem.u16(cursor) as u32) < min_x {
-        toggle_bit(e, bits, e.mem.u16(cursor + 2) as u32);
-        cursor += 4;
-    }
-    while (e.mem.u16(cursor) as u32) < max_x {
-        if e.mem.u16(cursor) & 1 == 0 {
-            toggle_bit(e, bits, e.mem.u16(cursor + 2) as u32);
+    // Walk x_endpoints from `cursor_idx` forward in bulk chunks (typically a few pages at most).
+    const CHUNK_EPS: usize = 512;
+    let mut chunk_bytes = [0u8; CHUNK_EPS * 4];
+    let mut phase = 0u8; // 0: < min_x, 1: < max_x, 2: done
+    while phase < 2 && cursor_idx < x_size {
+        let take = (x_size - cursor_idx).min(CHUNK_EPS);
+        let bytes = take * 4;
+        e.mem.read(
+            x_base.wrapping_add((cursor_idx as u32).wrapping_mul(4)),
+            &mut chunk_bytes[..bytes],
+        );
+        for ep in chunk_bytes[..bytes].chunks_exact(4) {
+            let val = u16::from_le_bytes([ep[0], ep[1]]) as u32;
+            let id = u16::from_le_bytes([ep[2], ep[3]]) as u32;
+            if phase == 0 {
+                if val < min_x {
+                    toggle_host(bits, id);
+                    continue;
+                }
+                phase = 1;
+            }
+            if val < max_x {
+                if val & 1 == 0 {
+                    toggle_host(bits, id);
+                }
+            } else {
+                phase = 2;
+                break;
+            }
         }
-        cursor += 4;
+        cursor_idx += take;
     }
     let mut indices = [0u16; 4];
     for (slot, (array, min_value, max_value)) in [
@@ -2448,22 +2530,32 @@ fn mark_nodes_in_box(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, bits: 
 fn for_each_node_in_box(
     e: &mut Engine,
     this: Ptr<Hkp3AxisSweep>,
-    bits: u32,
+    bits: &[u32],
     low: u32,
     high: u32,
     mut visit: impl FnMut(&mut Engine, u32, u32),
 ) {
-    for_each_marked_node(e, this, bits, |e, node| {
-        let differences =
-            high.wrapping_sub(e.mem.u32(node)) | e.mem.u32(node + 4).wrapping_sub(low);
-        if differences & 0x8000_8000 != 0 {
-            return;
+    let nodes = e.get(this, Hkp3AxisSweep::nodes);
+    let words = ((e.get(this, Hkp3AxisSweep::node_count) >> 5) as usize) + 1;
+    let limit = words.min(bits.len());
+    for (word_idx, &word_val) in bits[..limit].iter().enumerate() {
+        let mut word = word_val;
+        let base_node = nodes.wrapping_add((word_idx as u32).wrapping_mul(0x200));
+        while word != 0 {
+            let bit = word.trailing_zeros();
+            word &= word - 1;
+            let node = base_node.wrapping_add(bit << 4);
+            let differences =
+                high.wrapping_sub(e.mem.u32(node)) | e.mem.u32(node + 4).wrapping_sub(low);
+            if differences & 0x8000_8000 != 0 {
+                continue;
+            }
+            let handle = e.mem.u32(node + 0xc);
+            if handle & 1 == 0 {
+                visit(e, node, handle);
+            }
         }
-        let handle = e.mem.u32(node + 0xc);
-        if handle & 1 == 0 {
-            visit(e, node, handle);
-        }
-    });
+    }
 }
 
 // Translated from 00d14ef0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2474,10 +2566,12 @@ fn for_each_node_in_box(
 pub fn query_single_aabb(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, pairs: u32) {
     let count = e.get(this, Hkp3AxisSweep::node_count);
     let block = alloc_node_bits(e, count, false);
-    let (low, high) = mark_nodes_in_box(e, this, aabb, block.data);
-    for_each_node_in_box(e, this, block.data, low, high, |e, _node, handle| {
+    let mut scratch = take_scratch();
+    let (low, high) = mark_nodes_in_box(e, this, aabb, &mut scratch.bits, &mut scratch.axis);
+    for_each_node_in_box(e, this, &scratch.bits, low, high, |e, _node, handle| {
         push_pair(e, pairs, 0, handle);
     });
+    return_scratch(scratch);
     stack_free(e, &block, 2);
 }
 
@@ -2494,10 +2588,12 @@ pub fn query_single_aabb_with_collector(
 ) {
     let count = e.get(this, Hkp3AxisSweep::node_count);
     let block = alloc_node_bits(e, count, false);
-    let (low, high) = mark_nodes_in_box(e, this, aabb, block.data);
-    for_each_node_in_box(e, this, block.data, low, high, |e, _node, handle| {
+    let mut scratch = take_scratch();
+    let (low, high) = mark_nodes_in_box(e, this, aabb, &mut scratch.bits, &mut scratch.axis);
+    for_each_node_in_box(e, this, &scratch.bits, low, high, |e, _node, handle| {
         e.vcall(collector, 4, &args![handle, 0u32]);
     });
+    return_scratch(scratch);
     stack_free(e, &block, 2);
 }
 
@@ -2522,13 +2618,15 @@ pub fn calc_aabb_cache(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, cach
         }
         let node_count = e.get(this, Hkp3AxisSweep::node_count);
         let block = alloc_node_bits(e, node_count, false);
-        let (low, high) = mark_nodes_in_box(e, this, aabb, block.data);
-        for_each_node_in_box(e, this, block.data, low, high, |e, node, _handle| {
+        let mut scratch = take_scratch();
+        let (low, high) = mark_nodes_in_box(e, this, aabb, &mut scratch.bits, &mut scratch.axis);
+        for_each_node_in_box(e, this, &scratch.bits, low, high, |e, node, _handle| {
             let size = e.mem.u32(array + 4);
             let slot = e.mem.u32(array).wrapping_add(size.wrapping_mul(4));
             e.mem.set_u32(slot, node);
             e.mem.set_u32(array + 4, size.wrapping_add(1));
         });
+        return_scratch(scratch);
         stack_free(e, &block, 2);
         calc_aabb_cache_internal(e, this, array, cache);
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
@@ -3595,13 +3693,16 @@ pub fn add_object_batch(
         let bits = alloc_node_bits(e, old_count, false);
         store_vec4(e, query_box, running_min);
         store_vec4(e, query_box + 0x10, running_max);
-        let (low, high) = mark_nodes_in_box(e, this, query_box, bits.data);
-        for_each_node_in_box(e, this, bits.data, low, high, |e, node, _handle| {
+        let mut scratch = take_scratch();
+        let (low, high) =
+            mark_nodes_in_box(e, this, query_box, &mut scratch.bits, &mut scratch.axis);
+        for_each_node_in_box(e, this, &scratch.bits, low, high, |e, node, _handle| {
             let size = e.mem.u32(candidates + 4);
             let slot = e.mem.u32(candidates).wrapping_add(size.wrapping_mul(4));
             e.mem.set_u32(slot, node);
             e.mem.set_u32(candidates + 4, size.wrapping_add(1));
         });
+        return_scratch(scratch);
         let bits_end = bits
             .data
             .wrapping_add(((old_count >> 5) as u32).wrapping_mul(4))
@@ -4144,15 +4245,13 @@ pub fn cast_ray(
     let origin_values = [0, 1, 2].map(|lane: usize| quantised[lane] & 0xffff);
     let count = e.get(this, Hkp3AxisSweep::node_count);
     let bytes = stack_alloc(e, count.wrapping_add(0x10), 0);
-    let mut blocks = count >> 4;
-    let mut at = bytes.data;
-    while blocks >= 0 {
-        for i in 0..4 {
-            e.mem.set_u32(at + 4 * i, 0);
-        }
-        at = at.wrapping_add(16);
-        blocks -= 1;
-    }
+    let mut scratch = take_scratch();
+    let byte_len = (((count.max(0) as usize) >> 4) + 2) * 16;
+    scratch.bytes.clear();
+    scratch.bytes.resize(byte_len, 0);
+    let local_bytes = &mut scratch.bytes;
+    let axis_buf = &mut scratch.axis;
+
     let override_arrays = e.mem.u32(input + 0x1c);
     let arrays = if override_arrays != 0 {
         override_arrays
@@ -4166,67 +4265,33 @@ pub fn cast_ray(
         let data = e.mem.u32(array);
         let size = e.mem.i32(array + 4);
         let coordinate = origin_values[axis];
-        let value_at = |e: &Engine, at: u32, offset: u32| e.mem.u16(at.wrapping_add(offset)) as u32;
-        let middle =
-            e.mem
-                .u16(data.wrapping_add(((size >> 1) as u32).wrapping_mul(4))) as u32;
+        let total_bytes = (size.max(0) as usize) * 4;
+        axis_buf.resize(total_bytes, 0);
+        e.mem.read(data, &mut axis_buf[..total_bytes]);
+        let eps = &axis_buf[..total_bytes];
+        let ep_val = |idx: usize| u16::from_le_bytes([eps[idx * 4], eps[idx * 4 + 1]]) as u32;
+        let ep_id = |idx: usize| u16::from_le_bytes([eps[idx * 4 + 2], eps[idx * 4 + 3]]) as usize;
+        let middle = ep_val((size >> 1) as usize);
         if coordinate < middle {
-            let limit = data
-                .wrapping_add((size as u32).wrapping_mul(4))
-                .wrapping_sub(0x10);
-            let mut at = data.wrapping_add(4);
-            if at < limit {
-                loop {
-                    if value_at(e, at, 0xc) > coordinate {
-                        break;
-                    }
-                    for offset in [2, 6, 0xa, 0xe] {
-                        let id = value_at(e, at, offset);
-                        xor_byte(e, bytes.data, id, mask);
-                    }
-                    at = at.wrapping_add(0x10);
-                    if at >= limit {
-                        break;
-                    }
+            let mut idx = 1usize;
+            while ep_val(idx) <= coordinate {
+                let id = ep_id(idx);
+                if id < local_bytes.len() {
+                    local_bytes[id] ^= mask;
                 }
+                idx += 1;
             }
-            while value_at(e, at, 0) <= coordinate {
-                let id = value_at(e, at, 2);
-                xor_byte(e, bytes.data, id, mask);
-                at = at.wrapping_add(4);
-            }
-            start_cursor[axis] = at;
+            start_cursor[axis] = data.wrapping_add((idx as u32).wrapping_mul(4));
         } else {
-            let first = data.wrapping_add(0x10);
-            let mut at = data
-                .wrapping_add((size as u32).wrapping_mul(4))
-                .wrapping_sub(8);
-            if at >= first {
-                loop {
-                    if value_at(e, at, 0u32.wrapping_sub(0xc)) <= coordinate {
-                        break;
-                    }
-                    for offset in [
-                        2u32,
-                        0u32.wrapping_sub(2),
-                        0u32.wrapping_sub(6),
-                        0u32.wrapping_sub(0xa),
-                    ] {
-                        let id = value_at(e, at, offset);
-                        xor_byte(e, bytes.data, id, mask);
-                    }
-                    at = at.wrapping_sub(0x10);
-                    if at < first {
-                        break;
-                    }
+            let mut idx = (size as usize).wrapping_sub(2);
+            while ep_val(idx) > coordinate {
+                let id = ep_id(idx);
+                if id < local_bytes.len() {
+                    local_bytes[id] ^= mask;
                 }
+                idx -= 1;
             }
-            while value_at(e, at, 0) > coordinate {
-                let id = value_at(e, at, 2);
-                xor_byte(e, bytes.data, id, mask);
-                at = at.wrapping_sub(4);
-            }
-            start_cursor[axis] = at.wrapping_add(4);
+            start_cursor[axis] = data.wrapping_add(((idx + 1) as u32).wrapping_mul(4));
         }
         mask = mask.wrapping_add(mask);
     }
@@ -4249,46 +4314,41 @@ pub fn cast_ray(
 
     // The nodes that contain the origin on all axes are hit by every ray.
     let nodes = e.get(this, Hkp3AxisSweep::nodes);
-    let words = (e.get(this, Hkp3AxisSweep::node_count) >> 2) as u32;
-    let limit = bytes
-        .data
-        .wrapping_add(words.wrapping_mul(4))
-        .wrapping_add(4);
-    let marks_something =
-        |e: &Engine, at: u32| e.mem.u32(at).wrapping_add(0x0101_0101) & 0x0808_0808 != 0;
-    let mut at = bytes.data;
-    while at < limit {
-        if marks_something(e, at) {
-            let first_node = nodes.wrapping_add(at.wrapping_sub(bytes.data).wrapping_mul(16));
-            for position in 0..4u32 {
-                if e.mem.u8(at + position) != 0x77 {
-                    continue;
-                }
-                let handle_at = first_node.wrapping_add(position * 16).wrapping_add(0xc);
-                if e.mem.u8(handle_at) & 1 != 0 {
-                    continue;
-                }
-                let handle = e.mem.u32(handle_at);
-                let mut collector = collectors;
-                let mut ray = 0u32;
-                while (e.mem.i32(input + 0x10) as i64) > ray as i64 {
-                    let mut fraction = x87_quiet(e.mem.f32(results + 4 * ray));
-                    collect_fraction(e, collector, handle, ray, &mut fraction);
-                    e.mem.set_f32(results + 4 * ray, fraction);
-                    collector = collector.wrapping_add(stride);
-                    ray += 1;
-                }
+    let words = (e.get(this, Hkp3AxisSweep::node_count) >> 2) as usize;
+    let limit = (words + 1).min(local_bytes.len() / 4);
+    for w_idx in 0..limit {
+        let base = w_idx * 4;
+        let word = u32::from_le_bytes([
+            local_bytes[base],
+            local_bytes[base + 1],
+            local_bytes[base + 2],
+            local_bytes[base + 3],
+        ]);
+        if word.wrapping_add(0x0101_0101) & 0x0808_0808 == 0 {
+            continue;
+        }
+        let first_node = nodes.wrapping_add((base as u32).wrapping_mul(16));
+        for position in 0..4u32 {
+            if local_bytes[base + position as usize] != 0x77 {
+                continue;
             }
-            at = at.wrapping_add(4);
-        } else if marks_something(e, at + 4) {
-            at = at.wrapping_add(4);
-        } else if marks_something(e, at + 8) {
-            at = at.wrapping_add(8);
-        } else {
-            at = at.wrapping_add(12);
+            let handle_at = first_node.wrapping_add(position * 16).wrapping_add(0xc);
+            if e.mem.u8(handle_at) & 1 != 0 {
+                continue;
+            }
+            let handle = e.mem.u32(handle_at);
+            let mut collector = collectors;
+            let mut ray = 0u32;
+            while (e.mem.i32(input + 0x10) as i64) > ray as i64 {
+                let mut fraction = x87_quiet(e.mem.f32(results + 4 * ray));
+                collect_fraction(e, collector, handle, ray, &mut fraction);
+                e.mem.set_f32(results + 4 * ray, fraction);
+                collector = collector.wrapping_add(stride);
+                ray += 1;
+            }
         }
     }
-    e.mem.set_u8(bytes.data, 0x88);
+    local_bytes[0] = 0x88;
 
     // Each ray, from the origin.
     let tiny = e.mem.f64(TINY_DOUBLE);
@@ -4333,13 +4393,13 @@ pub fn cast_ray(
                 offset_time[axis] = (reciprocal as f64 * distance as f64) as f32;
             }
         }
-        let time_at = |e: &Engine, cursor: u32, axis: usize| {
-            let value = e.mem.u16(cursor) as f64;
+        let time_at = |val: u16, axis: usize| {
+            let value = val as f64;
             (inverse[axis] as f64 * value - offset_time[axis] as f64) as f32
         };
         let mut next = [0f32; 3];
         for axis in 0..3usize {
-            next[axis] = time_at(e, cursor[axis], axis);
+            next[axis] = time_at(e.mem.u16(cursor[axis]), axis);
         }
         let mut axis = pick_smallest(next);
         let mut soonest = x87_quiet(next[axis]);
@@ -4347,9 +4407,17 @@ pub fn cast_ray(
             let toggle = 1u8 << (axis + 4);
             loop {
                 let at = cursor[axis];
-                let id = e.mem.u16(at + 2) as u32;
-                xor_byte(e, bytes.data, id, toggle);
-                if e.mem.u8(bytes.data + id) >= 0x70 {
+                let ep = e.mem.u32(at);
+                let val = ep as u16;
+                let id = ep >> 16;
+                let slot = id as usize;
+                let mark = if slot < local_bytes.len() {
+                    local_bytes[slot] ^= toggle;
+                    local_bytes[slot]
+                } else {
+                    0
+                };
+                if mark >= 0x70 {
                     if id == 0 {
                         next[axis] = x87_quiet(e.mem.f32(TWO_FLOAT));
                         break;
@@ -4364,8 +4432,9 @@ pub fn cast_ray(
                 }
                 let following = at.wrapping_add(step[axis] as u32);
                 cursor[axis] = following;
-                if e.mem.u16(at) != e.mem.u16(following) {
-                    next[axis] = time_at(e, following, axis);
+                let next_val = e.mem.u16(following);
+                if val != next_val {
+                    next[axis] = time_at(next_val, axis);
                     break;
                 }
             }
@@ -4373,23 +4442,11 @@ pub fn cast_ray(
             soonest = x87_quiet(next[axis]);
         }
         if (ray as i32) < e.mem.i32(input + 0x10).wrapping_sub(1) {
-            // The low nibbles go over the high ones again, two words at a time.
-            let end_of_bytes = bytes
-                .data
-                .wrapping_add(((count >> 2) as u32).wrapping_mul(4))
-                .wrapping_add(4);
-            let mut at = bytes.data;
-            if at < end_of_bytes {
-                loop {
-                    for word_at in [at, at + 4] {
-                        let low = e.mem.u32(word_at) & 0x0f0f_0f0f;
-                        e.mem.set_u32(word_at, (low << 4) | low);
-                    }
-                    at = at.wrapping_add(8);
-                    if at >= end_of_bytes {
-                        break;
-                    }
-                }
+            // The low nibbles go over the high ones again.
+            let reset_len = (limit * 4).min(local_bytes.len());
+            for b in &mut local_bytes[..reset_len] {
+                let lo = *b & 0x0f;
+                *b = (lo << 4) | lo;
             }
         }
         collector = collector.wrapping_add(stride);
@@ -4397,6 +4454,7 @@ pub fn cast_ray(
     }
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     e.mem.set_u32(router, results);
+    return_scratch(scratch);
     stack_free(e, &bytes, 0);
 }
 
