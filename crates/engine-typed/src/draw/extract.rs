@@ -48,6 +48,7 @@ const HDR_LIGHT_SCALE: u32 = 0x011f_9184;
 const EXTRA_LIGHT_SCALE: u32 = 0x011f_9190;
 const CURRENT_SHADER: u32 = 0x011f_fe2c;
 const NULL_BOUND: u32 = 0x011f_4288;
+const PASS_230_FADE_RUNNING: u32 = 0x011f_94aa;
 
 /// Static constant buffer addresses recognized in `NiD3DShaderConstantMap` uploads.
 const ADDR_EYE_VECTOR: u32 = 0x011f_d894;
@@ -822,8 +823,9 @@ fn record_stat(vtable: u32, hit: bool, miss: bool, bailout: bool, ns: u64) {
 fn eligible_pass(e: &Engine, pass_type: u32, geometry: Ptr<NiGeometry>, shader: u32) -> bool {
     if matches!(
         pass_type,
-        0x102 | 0xca | 0xd1 | 4 | 5 | 0x230 | 0x250 | 0x251 | 0x2f6
-    ) {
+        0x102 | 0xca | 0xd1 | 4 | 5 | 0x250 | 0x251 | 0x2f6
+    ) || (pass_type == 0x230 && e.global::<u8>(PASS_230_FADE_RUNNING) != 0)
+    {
         return false;
     }
     if e.mem.u32(geometry.addr().wrapping_add(0xbc)) != 0 {

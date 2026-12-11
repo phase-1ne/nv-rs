@@ -92,12 +92,12 @@ const STOP_GROUPING_ALPHAS: u32 = 0x00b6_3090;
 const SET_FADE_ALPHA: u32 = 0x00b6_bb30;
 
 /// One logged step of a walker's walk.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Entry {
     /// An object's `OnVisible`, with the process's mode and active planes when it was reached.
     Visible { object: u32, mode: u32, planes: u32 },
-    /// A call by address with its words.
-    Call { addr: u32, words: Vec<u32> },
+    /// A call by address with up to four inline words (fade calls take 1..=3 words).
+    Call { addr: u32, len: u8, words: [u32; 4] },
     /// A node below whose children were walked as tasks of their own: the logs of the split's
     /// tasks `first..first + count` belong here, in that order.
     Tasks { first: usize, count: usize },
@@ -105,9 +105,11 @@ pub(crate) enum Entry {
 
 /// Some of a node's children, to be walked with the process as it was at that node.
 struct Task {
-    children: Vec<u32>,
+    children: Arc<[u32]>,
+    start: usize,
+    end: usize,
     /// The process's bytes at the node ([`PROCESS_SIZE`]).
-    image: Arc<[u8]>,
+    image: [u8; PROCESS_SIZE as usize],
 }
 
 /// The tasks of one split and their logs, by task number.
@@ -167,15 +169,27 @@ impl Split {
 
     /// Adds `children` as tasks of at most `chunk` children each, to be walked with the process
     /// bytes `image`; answers the first task's number and how many were added.
-    fn add(&self, children: &[u32], chunk: usize, image: &Arc<[u8]>) -> (usize, usize) {
+    fn add(
+        &self,
+        children: &Arc<[u32]>,
+        chunk: usize,
+        image: &[u8; PROCESS_SIZE as usize],
+    ) -> (usize, usize) {
         let mut queue = self.queue();
         let first = queue.tasks.len();
-        for part in children.chunks(chunk.max(1)) {
+        let step = chunk.max(1);
+        let total = children.len();
+        let mut start = 0usize;
+        while start < total {
+            let end = (start + step).min(total);
             queue.tasks.push(Some(Task {
-                children: part.to_vec(),
-                image: Arc::clone(image),
+                children: Arc::clone(children),
+                start,
+                end,
+                image: *image,
             }));
             queue.logs.push(None);
+            start = end;
         }
         (first, queue.tasks.len() - first)
     }
@@ -247,7 +261,7 @@ impl Split {
                 SAVED.with(|s| *s.borrow_mut() = Some(Vec::new()));
             }
             let started = self.timed.then(Instant::now);
-            let log = walk_chunk(w, &task.children, local);
+            let log = walk_chunk(w, &task.children[task.start..task.end], local);
             if let Some(started) = started {
                 let ns = super::probe::nanos(started.elapsed());
                 self.busy_ns.fetch_add(ns, Relaxed);
@@ -554,12 +568,14 @@ fn log_call(e: &Engine, addr: u32, args: &[u32], pointers: usize) -> Ret {
             panic!("NV_PAR_RENDER: a logged call to {addr:08x} passes {word:08x}, in the helper's stack");
         }
     }
+    let len = u8::try_from(args.len()).unwrap_or(4).min(4);
+    let mut words = [0u32; 4];
+    for (dst, &src) in words.iter_mut().zip(args.iter()) {
+        *dst = src;
+    }
     LOG.with(|log| {
         if let Some(log) = log.borrow_mut().as_mut() {
-            log.push(Entry::Call {
-                addr,
-                words: args.to_vec(),
-            });
+            log.push(Entry::Call { addr, len, words });
         }
     });
     Ret::default()
@@ -672,7 +688,7 @@ fn on_main(e: &Engine) -> bool {
 
 /// Walks `children` (a task) with `process` into a log (on a helper, or on main in its part).
 fn walk_chunk(e: &mut Engine, children: &[u32], process: u32) -> Vec<Entry> {
-    LOG.with(|log| *log.borrow_mut() = Some(Vec::new()));
+    LOG.with(|log| *log.borrow_mut() = Some(Vec::with_capacity(children.len() * 2)));
     struct Take;
     impl Drop for Take {
         fn drop(&mut self) {
@@ -724,11 +740,19 @@ fn on_walkers(e: &mut Engine, helpers: usize, split: &Arc<Split>) -> bool {
 }
 
 /// The children of `node` (its first `count` slots; 0: an empty slot).
-fn children_of(e: &Engine, node: Ptr<NiNode>, count: u32) -> Vec<u32> {
+fn children_of(e: &Engine, node: Ptr<NiNode>, count: u32) -> Arc<[u32]> {
     let base = e.get(node, NiNode::m_pBase);
     (0..count)
         .map(|index| e.mem.u32(base.index(index, 4).addr()))
         .collect()
+}
+
+/// Copies the culling process image into an inline stack array without heap allocation.
+#[inline]
+fn process_image(e: &Engine, process: u32) -> [u8; PROCESS_SIZE as usize] {
+    let mut image = [0u8; PROCESS_SIZE as usize];
+    e.mem.read(process, &mut image);
+    image
 }
 
 /// How many children a task of a node of `count` children gets: enough tasks that every walker
@@ -749,7 +773,7 @@ fn split_below(e: &mut Engine, node: Ptr<NiNode>, process: u32, count: u32) -> b
         return false;
     }
     let children = children_of(e, node, count);
-    let image: Arc<[u8]> = e.mem.bytes(process, PROCESS_SIZE).into();
+    let image = process_image(e, process);
     let chunk = task_size(children.len(), HELPERS.load(Relaxed), 8);
     let (first, count) = split.add(&children, chunk, &image);
     BELOW.fetch_add(1, Relaxed);
@@ -776,7 +800,7 @@ pub(crate) fn split(e: &mut Engine, node: Ptr<NiNode>, process: u32, count: u32)
     let timed = super::probe::on();
     let children = children_of(e, node, count);
     let helpers = HELPERS.load(Relaxed);
-    let image: Arc<[u8]> = e.mem.bytes(process, PROCESS_SIZE).into();
+    let image = process_image(e, process);
     let check = mode() == 3;
     if mode() == 4 {
         // Serial: the helpers and main take their process copies as when on, and there is no
@@ -906,8 +930,8 @@ fn replay(e: &mut Engine, process: u32, entry: &Entry) {
                 planes_now,
             );
         }
-        Entry::Call { addr, words } => {
-            e.call(*addr, words);
+        Entry::Call { addr, len, words } => {
+            e.call(*addr, &words[..usize::from(*len)]);
         }
         // A mark is replayed by its tasks ([`replay_tasks`]).
         Entry::Tasks { .. } => {}
@@ -1019,11 +1043,13 @@ mod tests {
             vec![
                 Entry::Call {
                     addr: SET_FADE_ALPHA,
-                    words: vec![node, inside],
+                    len: 2,
+                    words: [node, inside, 0, 0],
                 },
                 Entry::Call {
                     addr: START_GROUPING_ALPHAS,
-                    words: vec![0x0200_0000, 0x0200_0100, inside],
+                    len: 3,
+                    words: [0x0200_0000, 0x0200_0100, inside, 0],
                 },
             ]
         );

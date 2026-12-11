@@ -527,11 +527,33 @@ pub(crate) fn apply_dynamic_constants(
         dirty[1] = true;
     }
     if dyn_bind.fog_col_vs_reg != NONE_REG {
-        write_reg_vec4(vsf, vsf_limit, dyn_bind.fog_col_vs_reg, &frame.fog_color);
+        let prev_w = read_reg_w(vsf, dyn_bind.fog_col_vs_reg);
+        write_reg_vec4(
+            vsf,
+            vsf_limit,
+            dyn_bind.fog_col_vs_reg,
+            &[
+                frame.fog_color[0],
+                frame.fog_color[1],
+                frame.fog_color[2],
+                prev_w,
+            ],
+        );
         dirty[0] = true;
     }
     if dyn_bind.fog_col_ps_reg != NONE_REG {
-        write_reg_vec4(psf, psf_limit, dyn_bind.fog_col_ps_reg, &frame.fog_color);
+        let prev_w = read_reg_w(psf, dyn_bind.fog_col_ps_reg);
+        write_reg_vec4(
+            psf,
+            psf_limit,
+            dyn_bind.fog_col_ps_reg,
+            &[
+                frame.fog_color[0],
+                frame.fog_color[1],
+                frame.fog_color[2],
+                prev_w,
+            ],
+        );
         dirty[1] = true;
     }
     if dyn_bind.time_vs_reg != NONE_REG {
@@ -747,6 +769,7 @@ mod tests {
         let pos_scale = [3.0, 5.0, 7.0, 1.0];
         let mut vsf = [0u8; 4096];
         let mut psf = [0u8; 4096];
+        psf[15 * 16 + 12..15 * 16 + 16].copy_from_slice(&1.0f32.to_le_bytes());
         let mut dirty = [false; 2];
 
         apply_dynamic_constants(
