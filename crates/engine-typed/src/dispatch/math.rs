@@ -42,6 +42,29 @@ fn dot3(a: [u32; 3], b: [u32; 3]) -> f32 {
     narrow((product(0) + product(1)) + product(2))
 }
 
+/// Reads `N` little-endian `u32` words from guest memory in one bulk read.
+#[inline(always)]
+fn read_words<const N: usize>(e: &Engine, addr: u32) -> [u32; N] {
+    let mut raw = [0u8; 52];
+    debug_assert!(N * 4 <= raw.len());
+    e.mem.read(addr, &mut raw[..N * 4]);
+    std::array::from_fn(|i| {
+        let off = i * 4;
+        u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]])
+    })
+}
+
+/// Writes `N` little-endian `u32` words to guest memory in one bulk write.
+#[inline(always)]
+fn write_words<const N: usize>(e: &mut Engine, addr: u32, words: &[u32; N]) {
+    let mut raw = [0u8; 52];
+    debug_assert!(N * 4 <= raw.len());
+    for (i, &w) in words.iter().enumerate() {
+        raw[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    e.mem.write(addr, &raw[..N * 4]);
+}
+
 // Typed from 0062c250
 /// `NiTransform::operator*` (`thiscall(this, out, other)`): the product of two transforms, built in a
 /// local and copied to `out`: scale `this * other`, rotation `this.rotate * other.rotate`
@@ -52,6 +75,38 @@ pub fn compose(
     out: Ptr<NiTransform>,
     other: Ptr<NiTransform>,
 ) -> Ptr<NiTransform> {
+    if !e.typed_noting_direct()
+        && e.slice_hook.is_none()
+        && e.typed_direct(FAMILY, 0x0047_6a80)
+        && e.typed_direct(FAMILY, 0x0043_f8d0)
+        && e.typed_direct(FAMILY, 0x004b_4500)
+        && e.typed_direct(pathing::FAMILY, 0x004a_3760)
+        && e.typed_direct(pathing::FAMILY, 0x0043_9e90)
+        && e.typed_direct(leaf::FAMILY, 0x0068_15c0)
+        && e.typed_direct(leaf::FAMILY, 0x0041_6870)
+    {
+        let a = read_words::<13>(e, this.addr());
+        let b = read_words::<13>(e, other.addr());
+        let mut res = [0u32; 13];
+        for column in 0..3 {
+            let b_col = [b[column], b[3 + column], b[6 + column]];
+            for row in 0..3 {
+                let a_row = [a[3 * row], a[3 * row + 1], a[3 * row + 2]];
+                res[3 * row + column] = dot3(a_row, b_col).to_bits();
+            }
+        }
+        let bt = [b[9], b[10], b[11]];
+        let this_scale = f32::from_bits(a[12]);
+        for row in 0..3 {
+            let a_row = [a[3 * row], a[3 * row + 1], a[3 * row + 2]];
+            let rotated = dot3(a_row, bt);
+            let scaled = this_scale * rotated;
+            res[9 + row] = (f32::from_bits(a[9 + row]) + scaled).to_bits();
+        }
+        res[12] = (this_scale * f32::from_bits(b[12])).to_bits();
+        write_words(e, out.addr(), &res);
+        return out;
+    }
     e.with_stack(0x80, |e, frame| {
         let at = |offset: u32| frame.addr() + 0x80 - offset;
         let product = Ptr::<NiTransform>::new(at(0x34));
@@ -128,6 +183,18 @@ pub fn rotate(
     out: Ptr<NiPoint3>,
     vector: Ptr<NiPoint3>,
 ) -> Ptr<NiPoint3> {
+    if !e.typed_noting_direct()
+        && e.slice_hook.is_none()
+        && e.typed_direct(leaf::FAMILY, 0x0041_6870)
+    {
+        let m = read_words::<9>(e, this.addr());
+        let v = read_words::<3>(e, vector.addr());
+        let z = dot3([m[6], m[7], m[8]], v).to_bits();
+        let y = dot3([m[3], m[4], m[5]], v).to_bits();
+        let x = dot3([m[0], m[1], m[2]], v).to_bits();
+        write_words(e, out.addr(), &[x, y, z]);
+        return out;
+    }
     let v = [axis(e, vector, 0), axis(e, vector, 1), axis(e, vector, 2)];
     let row = |e: &Engine, r: u32| {
         [
@@ -153,6 +220,23 @@ pub fn multiply(
     out: Ptr<NiMatrix3>,
     other: Ptr<NiMatrix3>,
 ) -> Ptr<NiMatrix3> {
+    if !e.typed_noting_direct()
+        && e.slice_hook.is_none()
+        && e.typed_direct(leaf::FAMILY, 0x0068_15c0)
+    {
+        let a = read_words::<9>(e, this.addr());
+        let b = read_words::<9>(e, other.addr());
+        let mut res = [0u32; 9];
+        for column in 0..3 {
+            let b_col = [b[column], b[3 + column], b[6 + column]];
+            for row in 0..3 {
+                let a_row = [a[3 * row], a[3 * row + 1], a[3 * row + 2]];
+                res[3 * row + column] = dot3(a_row, b_col).to_bits();
+            }
+        }
+        write_words(e, out.addr(), &res);
+        return out;
+    }
     e.with_stack(36, |e, result| {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, result));
         for column in 0..3 {
@@ -529,4 +613,187 @@ pub fn clamped_acos(e: &mut Engine, value: f32) -> f32 {
     }
     let angle = e.call(ACOS, &args![v]).f64();
     crate::native::to_float(angle)
+}
+
+#[cfg(test)]
+mod fast_path_tests {
+    use super::*;
+    use crate::fast_test_support::{
+        fallback_engine, record_slice_steps, with_control_word, ROUNDING_BY_THREAD,
+    };
+
+    fn write_u32s(e: &mut Engine, addr: u32, words: &[u32]) {
+        for (i, &w) in words.iter().enumerate() {
+            e.mem.set_u32(addr + u32::try_from(i).unwrap() * 4, w);
+        }
+    }
+
+    fn read_u32s<const N: usize>(e: &Engine, addr: u32) -> [u32; N] {
+        std::array::from_fn(|i| e.mem.u32(addr + u32::try_from(i).unwrap() * 4))
+    }
+
+    /// `compose`, `multiply`, and `rotate` direct fast paths match their fallback paths bit-for-bit
+    /// across both x87 control words, aliased outputs, and stepped-thread slice traces.
+    #[test]
+    fn compose_multiply_and_rotate_fast_match_fallback_and_slice_steps() {
+        let a_xf: [u32; 13] = [
+            0x3f80_0001,
+            0x3f00_0003,
+            0xbf40_0001,
+            0x3e80_0001,
+            0x3f80_0002,
+            0x3300_0001,
+            0xbf00_0003,
+            0x3e40_0001,
+            0x3f40_0003,
+            12.25f32.to_bits(),
+            (-7.5f32).to_bits(),
+            0.375f32.to_bits(),
+            1.75f32.to_bits(),
+        ];
+        let b_xf: [u32; 13] = [
+            0x3f40_0003,
+            0xbe80_0001,
+            0x3f00_0001,
+            0x3f00_0003,
+            0x3f80_0001,
+            0xbe40_0001,
+            0xbe00_0001,
+            0x3f40_0001,
+            0x3f80_0003,
+            (-3.125f32).to_bits(),
+            5.625f32.to_bits(),
+            9.875f32.to_bits(),
+            0.625f32.to_bits(),
+        ];
+        for cw in ROUNDING_BY_THREAD {
+            with_control_word(cw, || {
+                let mut fast = Engine::new();
+                let mut slow = fallback_engine();
+                assert!(!fast.typed_noting_direct());
+                assert!(fast.typed_direct(FAMILY, 0x0047_6a80));
+                assert!(fast.typed_direct(pathing::FAMILY, 0x004a_3760));
+                assert!(fast.typed_direct(leaf::FAMILY, 0x0041_6870));
+                assert!(!slow.typed_direct(FAMILY, 0x0047_6a80));
+
+                // compose: distinct output and both aliased cases (out == this, out == other).
+                for mode in 0..3 {
+                    let fa = fast.mem.alloc(52);
+                    let fb = fast.mem.alloc(52);
+                    let fo = match mode {
+                        0 => fast.mem.alloc(52),
+                        1 => fa,
+                        _ => fb,
+                    };
+                    let sa = slow.mem.alloc(52);
+                    let sb = slow.mem.alloc(52);
+                    let so = match mode {
+                        0 => slow.mem.alloc(52),
+                        1 => sa,
+                        _ => sb,
+                    };
+                    write_u32s(&mut fast, fa, &a_xf);
+                    write_u32s(&mut fast, fb, &b_xf);
+                    write_u32s(&mut slow, sa, &a_xf);
+                    write_u32s(&mut slow, sb, &b_xf);
+                    // Fast path runs with `slice_hook == None`.
+                    assert!(fast.slice_hook.is_none());
+                    let fr = compose(&mut fast, Ptr::new(fa), Ptr::new(fo), Ptr::new(fb));
+                    let sr = compose(&mut slow, Ptr::new(sa), Ptr::new(so), Ptr::new(sb));
+                    assert_eq!(fr.addr(), fo);
+                    assert_eq!(sr.addr(), so);
+                    assert_eq!(
+                        read_u32s::<13>(&fast, fo),
+                        read_u32s::<13>(&slow, so),
+                        "compose cw={cw:#06x} mode={mode}"
+                    );
+                    // Under `slice_hook`, fast steps aside to the exact stepped fallback.
+                    write_u32s(&mut fast, fa, &a_xf);
+                    write_u32s(&mut fast, fb, &b_xf);
+                    write_u32s(&mut slow, sa, &a_xf);
+                    write_u32s(&mut slow, sb, &b_xf);
+                    let (_, f_steps) = record_slice_steps(&mut fast, |e| {
+                        compose(e, Ptr::new(fa), Ptr::new(fo), Ptr::new(fb))
+                    });
+                    let (_, s_steps) = record_slice_steps(&mut slow, |e| {
+                        compose(e, Ptr::new(sa), Ptr::new(so), Ptr::new(sb))
+                    });
+                    assert_eq!(f_steps, s_steps, "compose slice steps mode={mode}");
+                    assert_eq!(f_steps.len(), 11);
+                }
+
+                // multiply: distinct and aliased.
+                for mode in 0..3 {
+                    let fa = fast.mem.alloc(36);
+                    let fb = fast.mem.alloc(36);
+                    let fo = match mode {
+                        0 => fast.mem.alloc(36),
+                        1 => fa,
+                        _ => fb,
+                    };
+                    let sa = slow.mem.alloc(36);
+                    let sb = slow.mem.alloc(36);
+                    let so = match mode {
+                        0 => slow.mem.alloc(36),
+                        1 => sa,
+                        _ => sb,
+                    };
+                    write_u32s(&mut fast, fa, &a_xf[..9]);
+                    write_u32s(&mut fast, fb, &b_xf[..9]);
+                    write_u32s(&mut slow, sa, &a_xf[..9]);
+                    write_u32s(&mut slow, sb, &b_xf[..9]);
+                    multiply(&mut fast, Ptr::new(fa), Ptr::new(fo), Ptr::new(fb));
+                    multiply(&mut slow, Ptr::new(sa), Ptr::new(so), Ptr::new(sb));
+                    assert_eq!(
+                        read_u32s::<9>(&fast, fo),
+                        read_u32s::<9>(&slow, so),
+                        "multiply cw={cw:#06x} mode={mode}"
+                    );
+                    write_u32s(&mut fast, fa, &a_xf[..9]);
+                    write_u32s(&mut fast, fb, &b_xf[..9]);
+                    write_u32s(&mut slow, sa, &a_xf[..9]);
+                    write_u32s(&mut slow, sb, &b_xf[..9]);
+                    let (_, f_steps) = record_slice_steps(&mut fast, |e| {
+                        multiply(e, Ptr::new(fa), Ptr::new(fo), Ptr::new(fb))
+                    });
+                    let (_, s_steps) = record_slice_steps(&mut slow, |e| {
+                        multiply(e, Ptr::new(sa), Ptr::new(so), Ptr::new(sb))
+                    });
+                    assert_eq!(f_steps, s_steps, "multiply slice steps mode={mode}");
+                }
+
+                // rotate: distinct and aliased (out == vector).
+                for aliased in [false, true] {
+                    let fm = fast.mem.alloc(36);
+                    let fv = fast.mem.alloc(12);
+                    let fo = if aliased { fv } else { fast.mem.alloc(12) };
+                    let sm = slow.mem.alloc(36);
+                    let sv = slow.mem.alloc(12);
+                    let so = if aliased { sv } else { slow.mem.alloc(12) };
+                    write_u32s(&mut fast, fm, &a_xf[..9]);
+                    write_u32s(&mut fast, fv, &b_xf[9..12]);
+                    write_u32s(&mut slow, sm, &a_xf[..9]);
+                    write_u32s(&mut slow, sv, &b_xf[9..12]);
+                    rotate(&mut fast, Ptr::new(fm), Ptr::new(fo), Ptr::new(fv));
+                    rotate(&mut slow, Ptr::new(sm), Ptr::new(so), Ptr::new(sv));
+                    assert_eq!(
+                        read_u32s::<3>(&fast, fo),
+                        read_u32s::<3>(&slow, so),
+                        "rotate cw={cw:#06x} aliased={aliased}"
+                    );
+                    write_u32s(&mut fast, fm, &a_xf[..9]);
+                    write_u32s(&mut fast, fv, &b_xf[9..12]);
+                    write_u32s(&mut slow, sm, &a_xf[..9]);
+                    write_u32s(&mut slow, sv, &b_xf[9..12]);
+                    let (_, f_steps) = record_slice_steps(&mut fast, |e| {
+                        rotate(e, Ptr::new(fm), Ptr::new(fo), Ptr::new(fv))
+                    });
+                    let (_, s_steps) = record_slice_steps(&mut slow, |e| {
+                        rotate(e, Ptr::new(sm), Ptr::new(so), Ptr::new(sv))
+                    });
+                    assert_eq!(f_steps, s_steps, "rotate slice steps aliased={aliased}");
+                }
+            });
+        }
+    }
 }

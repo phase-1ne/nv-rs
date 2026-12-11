@@ -16,8 +16,8 @@ use crate::shader::{self, accumulator, state};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
-    fistp, x87_add, x87_fsincos32, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32,
-    x87_sub,
+    control_word, fistp, x87_add, x87_fsincos32, x87_load32, x87_m32, x87_mul, x87_mul_store32,
+    x87_quiet_bits, x87_store32, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -717,10 +717,56 @@ fn rotated_offsets(
     (first, second)
 }
 
+/// Fast exact `x87_store32(x87_add(a, b))` for finite round-to-nearest `f32` operands,
+/// falling back to exact `x87_add` + `x87_store32` for non-nearest rounding, NaN/Inf, or overflow.
+#[inline(always)]
+fn add32_fast(a_bits: u32, b_bits: u32, cw: u16, memory_a: bool) -> u32 {
+    if cw & 0x0c00 == 0 {
+        let a = f32::from_bits(a_bits);
+        let b = f32::from_bits(b_bits);
+        if a.is_finite() && b.is_finite() {
+            if cw & 0x0300 == 0 {
+                let s = a + b;
+                if s.is_finite() {
+                    return s.to_bits();
+                }
+            } else {
+                let f = crate::anim_keys::narrow(f64::from(a) + f64::from(b));
+                if f.is_finite() {
+                    return f.to_bits();
+                }
+            }
+        }
+    }
+    x87_store32(x87_add(quad_operand(a_bits, memory_a), x87_load32(b_bits)))
+}
+
+/// Fast exact `x87_store32(x87_sub(a, b))` for finite round-to-nearest `f32` operands.
+#[inline(always)]
+fn sub32_fast(a_bits: u32, b_bits: u32, cw: u16) -> u32 {
+    if cw & 0x0c00 == 0 {
+        let a = f32::from_bits(a_bits);
+        let b = f32::from_bits(b_bits);
+        if a.is_finite() && b.is_finite() {
+            if cw & 0x0300 == 0 {
+                let s = a - b;
+                if s.is_finite() {
+                    return s.to_bits();
+                }
+            } else {
+                let f = crate::anim_keys::narrow(f64::from(a) - f64::from(b));
+                if f.is_finite() {
+                    return f.to_bits();
+                }
+            }
+        }
+    }
+    x87_store32(x87_sub(x87_load32(a_bits), x87_load32(b_bits)))
+}
+
 /// One quad: four vertices `stride` bytes apart (position, the normal, the colour, two texture
-/// coordinates, then with `extra` its byte as a float). The corners are the position (at `position` in the
-/// positions) minus the first offset (u 0, v 1), minus the second (1, 1), plus the first (1, 0) and plus the
-/// second (0, 0); each corner reads the position again, then writes the vertex, then reads the byte.
+/// coordinates, then with `extra` its byte as a float). Built into a host stack buffer and written
+/// in one `e.mem.write` per quad instead of 36-40 per-word guest writes.
 #[allow(clippy::too_many_arguments)]
 fn write_quad(
     e: &mut Engine,
@@ -733,42 +779,54 @@ fn write_quad(
     normal: &[u32; 3],
     extra: Option<(&capture::Span, u32)>,
     corner3_x_memory: bool,
+    cw: u16,
 ) {
     const ONE_BITS: u32 = 0x3f80_0000;
-    let uv = [(0, ONE_BITS), (ONE_BITS, ONE_BITS), (ONE_BITS, 0), (0, 0)];
-    for corner in 0..4u32 {
-        let vertex = dest.wrapping_add(corner * stride);
+    let uv = [
+        (0u32, ONE_BITS),
+        (ONE_BITS, ONE_BITS),
+        (ONE_BITS, 0),
+        (0, 0),
+    ];
+    let pos = [
+        positions.word(e, position),
+        positions.word(e, position.wrapping_add(4)),
+        positions.word(e, position.wrapping_add(8)),
+    ];
+    let extra_bits = extra.map(|(bytes, at)| x87_store32(f64::from(bytes.byte(e, at))));
+    let stride_us = stride as usize;
+    let total = 4 * stride_us;
+    let mut buf = [0u8; 4 * 0x28];
+    debug_assert!(total <= buf.len());
+    #[inline(always)]
+    fn put(buf: &mut [u8], off: usize, word: u32) {
+        buf[off..off + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    for (corner, &(u, v)) in uv.iter().enumerate() {
+        let base = corner * stride_us;
         let offset = if corner % 2 == 0 {
             &offsets.0
         } else {
             &offsets.1
         };
-        let mut xyz = [0u32; 3];
-        for j in 0..3u32 {
-            let p = positions.word(e, position.wrapping_add(4 * j));
-            let o = x87_load32(offset[j as usize]);
-            xyz[j as usize] = if corner < 2 {
-                x87_store32(x87_sub(x87_load32(p), o))
+        for j in 0..3usize {
+            let coord = if corner < 2 {
+                sub32_fast(pos[j], offset[j], cw)
             } else {
                 let memory = j == 1 || (corner == 3 && j == 0 && corner3_x_memory);
-                x87_store32(x87_add(quad_operand(p, memory), o))
+                add32_fast(pos[j], offset[j], cw, memory)
             };
+            put(&mut buf, base + 4 * j, coord);
+            put(&mut buf, base + 0xc + 4 * j, normal[j]);
         }
-        e.mem.set_u32(vertex.wrapping_add(0x18), color);
-        for j in 0..3u32 {
-            e.mem.set_u32(vertex.wrapping_add(4 * j), xyz[j as usize]);
-            e.mem
-                .set_u32(vertex.wrapping_add(0xc + 4 * j), normal[j as usize]);
-        }
-        let (u, v) = uv[corner as usize];
-        e.mem.set_u32(vertex.wrapping_add(0x1c), u);
-        e.mem.set_u32(vertex.wrapping_add(0x20), v);
-        if let Some((bytes, at)) = extra {
-            let value = bytes.byte(e, at);
-            e.mem
-                .set_u32(vertex.wrapping_add(0x24), x87_store32(f64::from(value)));
+        put(&mut buf, base + 0x18, color);
+        put(&mut buf, base + 0x1c, u);
+        put(&mut buf, base + 0x20, v);
+        if let Some(eb) = extra_bits {
+            put(&mut buf, base + 0x24, eb);
         }
     }
+    e.mem.write(dest, &buf[..total]);
 }
 
 /// The particles' arrays a quad builder walks, as the builders' words hold them.
@@ -830,6 +888,7 @@ fn quads(
         ];
         (sum, difference)
     };
+    let cw = control_word();
     let mut point = 0u32;
     while point != n {
         let color = if with_colors {
@@ -837,10 +896,10 @@ fn quads(
         } else {
             0xffff_ffff
         };
-        let size = x87_store32(x87_mul(
-            x87_load32(sizes.word(e, point.wrapping_mul(4))),
-            x87_m32(scales.word(e, point.wrapping_mul(4))),
-        ));
+        let size = x87_mul_store32(
+            sizes.word(e, point.wrapping_mul(4)),
+            scales.word(e, point.wrapping_mul(4)),
+        );
         let offsets = if rotated {
             let kinds = if with_colors {
                 &ops.rotated_colored
@@ -849,11 +908,8 @@ fn quads(
             };
             rotated_offsets(e, t, angles.word(e, point.wrapping_mul(4)), size, kinds)
         } else {
-            let s = x87_load32(size);
-            let first: [u32; 3] =
-                std::array::from_fn(|i| x87_store32(x87_mul(x87_load32(sum[i]), s)));
-            let second: [u32; 3] =
-                std::array::from_fn(|i| x87_store32(x87_mul(x87_load32(difference[i]), s)));
+            let first: [u32; 3] = std::array::from_fn(|i| x87_mul_store32(sum[i], size));
+            let second: [u32; 3] = std::array::from_fn(|i| x87_mul_store32(difference[i], size));
             (first, second)
         };
         write_quad(
@@ -867,6 +923,7 @@ fn quads(
             &normal,
             extra.as_ref().map(|bytes| (bytes, point)),
             ops.corner3_x_memory,
+            cw,
         );
         dest = dest.wrapping_add(4 * stride);
         point += 1;
@@ -947,4 +1004,60 @@ pub fn build_quads_with_byte(
         extra: Some(bytes),
     };
     quads(e, this, vertices, arrays, count, 0x28, &OPS);
+}
+
+#[cfg(test)]
+mod fast_path_tests {
+    use super::*;
+    use crate::fast_test_support::{with_control_word, ROUNDING_BY_THREAD};
+
+    /// `add32_fast` and `sub32_fast` match exact x87 `x87_store32(x87_add/sub(...))` bit-for-bit
+    /// across both thread control words, directed rounding modes, overflows, subnormals, and NaNs.
+    #[test]
+    fn add32_and_sub32_fast_match_x87_across_rounding_by_thread() {
+        let control_words = [
+            ROUNDING_BY_THREAD[0],
+            ROUNDING_BY_THREAD[1],
+            0x047f, // round down
+            0x087f, // round up
+            0x0c7f, // round toward zero
+        ];
+        let values: [u32; 12] = [
+            0x0000_0000,
+            0x8000_0000,
+            0x0000_0001,
+            0x0080_0001,
+            0x3300_0001,
+            0x3f00_0003,
+            0x3f80_0001,
+            0xbf80_0001,
+            f32::MAX.to_bits(),
+            f32::INFINITY.to_bits(),
+            0x7f80_0001, // sNaN
+            0x7fc0_1234, // qNaN
+        ];
+        for cw in control_words {
+            with_control_word(cw, || {
+                for &a in &values {
+                    for &b in &values {
+                        for memory_a in [false, true] {
+                            let expected_add =
+                                x87_store32(x87_add(quad_operand(a, memory_a), x87_load32(b)));
+                            assert_eq!(
+                                add32_fast(a, b, cw, memory_a),
+                                expected_add,
+                                "add cw={cw:#06x} mem_a={memory_a} a={a:#010x} b={b:#010x}"
+                            );
+                        }
+                        let expected_sub = x87_store32(x87_sub(x87_load32(a), x87_load32(b)));
+                        assert_eq!(
+                            sub32_fast(a, b, cw),
+                            expected_sub,
+                            "sub cw={cw:#06x} a={a:#010x} b={b:#010x}"
+                        );
+                    }
+                }
+            });
+        }
+    }
 }

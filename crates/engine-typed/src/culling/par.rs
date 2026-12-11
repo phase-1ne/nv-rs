@@ -65,7 +65,7 @@ use engine_core::ptr::Ptr;
 use engine_core::{typed_call, AbiFn, Engine, Ret};
 use std::cell::RefCell;
 use std::sync::atomic::{
-    AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering::Relaxed,
+    AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering, Ordering::Relaxed,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -120,15 +120,17 @@ struct Queue {
     logs: Vec<Option<Vec<Entry>>>,
     /// The next task to take.
     next: usize,
-    /// Tasks being walked now (they may still add tasks).
-    walking: usize,
-    /// A walker stopped (a panic in a task): the others stop taking tasks.
-    stopped: bool,
 }
 
 /// What the walkers of one split share.
 struct Split {
     queue: Mutex<Queue>,
+    /// Unclaimed tasks remaining in `queue.tasks[queue.next..]`.
+    pending: AtomicUsize,
+    /// Tasks currently being walked (they may still add nested tasks).
+    walking: AtomicUsize,
+    /// Set if any walker panics so the others stop taking tasks.
+    stopped: AtomicBool,
     /// Whether a node met inside a task makes tasks of its children (not in the check mode's
     /// one-task walk).
     nested: bool,
@@ -149,6 +151,9 @@ impl Split {
     fn new(nested: bool, check: bool, timed: bool) -> Arc<Split> {
         Arc::new(Split {
             queue: Mutex::new(Queue::default()),
+            pending: AtomicUsize::new(0),
+            walking: AtomicUsize::new(0),
+            stopped: AtomicBool::new(false),
             nested,
             check,
             saved: Mutex::new(Vec::new()),
@@ -191,7 +196,11 @@ impl Split {
             queue.logs.push(None);
             start = end;
         }
-        (first, queue.tasks.len() - first)
+        let added = queue.tasks.len() - first;
+        if added > 0 {
+            self.pending.fetch_add(added, Ordering::Release);
+        }
+        (first, added)
     }
 
     /// A walker's loop: takes tasks and walks them with its process copy at `local` until none is
@@ -205,33 +214,48 @@ impl Split {
         }
         SPLIT.with(|s| *s.borrow_mut() = Some(Arc::clone(self)));
         let _current = Current;
-        // Held while a task is walked: on a stop the task is given up and the others told.
+        // Held while a task is walked: lock-free completion decrement, and sets `stopped` on unwind.
         struct Walking<'a>(&'a Split, bool);
         impl Drop for Walking<'_> {
             fn drop(&mut self) {
-                let mut queue = self.0.queue();
-                queue.walking -= 1;
                 if !self.1 {
-                    queue.stopped = true;
+                    self.0.stopped.store(true, Ordering::Release);
                 }
+                self.0.walking.fetch_sub(1, Ordering::Release);
             }
         }
+        let mut done: Vec<(usize, Vec<Entry>)> = Vec::with_capacity(32);
         let mut idle = 0u32;
         let mut first = true;
         loop {
+            if self.stopped.load(Ordering::Acquire) {
+                break;
+            }
+            if self.pending.load(Ordering::Acquire) == 0
+                && self.walking.load(Ordering::Acquire) != 0
+            {
+                idle += 1;
+                if idle % 64 == 0 {
+                    std::thread::yield_now();
+                } else {
+                    std::hint::spin_loop();
+                }
+                continue;
+            }
             let taken = {
                 let mut queue = self.queue();
-                if queue.stopped {
+                if self.stopped.load(Ordering::Acquire) {
                     break;
                 }
                 let k = queue.next;
                 match queue.tasks.get_mut(k).and_then(Option::take) {
                     Some(task) => {
                         queue.next += 1;
-                        queue.walking += 1;
+                        self.pending.fetch_sub(1, Ordering::AcqRel);
+                        self.walking.fetch_add(1, Ordering::AcqRel);
                         Some((k, task))
                     }
-                    None if queue.walking == 0 => break,
+                    None if self.walking.load(Ordering::Acquire) == 0 => break,
                     None => None,
                 }
             };
@@ -276,8 +300,14 @@ impl Split {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .extend(mine);
             }
-            self.queue().logs[k] = Some(log);
+            done.push((k, log));
             walking.1 = true;
+        }
+        if !done.is_empty() {
+            let mut queue = self.queue();
+            for (k, log) in done {
+                queue.logs[k] = Some(log);
+            }
         }
     }
 
@@ -286,9 +316,17 @@ impl Split {
     /// the work.
     fn wait(&self) {
         loop {
+            if self.stopped.load(Ordering::Acquire) {
+                return;
+            }
+            if self.pending.load(Ordering::Acquire) == 0
+                && self.walking.load(Ordering::Acquire) == 0
             {
                 let queue = self.queue();
-                if queue.stopped || (queue.next >= queue.tasks.len() && queue.walking == 0) {
+                if self.stopped.load(Ordering::Acquire)
+                    || (queue.next >= queue.tasks.len()
+                        && self.walking.load(Ordering::Acquire) == 0)
+                {
                     return;
                 }
             }
@@ -741,9 +779,12 @@ fn on_walkers(e: &mut Engine, helpers: usize, split: &Arc<Split>) -> bool {
 
 /// The children of `node` (its first `count` slots; 0: an empty slot).
 fn children_of(e: &Engine, node: Ptr<NiNode>, count: u32) -> Arc<[u32]> {
-    let base = e.get(node, NiNode::m_pBase);
-    (0..count)
-        .map(|index| e.mem.u32(base.index(index, 4).addr()))
+    let base = e.get(node, NiNode::m_pBase).addr();
+    let n = count as usize;
+    let mut raw = vec![0u8; n * 4];
+    e.mem.read(base, &mut raw);
+    raw.chunks_exact(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect()
 }
 

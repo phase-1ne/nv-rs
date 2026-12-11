@@ -32,10 +32,9 @@ const FLAG_BOUND_UNCHANGED: u32 = 0x0040_0000;
 /// The thirteen words of a transform, as `REP MOVSD` copies them.
 #[inline(always)]
 fn copy_transform(e: &mut Engine, to: Ptr<NiTransform>, from: Ptr<NiTransform>) {
-    for word in 0..13 {
-        let value = e.mem.u32(from.addr().wrapping_add(4 * word));
-        e.mem.set_u32(to.addr().wrapping_add(4 * word), value);
-    }
+    let mut raw = [0u8; 52];
+    e.mem.read(from.addr(), &mut raw);
+    e.mem.write(to.addr(), &raw);
 }
 
 // Typed from 00a68bf0
@@ -54,8 +53,19 @@ pub fn update_world_transform(e: &mut Engine, this: Ptr<NiAVObject>) {
         copy_transform(e, world, parent_world);
         return;
     }
+    let local = this.at(NiAVObject::m_kLocal);
+    if !e.typed_noting_direct()
+        && e.slice_hook.is_none()
+        && e.typed_direct(dispatch::FAMILY, 0x0062_c250)
+    {
+        typed_call!(
+            dispatch::FAMILY,
+            0x0062_c250,
+            dispatch::math::compose(e, parent_world, world, local)
+        );
+        return;
+    }
     e.with_stack(0x34, |e, product| {
-        let local = this.at(NiAVObject::m_kLocal);
         let result = typed_call!(
             dispatch::FAMILY,
             0x0062_c250,
@@ -380,4 +390,92 @@ pub fn plane_through(
     let step = super::planes::step;
     e.set(this, NiPlane::m_fConstant, narrow(step(step(y + x) + z)));
     this
+}
+
+#[cfg(test)]
+mod fast_path_tests {
+    use super::*;
+    use crate::fast_test_support::{
+        fallback_engine, record_slice_steps, with_control_word, ROUNDING_BY_THREAD,
+    };
+
+    /// `update_world_transform`'s direct in-place `compose` path matches its stack-buffered
+    /// fallback bit-for-bit across both x87 control words and stepped-thread slice traces.
+    #[test]
+    fn update_world_transform_fast_matches_fallback_and_slice_steps() {
+        let parent_world: [u32; 13] = [
+            0x3f80_0001,
+            0x3e80_0001,
+            0xbf00_0003,
+            0xbe80_0001,
+            0x3f40_0003,
+            0x3f00_0001,
+            0x3f00_0003,
+            0xbe40_0001,
+            0x3f80_0002,
+            10.5f32.to_bits(),
+            (-4.25f32).to_bits(),
+            2.125f32.to_bits(),
+            1.5f32.to_bits(),
+        ];
+        let local: [u32; 13] = [
+            0x3f40_0001,
+            0x3f00_0001,
+            0xbe80_0001,
+            0xbe40_0001,
+            0x3f80_0003,
+            0x3e80_0001,
+            0x3e40_0001,
+            0xbf00_0001,
+            0x3f40_0003,
+            (-1.25f32).to_bits(),
+            3.75f32.to_bits(),
+            (-6.5f32).to_bits(),
+            0.75f32.to_bits(),
+        ];
+        let setup = |e: &mut Engine| -> Ptr<NiAVObject> {
+            let parent = Ptr::<NiAVObject>::new(e.mem.alloc(0x100));
+            let child = Ptr::<NiAVObject>::new(e.mem.alloc(0x100));
+            for (i, &w) in parent_world.iter().enumerate() {
+                e.mem.set_u32(
+                    parent.at(NiAVObject::m_kWorld).addr() + u32::try_from(i).unwrap() * 4,
+                    w,
+                );
+            }
+            for (i, &w) in local.iter().enumerate() {
+                e.mem.set_u32(
+                    child.at(NiAVObject::m_kLocal).addr() + u32::try_from(i).unwrap() * 4,
+                    w,
+                );
+            }
+            e.set(child, NiAVObject::m_pkParent, parent.cast());
+            e.set(child, NiAVObject::m_uFlags, 0u32);
+            child
+        };
+        for cw in ROUNDING_BY_THREAD {
+            with_control_word(cw, || {
+                let mut fast = Engine::new();
+                let mut slow = fallback_engine();
+                assert!(
+                    !fast.typed_noting_direct() && fast.typed_direct(dispatch::FAMILY, 0x0062_c250)
+                );
+                assert!(!slow.typed_direct(dispatch::FAMILY, 0x0062_c250));
+                let fc = setup(&mut fast);
+                let sc = setup(&mut slow);
+                assert!(fast.slice_hook.is_none());
+                update_world_transform(&mut fast, fc);
+                update_world_transform(&mut slow, sc);
+                let mut f_out = [0u8; 52];
+                let mut s_out = [0u8; 52];
+                fast.mem
+                    .read(fc.at(NiAVObject::m_kWorld).addr(), &mut f_out);
+                slow.mem
+                    .read(sc.at(NiAVObject::m_kWorld).addr(), &mut s_out);
+                assert_eq!(f_out, s_out, "cw={cw:#06x}");
+                let (_, f_steps) = record_slice_steps(&mut fast, |e| update_world_transform(e, fc));
+                let (_, s_steps) = record_slice_steps(&mut slow, |e| update_world_transform(e, sc));
+                assert_eq!(f_steps, s_steps, "slice steps cw={cw:#06x}");
+            });
+        }
+    }
 }

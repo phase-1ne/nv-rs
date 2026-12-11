@@ -271,17 +271,23 @@ pub fn store_colour(
 #[inline(always)]
 pub fn point3_dot(e: &mut Engine, this: impl OneWord, other: impl OneWord) -> f32 {
     let (a, b) = (this.one_word(), other.one_word());
-    let x = x87_mul(x87_load32(e.mem.u32(a)), x87_m32(e.mem.u32(b)));
-    let y = x87_mul(
-        x87_load32(e.mem.u32(a.wrapping_add(4))),
-        x87_m32(e.mem.u32(b.wrapping_add(4))),
-    );
-    let sum = x87_add(x, y);
-    let z = x87_mul(
-        x87_load32(e.mem.u32(a.wrapping_add(8))),
-        x87_m32(e.mem.u32(b.wrapping_add(8))),
-    );
-    f32::from_bits(x87_store32(x87_add(sum, z)))
+    let av = match e.mem.span(a) {
+        Some(s) => [s.u32(0), s.u32(4), s.u32(8)],
+        None => [
+            e.mem.u32(a),
+            e.mem.u32(a.wrapping_add(4)),
+            e.mem.u32(a.wrapping_add(8)),
+        ],
+    };
+    let bv = match e.mem.span(b) {
+        Some(s) => [s.u32(0), s.u32(4), s.u32(8)],
+        None => [
+            e.mem.u32(b),
+            e.mem.u32(b.wrapping_add(4)),
+            e.mem.u32(b.wrapping_add(8)),
+        ],
+    };
+    f32::from_bits(crate::x87::x87_dot3_store32(av, bv))
 }
 
 // Typed from 0049da80
@@ -512,5 +518,71 @@ mod null_check_tests {
         );
         assert_eq!(word_at_0(&mut e, null), 0, "JIP's check");
         assert_eq!(word_at_0(&mut e, object), 0x1234);
+    }
+
+    /// `point3_dot`'s span + `x87_dot3_store32` fast path matches step-by-step x87 across both
+    /// thread control words (main 24-bit and worker 53-bit) and on page-straddling non-span inputs.
+    #[test]
+    fn point3_dot_matches_x87_across_rounding_by_thread() {
+        const ROUNDING_BY_THREAD: [u16; 2] = [0x007f, crate::x87::DEFAULT_CONTROL_WORD];
+        let cases: [([u32; 3], [u32; 3]); 6] = [
+            (
+                [0x3f80_0001, 0x3300_0001, 0x3f00_0003],
+                [0x3f80_0001, 0x3f80_0001, 0x3f00_0001],
+            ),
+            (
+                [1.5f32.to_bits(), (-2.25f32).to_bits(), 0.125f32.to_bits()],
+                [3.0f32.to_bits(), 4.5f32.to_bits(), (-8.0f32).to_bits()],
+            ),
+            (
+                [0x0080_0001, 0x0000_0001, 0x8000_0000],
+                [0x3f80_0001, 0x3f80_0000, 0x3f80_0000],
+            ),
+            (
+                [f32::MAX.to_bits(), 1.0f32.to_bits(), (-1.0f32).to_bits()],
+                [2.0f32.to_bits(), 1.0f32.to_bits(), 1.0f32.to_bits()],
+            ),
+            (
+                [0x7f80_0001, 1.0f32.to_bits(), 2.0f32.to_bits()],
+                [1.0f32.to_bits(), 1.0f32.to_bits(), 1.0f32.to_bits()],
+            ),
+            (
+                [0x7fc0_1234, 0.0f32.to_bits(), 1.0f32.to_bits()],
+                [1.0f32.to_bits(), 2.0f32.to_bits(), 3.0f32.to_bits()],
+            ),
+        ];
+        let mut e = Engine::new();
+        e.map(0x2100_0000, 0x2000);
+        let span_a = 0x2100_0000u32;
+        let span_b = 0x2100_0010u32;
+        e.map(0x2000_0000, 0x1000);
+        let edge_a = 0x2000_0fe0u32;
+        let edge_b = 0x2000_0ff0u32;
+        assert!(e.mem.span(span_a).is_some());
+        assert!(e.mem.span(edge_a).is_none());
+        for cw in ROUNDING_BY_THREAD {
+            crate::x87::set_control_word(cw);
+            for (av, bv) in cases {
+                let ref_bits = {
+                    let x = x87_mul(x87_load32(av[0]), x87_m32(bv[0]));
+                    let y = x87_mul(x87_load32(av[1]), x87_m32(bv[1]));
+                    let sum = x87_add(x, y);
+                    let z = x87_mul(x87_load32(av[2]), x87_m32(bv[2]));
+                    x87_store32(x87_add(sum, z))
+                };
+                for (a, b) in [(span_a, span_b), (edge_a, edge_b)] {
+                    for i in 0..3u32 {
+                        e.mem.set_u32(a + 4 * i, av[i as usize]);
+                        e.mem.set_u32(b + 4 * i, bv[i as usize]);
+                    }
+                    assert_eq!(
+                        point3_dot(&mut e, a, b).to_bits(),
+                        ref_bits,
+                        "cw={cw:#06x} a={a:#x} av={av:x?} bv={bv:x?}"
+                    );
+                }
+            }
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
     }
 }

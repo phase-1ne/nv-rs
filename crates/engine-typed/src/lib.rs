@@ -313,3 +313,63 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod fast_test_support {
+    use engine_core::x87::{set_control_word, DEFAULT_CONTROL_WORD};
+    use engine_core::Engine;
+    use std::cell::RefCell;
+
+    /// Main-thread 24-bit and worker-thread 53-bit x87 control words.
+    pub(crate) const ROUNDING_BY_THREAD: [u16; 2] = [0x007f, DEFAULT_CONTROL_WORD];
+
+    fn noop_call_hook(_: &mut Engine, _: u32, _: bool) {}
+
+    /// An engine with every past-gate typed family registered, but `typed_direct` cleared so
+    /// direct-call fast paths fall back to calling the same registered typed functions by address.
+    pub(crate) fn fallback_engine() -> Engine {
+        let mut e = Engine::new();
+        e.set_call_hook(Some(noop_call_hook));
+        e
+    }
+
+    thread_local! {
+        static SLICE_STEPS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn record_slice_step(e: &mut Engine, addr: u32) {
+        SLICE_STEPS.with(|s| s.borrow_mut().push(addr));
+        e.slice_left = 0;
+    }
+
+    /// Runs `f(e)` with a `slice_hook` that fires on every call and `typed_slice_step`, returning
+    /// both the result and the exact sequence of stepped addresses.
+    pub(crate) fn record_slice_steps<R>(
+        e: &mut Engine,
+        f: impl FnOnce(&mut Engine) -> R,
+    ) -> (R, Vec<u32>) {
+        SLICE_STEPS.with(|s| s.borrow_mut().clear());
+        let prev_hook = e.slice_hook;
+        let prev_left = e.slice_left;
+        e.slice_left = 0;
+        e.slice_hook = Some(record_slice_step);
+        let out = f(e);
+        e.slice_hook = prev_hook;
+        e.slice_left = prev_left;
+        let steps = SLICE_STEPS.with(|s| s.borrow_mut().drain(..).collect());
+        (out, steps)
+    }
+
+    /// Runs `f` under x87 control word `cw` and restores [`DEFAULT_CONTROL_WORD`] on return or unwind.
+    pub(crate) fn with_control_word<R>(cw: u16, f: impl FnOnce() -> R) -> R {
+        struct Restore;
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                set_control_word(DEFAULT_CONTROL_WORD);
+            }
+        }
+        let _restore = Restore;
+        set_control_word(cw);
+        f()
+    }
+}
