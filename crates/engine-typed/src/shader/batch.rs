@@ -71,6 +71,10 @@ const STAGE_TEXTURES: u32 = 0x0126_f680;
 /// The alpha sort's settings (`011ffe35`: subtract the radius; `011ffe38`: the camera).
 const SORT_SUBTRACT_RADIUS: u32 = 0x011f_fe35;
 const SORT_CAMERA: u32 = 0x011f_fe38;
+/// Camera direction column offsets in `NiCamera`'s world rotation (+0x68, +0x74, +0x80).
+const CAMERA_DIR_X: u32 = 0x68;
+const CAMERA_DIR_Y: u32 = 0x74;
+const CAMERA_DIR_Z: u32 = 0x80;
 /// `NiAVObject`'s empty bound (`011f4288`).
 const NULL_BOUND: u32 = 0x011f_4288;
 /// `BSSkinInstance`'s type (`011f49d8`), what the skin's slot 8 answers for a dismember skin.
@@ -91,7 +95,6 @@ const SETUP_TYPES_FC_FD: u32 = 0x00b7_dde0;
 const SETUP_TYPE_CA: u32 = 0x00b7_ded0;
 const SETUP_TYPE_D1: u32 = 0x00b7_dfe0;
 const SETUP_TYPE_102: u32 = 0x00b7_e150;
-const TAIL_KIND_11: u32 = 0x00bb_96d0;
 /// The global node pool: its lock (owner `011c5f80`, count `011c5f84`) and free list (`011c5f58`).
 pub(crate) const POOL_LOCK: u32 = 0x011c_5f80;
 const POOL_LOCK_COUNT: u32 = 0x011c_5f84;
@@ -550,7 +553,11 @@ fn render_pass_reference(
                     crate::draw::setups::tail_kinds_1_to_5(e, Ptr::new(shader), pass_type)
                 );
             } else if kind == 0x11 {
-                e.call(TAIL_KIND_11, &args![shader, pass_type]);
+                typed_call!(
+                    crate::draw::FAMILY,
+                    0x00bb_96d0,
+                    crate::draw::group_c::pass_end_flags(e, Ptr::new(shader), pass_type)
+                );
             }
         }
     }
@@ -1052,7 +1059,11 @@ pub fn compare_by_depth(e: &mut Engine, first: u32, second: u32) -> i32 {
     let camera = capture::own_at::<u32>(e, SORT_CAMERA);
     // The camera's direction as the value packet holds it (value packet B).
     let direction = |off: u32| f32::from_bits(capture::word(e, camera, off));
-    let d = [direction(0x68), direction(0x74), direction(0x80)];
+    let d = [
+        direction(CAMERA_DIR_X),
+        direction(CAMERA_DIR_Y),
+        direction(CAMERA_DIR_Z),
+    ];
     let a = depth(e, first, d, subtract);
     let b = depth(e, second, d, subtract);
     if b == a {
@@ -1309,7 +1320,16 @@ fn compare_items(e: &mut Engine, compare: u32, p: u32, q: u32) -> i32 {
 /// comparison above 0 for the second run going first; the spare chain is released first.
 pub fn sort_list(e: &mut Engine, this: Ptr<PassList>, compare: u32) {
     typed_call!(FAMILY, 0x00b6_3e90, release_spare(e, this));
-    if vget(e, this, PassList::pHead) == 0 {
+    let head = vget(e, this, PassList::pHead);
+    if head == 0 {
+        return;
+    }
+    if compare == COMPARE_BY_DEPTH
+        && e.typed_direct(FAMILY, COMPARE_BY_DEPTH)
+        && !e.typed_noting_direct()
+        && e.slice_hook.is_none()
+    {
+        sort_list_by_depth(e, this, head);
         return;
     }
     let mut run = 1u32;
@@ -1378,6 +1398,85 @@ pub fn sort_list(e: &mut Engine, this: Ptr<PassList>, compare: u32) {
         }
     }
     vset(e, this, PassList::pTail, tail);
+}
+
+/// Host-buffered exact bottom-up merge sort for [`sort_list`] when `compare == COMPARE_BY_DEPTH`:
+/// hoists camera direction once, computes each node's depth O(N) times instead of O(N log N),
+/// runs the identical doubling-run merge order (`b > a` puts `q` before `p`), and relinks in one pass.
+fn sort_list_by_depth(e: &mut Engine, this: Ptr<PassList>, head: u32) {
+    type DepthEntries = Vec<(u32, f32)>;
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<(DepthEntries, DepthEntries)> =
+            const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+    }
+    let subtract = capture::own_at::<u8>(e, SORT_SUBTRACT_RADIUS) != 0;
+    let camera = capture::own_at::<u32>(e, SORT_CAMERA);
+    let direction = |off: u32| f32::from_bits(capture::word(e, camera, off));
+    let d = [
+        direction(CAMERA_DIR_X),
+        direction(CAMERA_DIR_Y),
+        direction(CAMERA_DIR_Z),
+    ];
+    SCRATCH.with(|cell| {
+        let mut pair = cell.borrow_mut();
+        let (src, dst) = &mut *pair;
+        src.clear();
+        let mut cur = head;
+        while cur != 0 {
+            let next = e.global::<u32>(cur);
+            let z = depth(e, cur.wrapping_add(8), d, subtract);
+            src.push((cur, z));
+            cur = next;
+        }
+        let n = src.len();
+        if n == 0 {
+            return;
+        }
+        if n > 1 {
+            dst.reserve(n.saturating_sub(dst.capacity()));
+            let mut run = 1usize;
+            while run < n {
+                dst.clear();
+                let mut lo = 0usize;
+                while lo < n {
+                    let mid = (lo + run).min(n);
+                    let hi = (mid + run).min(n);
+                    let mut i = lo;
+                    let mut j = mid;
+                    while i < mid && j < hi {
+                        // Matches `compare_by_depth(p, q) > 0` (`b > a`).
+                        if src[j].1 > src[i].1 {
+                            dst.push(src[j]);
+                            j += 1;
+                        } else {
+                            dst.push(src[i]);
+                            i += 1;
+                        }
+                    }
+                    if i < mid {
+                        dst.extend_from_slice(&src[i..mid]);
+                    }
+                    if j < hi {
+                        dst.extend_from_slice(&src[j..hi]);
+                    }
+                    lo = hi;
+                }
+                std::mem::swap(src, dst);
+                run = run.saturating_mul(2);
+            }
+        }
+        vset(e, this, PassList::pHead, src[0].0);
+        let mut prev = 0u32;
+        for &(node, _) in src.iter() {
+            if prev != 0 {
+                e.set_global(prev, node);
+            }
+            e.set_global(node.wrapping_add(4), prev);
+            prev = node;
+        }
+        e.set_global(prev, 0u32);
+        vset(e, this, PassList::pTail, prev);
+    });
 }
 
 /// A node for `list`: the spare chain's first, or a new one from the pool allocator.
@@ -2045,5 +2144,138 @@ mod keep_tests {
         });
         assert!(stopped.is_err());
         assert_eq!(now(), 0, "put back by the unwind");
+    }
+
+    /// `sort_list_by_depth`'s host-buffered merge sort matches `sort_list`'s linked-list merge
+    /// sort node-for-node (including ties, negative depths, `subtract`, and NaNs) and emits the
+    /// exact same stepped-thread slice trace.
+    #[test]
+    fn sort_list_by_depth_matches_fallback_and_slice_steps() {
+        use crate::fast_test_support::{fallback_engine, record_slice_steps};
+
+        let build_list = |e: &mut Engine,
+                          specs: &[([f32; 3], f32)],
+                          subtract: u8|
+         -> (Ptr<PassList>, Vec<u32>) {
+            e.mem.map(0x011f_0000, 0x1_0000);
+            let cam = e.mem.alloc(0xa0);
+            e.mem.set_f32(cam + CAMERA_DIR_X, 0.5);
+            e.mem.set_f32(cam + CAMERA_DIR_Y, -0.75);
+            e.mem.set_f32(cam + CAMERA_DIR_Z, 0.25);
+            e.mem.set_u32(SORT_CAMERA, cam);
+            e.mem.set_u8(SORT_SUBTRACT_RADIUS, subtract);
+
+            let list = Ptr::<PassList>::new(e.mem.alloc(0x20));
+            let mut nodes = Vec::with_capacity(specs.len());
+            for &(center, radius) in specs {
+                let bound = e.mem.alloc(0x10);
+                e.mem.set_f32(bound, center[0]);
+                e.mem.set_f32(bound + 4, center[1]);
+                e.mem.set_f32(bound + 8, center[2]);
+                e.mem.set_f32(bound + 12, radius);
+                let geom = e.mem.alloc(0x40);
+                e.set(
+                    Ptr::<NiGeometry>::new(geom),
+                    NiGeometry::m_kWorldBound,
+                    bound,
+                );
+                let pass = e.mem.alloc(0x10);
+                e.set(
+                    Ptr::<RenderPass>::new(pass),
+                    RenderPass::pGeometry,
+                    Ptr::new(geom),
+                );
+                let node = e.mem.alloc(0x10);
+                e.set(Ptr::<PassNode>::new(node), PassNode::pItem, pass);
+                nodes.push(node);
+            }
+            for (i, &node) in nodes.iter().enumerate() {
+                let next = if i + 1 < nodes.len() { nodes[i + 1] } else { 0 };
+                let prev = if i > 0 { nodes[i - 1] } else { 0 };
+                e.set(Ptr::<PassNode>::new(node), PassNode::pNext, next);
+                e.set(Ptr::<PassNode>::new(node), PassNode::pPrev, prev);
+            }
+            if !nodes.is_empty() {
+                e.set(list, PassList::pHead, nodes[0]);
+                e.set(list, PassList::pTail, *nodes.last().unwrap());
+                e.set(list, PassList::uiCount, u32::try_from(nodes.len()).unwrap());
+            }
+            (list, nodes)
+        };
+
+        let chain_indices = |e: &Engine, list: Ptr<PassList>, nodes: &[u32]| -> Vec<usize> {
+            let mut out = Vec::new();
+            let mut prev = 0u32;
+            let mut cur = e.get(list, PassList::pHead);
+            while cur != 0 {
+                assert_eq!(e.get(Ptr::<PassNode>::new(cur), PassNode::pPrev), prev);
+                let idx = nodes.iter().position(|&n| n == cur).unwrap();
+                out.push(idx);
+                prev = cur;
+                cur = e.get(Ptr::<PassNode>::new(cur), PassNode::pNext);
+            }
+            assert_eq!(e.get(list, PassList::pTail), prev);
+            out
+        };
+
+        let cases: [&[([f32; 3], f32)]; 5] = [
+            &[],
+            &[([1.0, 2.0, 3.0], 0.5)],
+            &[([1.0, 0.0, 0.0], 1.0), ([5.0, 0.0, 0.0], 1.0)],
+            &[
+                ([4.0, 1.0, 0.0], 2.0),
+                ([4.0, 1.0, 0.0], 2.0),
+                ([-3.0, 8.0, 2.0], 0.5),
+                ([f32::NAN, 0.0, 0.0], 1.0),
+                ([10.0, -4.0, 1.0], 3.0),
+                ([0.0, 0.0, 0.0], 0.0),
+                ([4.0, 1.0, 0.0], 5.0),
+            ],
+            &[
+                ([1.0, 2.0, 3.0], 0.5),
+                ([9.0, -1.0, 4.0], 1.2),
+                ([-5.0, 3.0, 2.0], 0.1),
+                ([3.0, 3.0, 3.0], 4.0),
+                ([3.0, 3.0, 3.0], 4.0),
+                ([7.0, 0.0, -2.0], 0.8),
+                ([0.0, -9.0, 1.0], 2.5),
+                ([2.0, 2.0, 2.0], 0.0),
+                ([-1.0, -1.0, -1.0], 3.0),
+            ],
+        ];
+        for subtract in [0u8, 1u8] {
+            for specs in cases {
+                let mut fast = Engine::new();
+                let mut slow = fallback_engine();
+                assert!(
+                    !fast.typed_noting_direct()
+                        && fast.slice_hook.is_none()
+                        && fast.typed_direct(FAMILY, COMPARE_BY_DEPTH)
+                );
+                assert!(!slow.typed_direct(FAMILY, COMPARE_BY_DEPTH));
+                let (fl, f_nodes) = build_list(&mut fast, specs, subtract);
+                let (sl, s_nodes) = build_list(&mut slow, specs, subtract);
+                sort_list(&mut fast, fl, COMPARE_BY_DEPTH);
+                sort_list(&mut slow, sl, COMPARE_BY_DEPTH);
+                assert_eq!(
+                    chain_indices(&fast, fl, &f_nodes),
+                    chain_indices(&slow, sl, &s_nodes),
+                    "order len={} subtract={subtract}",
+                    specs.len()
+                );
+                let (fl2, _) = build_list(&mut fast, specs, subtract);
+                let (sl2, _) = build_list(&mut slow, specs, subtract);
+                let (_, f_steps) =
+                    record_slice_steps(&mut fast, |e| sort_list(e, fl2, COMPARE_BY_DEPTH));
+                let (_, s_steps) =
+                    record_slice_steps(&mut slow, |e| sort_list(e, sl2, COMPARE_BY_DEPTH));
+                assert_eq!(
+                    f_steps,
+                    s_steps,
+                    "slice steps len={} subtract={subtract}",
+                    specs.len()
+                );
+            }
+        }
     }
 }

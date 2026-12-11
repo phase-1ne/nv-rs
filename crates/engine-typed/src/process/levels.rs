@@ -33,6 +33,18 @@ const QUERY_COUNTER: u32 = 0x00fd_f0a0;
 const ONE_HOUR: u32 = 0x0101_2070;
 const MIDDLE_LOW_INTERVAL: u32 = 0x0102_90d0;
 const MIDDLE_HIGH_INTERVAL: u32 = 0x0107_0c80;
+/// Field offsets and form flags read directly in [`update_low`]'s fast loop.
+const ARRAY_ITEMS_OFFSET: u32 = 0x04;
+const FORM_FLAGS_OFFSET: u32 = 0x08;
+const ACTOR_PROCESS_OFFSET: u32 = 0x68;
+const ACTOR_BYTE_87_WORD_OFFSET: u32 = 0x84;
+const ACTOR_BYTE_87_OFFSET: u32 = 0x87;
+const PROCESS_HOUR_LAST_OFFSET: u32 = 0x20;
+const PROCESS_LEVEL_OFFSET: u32 = 0x28;
+const FORM_FLAG_20: u32 = 0x20;
+const FORM_FLAG_800: u32 = 0x800;
+const FORM_FLAG_200000: u32 = 0x0020_0000;
+const PROCESS_LEVEL_LOW: u32 = 3;
 
 /// A `double` constant of the exe.
 fn double_at(e: &Engine, address: u32) -> f64 {
@@ -234,24 +246,107 @@ pub fn update_low(e: &mut Engine, this: Ptr, time: f32, all: u32) {
     }
     let hour = game_hour(e);
     let mut index = e.mem.u32(SAVED_INDEX);
+    let fast_direct = !e.typed_noting_direct()
+        && e.slice_hook.is_none()
+        && e.typed_direct(dispatch::FAMILY, 0x0096_8670)
+        && e.typed_direct(leaf::FAMILY, 0x0087_7a30)
+        && e.typed_direct(leaf::FAMILY, 0x008d_8520)
+        && e.typed_direct(leaf::FAMILY, 0x0057_6d30)
+        && e.typed_direct(leaf::FAMILY, 0x0044_0da0)
+        && e.typed_direct(leaf::FAMILY, 0x0044_0d80)
+        && e.typed_direct(leaf::FAMILY, 0x0045_cd60)
+        && e.typed_direct(leaf::FAMILY, 0x0043_7bb0)
+        && e.typed_direct(FAMILY, 0x007d_f1f0);
+    let array_items_ptr = array_at.addr().wrapping_add(ARRAY_ITEMS_OFFSET);
     e.with_stack(0xc, |e, locals| {
         let actor_slot = locals.addr();
         let now = actor_slot + 4;
-        while index < end {
-            let actor = actor_at(e, this, index);
-            e.mem.set_u32(actor_slot, actor);
-            let mut out_of_time = false;
-            if all & 0xff == 0 && index % 5 == 0 {
-                e.call(QUERY_COUNTER, &args![now]);
-                out_of_time = e.mem.u64(now) as i64 >= deadline as i64;
+        if fast_direct {
+            let one_hour = double_at(e, ONE_HOUR);
+            let mut items_base = e.mem.u32(array_items_ptr);
+            while index < end {
+                let actor = e.mem.u32(items_base.wrapping_add(index.wrapping_mul(4)));
+                let mut out_of_time = false;
+                if all & 0xff == 0 && index % 5 == 0 {
+                    e.mem.set_u32(actor_slot, actor);
+                    e.call(QUERY_COUNTER, &args![now]);
+                    out_of_time = e.mem.u64(now) as i64 >= deadline as i64;
+                }
+                if actor != 0 {
+                    let (flags, process, byte_87) = if let Some(asp) = e.mem.span(actor) {
+                        (
+                            asp.u32(FORM_FLAGS_OFFSET),
+                            asp.u32(ACTOR_PROCESS_OFFSET),
+                            asp.u32(ACTOR_BYTE_87_WORD_OFFSET).to_le_bytes()[3],
+                        )
+                    } else {
+                        (
+                            e.mem.u32(actor.wrapping_add(FORM_FLAGS_OFFSET)),
+                            e.mem.u32(actor.wrapping_add(ACTOR_PROCESS_OFFSET)),
+                            e.mem.u8(actor.wrapping_add(ACTOR_BYTE_87_OFFSET)),
+                        )
+                    };
+                    if process != 0 && (flags & FORM_FLAG_200000) == 0 {
+                        let (proc_level, last_bits) = if let Some(psp) = e.mem.span(process) {
+                            (
+                                psp.u32(PROCESS_LEVEL_OFFSET),
+                                psp.u32(PROCESS_HOUR_LAST_OFFSET),
+                            )
+                        } else {
+                            (
+                                e.mem.u32(process.wrapping_add(PROCESS_LEVEL_OFFSET)),
+                                e.mem.u32(process.wrapping_add(PROCESS_HOUR_LAST_OFFSET)),
+                            )
+                        };
+                        if (flags & (FORM_FLAG_800 | FORM_FLAG_20)) != 0
+                            || proc_level != PROCESS_LEVEL_LOW
+                        {
+                            e.mem.set_u32(actor_slot, actor);
+                            e.mem.set_u32(SAVED_INDEX, index);
+                            e.call(0x005a_e3d0, &args![list, actor_slot]);
+                            items_base = e.mem.u32(array_items_ptr);
+                        } else if e.mem.u8(UPDATES_DISABLED) == 0 {
+                            let last = f32::from_bits(x87_quiet_bits(last_bits));
+                            if byte_87 == 0 || f64::from(last) == -1.0 {
+                                e.mem.set_u32(actor_slot, actor);
+                                e.mem.set_u32(SAVED_INDEX, index);
+                                compute_last_time_processed(e, process);
+                                items_base = e.mem.u32(array_items_ptr);
+                            } else {
+                                let passed = hour - last;
+                                if f64::from(passed) >= one_hour || passed < 0.0 || time != 0.0 {
+                                    e.mem.set_u32(actor_slot, actor);
+                                    e.mem.set_u32(SAVED_INDEX, index);
+                                    run_actor_update(e, actor, process, time);
+                                    items_base = e.mem.u32(array_items_ptr);
+                                }
+                            }
+                        }
+                    }
+                }
+                index = index.wrapping_add(1);
+                if out_of_time {
+                    break;
+                }
             }
-            if actor != 0 {
-                low_actor(e, actor, actor_slot, list, hour, time);
-            }
-            index = index.wrapping_add(1);
             e.mem.set_u32(SAVED_INDEX, index);
-            if out_of_time {
-                break;
+        } else {
+            while index < end {
+                let actor = actor_at(e, this, index);
+                e.mem.set_u32(actor_slot, actor);
+                let mut out_of_time = false;
+                if all & 0xff == 0 && index % 5 == 0 {
+                    e.call(QUERY_COUNTER, &args![now]);
+                    out_of_time = e.mem.u64(now) as i64 >= deadline as i64;
+                }
+                if actor != 0 {
+                    low_actor(e, actor, actor_slot, list, hour, time);
+                }
+                index = index.wrapping_add(1);
+                e.mem.set_u32(SAVED_INDEX, index);
+                if out_of_time {
+                    break;
+                }
             }
         }
     });
@@ -409,4 +504,212 @@ pub fn update_middle_high(e: &mut Engine, this: Ptr, time: f32, _unused: u32) {
         }
     });
     remove_collected(e, this, list, 1, true);
+}
+
+#[cfg(test)]
+mod fast_path_tests {
+    use super::*;
+    use crate::fast_test_support::{fallback_engine, record_slice_steps};
+    use engine_core::abi::Ret;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static EVENTS: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
+        static TICKS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    fn ret_u32(eax: u32) -> Ret {
+        Ret {
+            eax,
+            ..Ret::default()
+        }
+    }
+    fn stub_new(e: &mut Engine, a: &[u32]) -> Ret {
+        ret_u32(e.mem.alloc(a[0].max(8)))
+    }
+    fn stub_list_ctor(_: &mut Engine, a: &[u32]) -> Ret {
+        ret_u32(a[0])
+    }
+    fn stub_qpc(e: &mut Engine, a: &[u32]) -> Ret {
+        let now = TICKS.with(|t| {
+            let v = t.get();
+            t.set(v + 500);
+            v
+        });
+        e.mem.set_u64(a[0], now);
+        ret_u32(1)
+    }
+    fn stub_get_hour(_: &mut Engine, _: &[u32]) -> Ret {
+        Ret {
+            st0: 10.0,
+            ..Ret::default()
+        }
+    }
+    fn stub_list_push(e: &mut Engine, a: &[u32]) -> Ret {
+        let actor = e.mem.u32(a[1]);
+        EVENTS.with(|ev| ev.borrow_mut().push((0x005a_e3d0, actor)));
+        Ret::default()
+    }
+    fn stub_scripts_on(_: &mut Engine, _: &[u32]) -> Ret {
+        ret_u32(1)
+    }
+    fn stub_run_script(_: &mut Engine, a: &[u32]) -> Ret {
+        EVENTS.with(|ev| ev.borrow_mut().push((0x0056_5870, a[0])));
+        Ret::default()
+    }
+    fn stub_may_run(_: &mut Engine, _: &[u32]) -> Ret {
+        ret_u32(1)
+    }
+    fn stub_actor_update(_: &mut Engine, a: &[u32]) -> Ret {
+        EVENTS.with(|ev| ev.borrow_mut().push((0x25c, a[0])));
+        Ret::default()
+    }
+    fn stub_actor_100(_: &mut Engine, a: &[u32]) -> Ret {
+        EVENTS.with(|ev| ev.borrow_mut().push((0x100, a[0])));
+        Ret::default()
+    }
+
+    fn setup_fixture(e: &mut Engine, updates_disabled: u8, budget_ms: u32) -> (Ptr, Vec<u32>) {
+        e.mem.map(0x0101_0000, 0x1_0000);
+        e.mem.map(0x011a_0000, 0x1_0000);
+        e.mem.map(0x011d_0000, 0x3_0000);
+        e.mem.set_u64(ONE_HOUR, 1.0f64.to_bits());
+        e.mem.set_u64(FREQUENCY, 1_000);
+        e.mem.set_u32(BUDGET_SETTING + 4, budget_ms);
+        e.mem.set_u8(UPDATES_DISABLED, updates_disabled);
+        e.mem.set_u32(SAVED_INDEX, 0);
+
+        e.register(0x0040_1000, stub_new);
+        e.register(0x0096_a2d0, stub_list_ctor);
+        e.register(QUERY_COUNTER, stub_qpc);
+        e.register(GET_HOUR, stub_get_hour);
+        e.register(0x005a_e3d0, stub_list_push);
+        e.register(0x005a_c740, stub_scripts_on);
+        e.register(0x0056_5870, stub_run_script);
+
+        let proc_vt = e.mem.alloc(0x200);
+        let actor_vt = e.mem.alloc(0x300);
+        e.register(0x0400_6100, stub_may_run);
+        e.register(0x0400_6104, stub_actor_update);
+        e.register(0x0400_6108, stub_actor_100);
+        e.mem.set_u32(proc_vt + 0x1ec, 0x0400_6100);
+        e.mem.set_u32(actor_vt + 0x25c, 0x0400_6104);
+        e.mem.set_u32(actor_vt + 0x100, 0x0400_6108);
+
+        let make_actor = |e: &mut Engine, flags: u32, byte_87: u8, proc: Option<(u32, f32)>| {
+            let actor = e.mem.alloc(0x90);
+            e.mem.set_u32(actor, actor_vt);
+            e.mem.set_u32(actor + FORM_FLAGS_OFFSET, flags);
+            e.mem.set_u8(actor + ACTOR_BYTE_87_OFFSET, byte_87);
+            if let Some((level, last_hour)) = proc {
+                let p = e.mem.alloc(0x40);
+                e.mem.set_u32(p, proc_vt);
+                e.mem.set_u32(p + PROCESS_LEVEL_OFFSET, level);
+                e.mem.set_f32(p + PROCESS_HOUR_LAST_OFFSET, last_hour);
+                e.mem.set_u32(actor + ACTOR_PROCESS_OFFSET, p);
+            }
+            actor
+        };
+
+        let actors = vec![
+            0u32,
+            make_actor(e, 0, 1, None),
+            make_actor(e, FORM_FLAG_200000, 1, Some((3, 5.0))),
+            make_actor(e, FORM_FLAG_800, 1, Some((3, 5.0))),
+            make_actor(e, FORM_FLAG_20, 1, Some((3, 5.0))),
+            make_actor(e, 0, 1, Some((2, 5.0))),
+            make_actor(e, 0, 0, Some((3, 9.5))),
+            make_actor(e, 0, 1, Some((3, -1.0))),
+            make_actor(e, 0, 1, Some((3, 9.5))),
+            make_actor(e, 0, 1, Some((3, 8.5))),
+            make_actor(e, 0, 1, Some((3, 12.0))),
+            make_actor(e, 0, 1, Some((3, 9.9))),
+        ];
+        let items = e.mem.alloc(u32::try_from(actors.len() * 4).unwrap());
+        for (i, &actor) in actors.iter().enumerate() {
+            e.mem.set_u32(items + u32::try_from(i).unwrap() * 4, actor);
+        }
+        let lists = e.mem.alloc(0x50);
+        let array_at = lists + 4;
+        e.mem.set_u32(array_at + ARRAY_ITEMS_OFFSET, items);
+        e.mem.set_u32(array_at + 0x10 + 3 * 4, 0);
+        e.mem.set_u32(
+            array_at + 0x20 + 3 * 4,
+            u32::try_from(actors.len()).unwrap(),
+        );
+        (Ptr::new(lists), actors)
+    }
+
+    /// `update_low`'s direct fast loop matches the fallback across every actor branch,
+    /// `UPDATES_DISABLED`, time-budget cutoff, exact actor indices, and stepped-thread fallback.
+    #[test]
+    fn update_low_fast_matches_fallback_and_slice_steps() {
+        let map_events = |events: &[(u32, u32)], actors: &[u32]| -> Vec<(u32, usize)> {
+            events
+                .iter()
+                .map(|&(tag, actor)| (tag, actors.iter().position(|&a| a == actor).unwrap()))
+                .collect()
+        };
+        for (updates_disabled, budget_ms, time, all) in [
+            (0u8, 10_000u32, 0.0f32, 1u32),
+            (0, 1_000, 0.0, 0),
+            (0, 10_000, 0.25, 1),
+            (1, 10_000, 0.0, 1),
+        ] {
+            let mut fast = Engine::new();
+            let mut slow = fallback_engine();
+            let (fl, f_actors) = setup_fixture(&mut fast, updates_disabled, budget_ms);
+            let (sl, s_actors) = setup_fixture(&mut slow, updates_disabled, budget_ms);
+            assert!(
+                !fast.typed_noting_direct()
+                    && fast.slice_hook.is_none()
+                    && fast.typed_direct(dispatch::FAMILY, 0x0096_8670)
+                    && fast.typed_direct(leaf::FAMILY, 0x0087_7a30)
+                    && fast.typed_direct(leaf::FAMILY, 0x008d_8520)
+                    && fast.typed_direct(leaf::FAMILY, 0x0057_6d30)
+                    && fast.typed_direct(leaf::FAMILY, 0x0044_0da0)
+                    && fast.typed_direct(leaf::FAMILY, 0x0044_0d80)
+                    && fast.typed_direct(leaf::FAMILY, 0x0045_cd60)
+                    && fast.typed_direct(leaf::FAMILY, 0x0043_7bb0)
+                    && fast.typed_direct(FAMILY, 0x007d_f1f0)
+            );
+            assert!(!slow.typed_direct(dispatch::FAMILY, 0x0096_8670));
+
+            TICKS.with(|t| t.set(0));
+            EVENTS.with(|ev| ev.borrow_mut().clear());
+            update_low(&mut fast, fl, time, all);
+            let f_events = map_events(&EVENTS.with(|ev| ev.borrow().clone()), &f_actors);
+            let f_saved = fast.mem.u32(SAVED_INDEX);
+
+            TICKS.with(|t| t.set(0));
+            EVENTS.with(|ev| ev.borrow_mut().clear());
+            update_low(&mut slow, sl, time, all);
+            let s_events = map_events(&EVENTS.with(|ev| ev.borrow().clone()), &s_actors);
+            let s_saved = slow.mem.u32(SAVED_INDEX);
+
+            assert_eq!(
+                f_saved, s_saved,
+                "saved index disabled={updates_disabled} budget={budget_ms}"
+            );
+            assert_eq!(
+                f_events, s_events,
+                "events (tag, actor_idx) disabled={updates_disabled} budget={budget_ms}"
+            );
+
+            let mut fast_step = Engine::new();
+            let mut slow_step = fallback_engine();
+            let (fls, _) = setup_fixture(&mut fast_step, updates_disabled, budget_ms);
+            let (sls, _) = setup_fixture(&mut slow_step, updates_disabled, budget_ms);
+            TICKS.with(|t| t.set(0));
+            let (_, f_steps) =
+                record_slice_steps(&mut fast_step, |e| update_low(e, fls, time, all));
+            TICKS.with(|t| t.set(0));
+            let (_, s_steps) =
+                record_slice_steps(&mut slow_step, |e| update_low(e, sls, time, all));
+            assert_eq!(
+                f_steps, s_steps,
+                "slice steps disabled={updates_disabled} budget={budget_ms}"
+            );
+        }
+    }
 }

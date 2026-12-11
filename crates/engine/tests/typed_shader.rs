@@ -841,6 +841,7 @@ fn shared(d: Diff) -> Diff {
             0x00b7_dfe0,
             0x00b7_e150,
             0x00b7_ac20,
+            0x00bb_96d0,
             0x00c0_2c30,
             0x00b5_5520,
             // The render family's stage bind, which the pass set-ups call.
