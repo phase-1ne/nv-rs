@@ -469,6 +469,9 @@ pub(super) fn first_device_in(r: &Real) -> Option<u32> {
 /// Submits a frame-boundary 64-bit SoA [`Cmd::NativeScene`] payload directly into the active
 /// stream under the device lock, without mutating the D3D9 device model state.
 pub(crate) fn submit_native_scene(e: &mut Engine, payload: &[u8]) -> bool {
+    if !engine_core::native_renderer::backend_supported() {
+        return false;
+    }
     let _device = engine_core::real_threads::device_guard(e);
     let Some(device) = first_device(e) else {
         return false;
@@ -1540,6 +1543,7 @@ pub fn device_created(
             }
             // The wgpu stream is let go first (its render thread ends, its record is written
             // out), then the real one takes over.
+            engine_core::native_renderer::set_backend_supported(false);
             real(e).stream = None;
             let stream = make_stream(e, Backends::Real);
             real(e).stream = Some(stream);
@@ -1564,6 +1568,9 @@ pub fn device_created(
         None
     };
     let r = real(e);
+    let wgpu_active = backends() == Some(Backends::Wgpu)
+        && !DRAWING_REAL.load(std::sync::atomic::Ordering::Relaxed);
+    engine_core::native_renderer::set_backend_supported(wgpu_active);
     r.devices.retain(|(d, _)| *d != device);
     r.devices.push((device, shared));
     r.forwarded.extend(back_buffers.iter().copied());
@@ -2544,6 +2551,9 @@ pub fn set_indices(e: &mut Engine, this: u32, buffer: u32, model: u32) {
 
 pub fn draw_primitive(e: &mut Engine, this: u32, kind: u32, start: u32, count: u32, model: u32) {
     let _ = model;
+    if engine_core::native_renderer::wanted() {
+        engine_core::native_renderer::note_draw_submitted();
+    }
     record(
         e,
         this,
@@ -2569,6 +2579,9 @@ pub fn draw_indexed_primitive(
     model: u32,
 ) {
     let _ = model;
+    if engine_core::native_renderer::wanted() {
+        engine_core::native_renderer::note_draw_submitted();
+    }
     record(
         e,
         this,

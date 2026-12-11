@@ -1215,6 +1215,7 @@ impl RealBackend {
             | Cmd::CreateShader { device, .. }
             | Cmd::CreateDeclaration { device, .. }
             | Cmd::CreateQuery { device, .. } => device,
+            Cmd::NativeScene { .. } => return,
             other => unreachable!("{} is not a device's command", other.name()),
         };
         let Some(d) = self.device(device) else { return };

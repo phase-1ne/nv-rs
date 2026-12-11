@@ -48,7 +48,6 @@ const HDR_LIGHT_SCALE: u32 = 0x011f_9184;
 const EXTRA_LIGHT_SCALE: u32 = 0x011f_9190;
 const CURRENT_SHADER: u32 = 0x011f_fe2c;
 const NULL_BOUND: u32 = 0x011f_4288;
-const PASS_230_FADE_RUNNING: u32 = 0x011f_94aa;
 
 /// Static constant buffer addresses recognized in `NiD3DShaderConstantMap` uploads.
 const ADDR_EYE_VECTOR: u32 = 0x011f_d894;
@@ -68,6 +67,7 @@ const SLOT_GEOMETRY_B: u32 = 0x7c;
 const SLOT_GEOMETRY_DONE: u32 = 0x8c;
 const SLOT_DRAW: u32 = 0x6c;
 const SLOT_RENDER_IMMEDIATE: u32 = 0xe0;
+const SLOT_BEGIN_PASS: u32 = 0xf0;
 const SHADOW_LIGHT_GEOM_A: u32 = 0x00b7_d200;
 const SHADOW_LIGHT_GEOM_B: u32 = 0x00b7_dab0;
 const SHADOW_LIGHT_GEOM_DONE: u32 = 0x00b7_c320;
@@ -136,6 +136,7 @@ struct CachedDraw {
     fade_bits: u32,
     prop_word_30: u32,
     prop_dist_34: u32,
+    tex_sig: u64,
     alpha_prop_flags: u16,
     alpha_test_ref: u8,
     hdr_bits: u32,
@@ -277,9 +278,10 @@ pub fn begin_world_first(e: &mut Engine, render_mode: u32) {
     }
     let frame = snapshot_frame(e);
     let cur_gen = native_renderer::destroy_gen();
-    STATE.with(|s| {
+    let need_invalidate = STATE.with(|s| {
         let mut st = s.borrow_mut();
-        if st.cache.len() > MAX_CACHED_TEMPLATES || st.last_destroy_gen != cur_gen {
+        let overflow = st.cache.len() > MAX_CACHED_TEMPLATES;
+        if overflow || st.last_destroy_gen != cur_gen {
             st.cache.clear();
             st.last_destroy_gen = cur_gen;
         }
@@ -291,7 +293,11 @@ pub fn begin_world_first(e: &mut Engine, render_mode: u32) {
         st.batch.frame = frame;
         st.frame_count += 1;
         st.frame_items = 0;
+        overflow
     });
+    if need_invalidate {
+        submit_op(e, &SceneOp::InvalidateTemplates);
+    }
 }
 
 /// Refreshes frame constants at the start of `world_draw_second` (preserving the active scope).
@@ -550,7 +556,7 @@ where
         (0, 0)
     };
     let shader_prop = e.global::<u32>(prop_state_addr.wrapping_add(0xc));
-    let (prop_flags, prop_flags2, alpha_bits, fade_bits, prop_word_30, prop_dist_34) =
+    let (prop_flags, prop_flags2, alpha_bits, fade_bits, prop_word_30, prop_dist_34, tex_sig) =
         if shader_prop != 0 {
             let dist = if (0x244..=0x24b).contains(&pass_type) {
                 e.global::<u32>(shader_prop.wrapping_add(0x34))
@@ -564,9 +570,10 @@ where
                 e.global::<u32>(shader_prop.wrapping_add(0x2c)),
                 e.global::<u32>(shader_prop.wrapping_add(0x30)),
                 dist,
+                hash_property_textures(e, shader_prop),
             )
         } else {
-            (0, 0, 0, 0, 0, 0)
+            (0, 0, 0, 0, 0, 0, 0)
         };
     let is_fc_fd = pass_type == 0x0fc || pass_type == 0x0fd;
     let extra_light_scale = e.global::<f32>(EXTRA_LIGHT_SCALE);
@@ -629,6 +636,7 @@ where
                     || c.fade_bits != fade_bits
                     || c.prop_word_30 != prop_word_30
                     || c.prop_dist_34 != prop_dist_34
+                    || c.tex_sig != tex_sig
                     || c.alpha_prop_flags != alpha_prop_flags
                     || c.alpha_test_ref != alpha_test_ref =>
             {
@@ -718,10 +726,12 @@ where
             CAPTURING.store(false, Ordering::Relaxed);
         }
     }
+    native_renderer::reset_captured_draws();
     CAPTURING.store(true, Ordering::Relaxed);
     let _capture_guard = CaptureGuard;
     run_reference(e);
     drop(_capture_guard);
+    let emitted_draws = native_renderer::captured_draws();
 
     let discovered = STATE.with(|s| {
         let mut d = s.borrow().captured_dyn;
@@ -737,6 +747,19 @@ where
             dynamic: discovered,
         },
     );
+    if emitted_draws != 1 {
+        submit_op(e, &SceneOp::RetireTemplates(vec![template_id]));
+        if let Some(start) = t0 {
+            record_stat(
+                vtable,
+                false,
+                false,
+                true,
+                u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX),
+            );
+        }
+        return true;
+    }
 
     let is_alpha = second || sort_flag != 0 || decal_state != 0;
     let mut draw_flags = DRAW_HAS_TRANSFORM;
@@ -767,6 +790,7 @@ where
         fade_bits,
         prop_word_30,
         prop_dist_34,
+        tex_sig,
         alpha_prop_flags,
         alpha_test_ref,
         hdr_bits,
@@ -776,9 +800,10 @@ where
         sort_bucket_key,
         draw_flags,
     };
-    STATE.with(|s| {
-        s.borrow_mut().cache.insert(key, entry);
-    });
+    let superseded = STATE.with(|s| s.borrow_mut().cache.insert(key, entry));
+    if let Some(old) = superseded {
+        submit_op(e, &SceneOp::RetireTemplates(vec![old.template_id]));
+    }
     if let Some(start) = t0 {
         record_stat(
             vtable,
@@ -823,12 +848,15 @@ fn record_stat(vtable: u32, hit: bool, miss: bool, bailout: bool, ns: u64) {
 fn eligible_pass(e: &Engine, pass_type: u32, geometry: Ptr<NiGeometry>, shader: u32) -> bool {
     if matches!(
         pass_type,
-        0x102 | 0xca | 0xd1 | 4 | 5 | 0x250 | 0x251 | 0x2f6
-    ) || (pass_type == 0x230 && e.global::<u8>(PASS_230_FADE_RUNNING) != 0)
-    {
+        0x102 | 0xca | 0xd1 | 4 | 5 | 0x230 | 0x250 | 0x251 | 0x2f6
+    ) {
         return false;
     }
-    if e.mem.u32(geometry.addr().wrapping_add(0xbc)) != 0 {
+    // Keep skinned geometries and geometries with active `NiTimeController` chains (`OnPreDisplay`)
+    // on the reference path.
+    if e.mem.u32(geometry.addr().wrapping_add(0xbc)) != 0
+        || e.mem.u32(geometry.addr().wrapping_add(0x10)) != 0
+    {
         return false;
     }
     if !matches!(
@@ -837,10 +865,34 @@ fn eligible_pass(e: &Engine, pass_type: u32, geometry: Ptr<NiGeometry>, shader: 
     ) {
         return false;
     }
+    let begin_target = crate::slot_target(e, shader, SLOT_BEGIN_PASS);
+    if begin_target != 0 && !e.wraps_at(begin_target).is_empty() {
+        return false;
+    }
     crate::slot_target(e, shader, SLOT_GEOMETRY_A) == SHADOW_LIGHT_GEOM_A
         && crate::slot_target(e, shader, SLOT_GEOMETRY_B) == SHADOW_LIGHT_GEOM_B
         && crate::slot_target(e, shader, SLOT_GEOMETRY_DONE) == SHADOW_LIGHT_GEOM_DONE
         && crate::slot_target(e, shader, SLOT_DRAW) == STANDARD_PREPARE_STREAMS
+}
+
+/// Hashes the shader property's bound texture pointers (`+0xac` and `+0xb0[0..2]`) so live
+/// texture swaps on the same property object invalidate the cached draw template cleanly.
+#[inline]
+fn hash_property_textures(e: &Engine, shader_prop: u32) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let diffuse_holder = e.global::<u32>(shader_prop.wrapping_add(0xac));
+    h = mix(h, diffuse_holder);
+    if diffuse_holder != 0 {
+        h = mix(h, e.mem.u32(diffuse_holder));
+    }
+    let tex_arr = e.global::<u32>(shader_prop.wrapping_add(0xb0));
+    h = mix(h, tex_arr);
+    if tex_arr != 0 {
+        for i in 0..3u32 {
+            h = mix(h, e.mem.u32(tex_arr.wrapping_add(i * 4)));
+        }
+    }
+    h
 }
 
 fn snapshot_frame(e: &mut Engine) -> FrameSceneData {

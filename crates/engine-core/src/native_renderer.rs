@@ -4,7 +4,7 @@
 
 use crate::typed::FamilyId;
 use crate::Engine;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
 use std::sync::OnceLock;
 
 /// Hook registered by `engine-platform` to push a [`d3d9_stream::Cmd::NativeScene`] payload
@@ -13,6 +13,10 @@ type SceneSubmitFn = fn(&mut Engine, &[u8]) -> bool;
 static SCENE_SUBMITTER: OnceLock<SceneSubmitFn> = OnceLock::new();
 /// Monotonically incremented whenever a forwarded D3D9 resource is destroyed or the device resets.
 static DESTROY_GEN: AtomicU64 = AtomicU64::new(1);
+/// Set true only while the active backend actually handles `Cmd::NativeScene` (`d3d9-wgpu`).
+static BACKEND_SUPPORTED: AtomicBool = AtomicBool::new(false);
+/// Counts actual D3D9 draw submissions emitted while a cold draw is being captured.
+static CAPTURED_DRAWS: AtomicU32 = AtomicU32::new(0);
 
 /// Registers the platform layer's `Cmd::NativeScene` submitter (called once on device creation).
 pub fn register_submitter(f: SceneSubmitFn) {
@@ -40,6 +44,35 @@ pub fn destroy_gen() -> u64 {
     DESTROY_GEN.load(Relaxed)
 }
 
+/// Marks whether the currently active D3D9 backend handles `Cmd::NativeScene` (wgpu only).
+pub fn set_backend_supported(supported: bool) {
+    BACKEND_SUPPORTED.store(supported, Relaxed);
+}
+
+/// Returns true only when the active backend supports `Cmd::NativeScene`.
+#[inline(always)]
+pub fn backend_supported() -> bool {
+    BACKEND_SUPPORTED.load(Relaxed)
+}
+
+/// Resets the cold-draw submission counter before running a cold reference pass.
+#[inline(always)]
+pub fn reset_captured_draws() {
+    CAPTURED_DRAWS.store(0, Relaxed);
+}
+
+/// Records one D3D9 draw call submitted on main while `NV_NATIVE_RENDERER` is active.
+#[inline(always)]
+pub fn note_draw_submitted() {
+    CAPTURED_DRAWS.fetch_add(1, Relaxed);
+}
+
+/// Returns how many D3D9 draw calls were submitted since [`reset_captured_draws`].
+#[inline(always)]
+pub fn captured_draws() -> u32 {
+    CAPTURED_DRAWS.load(Relaxed)
+}
+
 /// `NV_NATIVE_RENDERER` parsed once: 0 uninitialized, 1 off, 2 on.
 static SWITCH: AtomicU8 = AtomicU8::new(0);
 /// Set by the host when `NV_PRESET=vanilla` is active; overrides `NV_NATIVE_RENDERER=1`.
@@ -62,6 +95,7 @@ pub enum BailoutReason {
     OverlayBetweenHalves,
     UnpackedGeometry,
     ImmediateParticleDraw,
+    UnsupportedBackend,
 }
 
 impl BailoutReason {
@@ -79,12 +113,14 @@ impl BailoutReason {
             Self::OverlayBetweenHalves => 9,
             Self::UnpackedGeometry => 10,
             Self::ImmediateParticleDraw => 11,
+            Self::UnsupportedBackend => 12,
         }
     }
 }
 
-const BAILOUT_SLOTS: usize = 12;
+const BAILOUT_SLOTS: usize = 13;
 static BAILOUT_COUNTS: [AtomicU64; BAILOUT_SLOTS] = [
+    AtomicU64::new(0),
     AtomicU64::new(0),
     AtomicU64::new(0),
     AtomicU64::new(0),
@@ -149,6 +185,9 @@ pub fn check_frame(
     }
     if RECORDING.load(Relaxed) {
         return Err(BailoutReason::RecordingActive);
+    }
+    if !BACKEND_SUPPORTED.load(Relaxed) {
+        return Err(BailoutReason::UnsupportedBackend);
     }
     if crate::draw_thread::is_on(e) {
         return Err(BailoutReason::DrawThreadActive);
@@ -229,12 +268,18 @@ mod tests {
         set_wanted_for_test(Some(false));
         set_vanilla(false);
         set_recording(false);
+        set_backend_supported(false);
         assert_eq!(
             check_frame(&e, &[], &[], false),
             Err(BailoutReason::Disabled)
         );
 
         set_wanted_for_test(Some(true));
+        assert_eq!(
+            check_frame(&e, &[], &[], false),
+            Err(BailoutReason::UnsupportedBackend)
+        );
+        set_backend_supported(true);
         assert_eq!(check_frame(&e, &[], &[], false), Ok(()));
 
         set_vanilla(true);
@@ -265,6 +310,7 @@ mod tests {
         set_wanted_for_test(Some(true));
         set_vanilla(false);
         set_recording(false);
+        set_backend_supported(true);
 
         let fam = FamilyId::new(10);
         assert_eq!(

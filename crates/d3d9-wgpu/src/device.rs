@@ -4170,7 +4170,7 @@ impl Device {
         self.end_pass();
         let copy = if let Some(c) = self.target_copies.get(&t.id) {
             c.clone()
-        } else {
+        } else if self.native_tier.is_some() {
             let spec = crate::graph::TargetSpec {
                 width: t.width,
                 height: t.height,
@@ -4194,6 +4194,18 @@ impl Device {
             if let Some(fresh) = created {
                 let _ = self.transient_pool.acquire(spec, || Some(fresh));
             }
+            self.target_copies.insert(t.id, c.clone());
+            c
+        } else {
+            let c = self.new_texture(
+                t.width,
+                t.height,
+                t.levels,
+                t.format.d3d,
+                t.cube,
+                false,
+                t.samples,
+            )?;
             self.target_copies.insert(t.id, c.clone());
             c
         };
@@ -12232,8 +12244,11 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             frame_texture = Some(t);
         }
         self.flush();
-        self.transient_pool.begin_frame();
         if let Some(tier) = self.native_tier.as_mut() {
+            // Release this frame's per-target scratch ownership only after all passes have flushed,
+            // preventing any two active targets from aliasing the same pooled scratch texture.
+            self.target_copies.clear();
+            self.transient_pool.begin_frame();
             tier.begin_frame();
         }
         // The HDR watch's reads of this frame, mapped once their submit has run.
@@ -13010,7 +13025,10 @@ fn open(
     } else {
         wanted
     };
-    let wanted = wanted | gpu_times::wanted_features() | crate::native_tier::WANTED_FEATURES;
+    let mut wanted = wanted | gpu_times::wanted_features();
+    if crate::native_tier::env_enabled() {
+        wanted |= crate::native_tier::WANTED_FEATURES;
+    }
     let features = adapter.features() & wanted;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("d3d9-wgpu"),

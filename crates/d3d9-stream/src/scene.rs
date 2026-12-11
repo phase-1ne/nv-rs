@@ -205,6 +205,8 @@ pub enum SceneOp {
     },
     /// Clear all cached render-side draw templates.
     InvalidateTemplates,
+    /// Retire superseded or failed template IDs to bound render-side memory.
+    RetireTemplates(Vec<u32>),
     /// Execute a frame-boundary SoA scene batch through `Prepare -> Queue -> Render`.
     DrawBatch(Box<ExtractedScene>),
 }
@@ -213,6 +215,7 @@ const OP_CAPTURE_NEXT: u8 = 1;
 const OP_INVALIDATE: u8 = 2;
 const OP_DRAW_BATCH: u8 = 3;
 const OP_UPDATE_DYNAMIC: u8 = 4;
+const OP_RETIRE_TEMPLATES: u8 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SceneDecodeError(&'static str);
@@ -253,6 +256,13 @@ impl SceneOp {
             }
             SceneOp::InvalidateTemplates => {
                 out.push(OP_INVALIDATE);
+            }
+            SceneOp::RetireTemplates(ids) => {
+                out.push(OP_RETIRE_TEMPLATES);
+                put_u32(out, ids.len() as u32);
+                for &id in ids {
+                    put_u32(out, id);
+                }
             }
             SceneOp::DrawBatch(scene) => {
                 out.push(OP_DRAW_BATCH);
@@ -345,6 +355,17 @@ impl SceneOp {
                     return Err(SceneDecodeError("trailing bytes in InvalidateTemplates"));
                 }
                 Ok(SceneOp::InvalidateTemplates)
+            }
+            OP_RETIRE_TEMPLATES => {
+                let n = r.u32()? as usize;
+                let mut ids = Vec::with_capacity(n.min(4096));
+                for _ in 0..n {
+                    ids.push(r.u32()?);
+                }
+                if !r.at_end() {
+                    return Err(SceneDecodeError("trailing bytes in RetireTemplates"));
+                }
+                Ok(SceneOp::RetireTemplates(ids))
             }
             OP_DRAW_BATCH => {
                 let mut frame = FrameSceneData::default();
@@ -565,6 +586,9 @@ mod tests {
 
         let inv = SceneOp::InvalidateTemplates;
         assert_eq!(SceneOp::decode(&inv.encode()), Ok(inv));
+
+        let ret = SceneOp::RetireTemplates(vec![11, 22, 33]);
+        assert_eq!(SceneOp::decode(&ret.encode()), Ok(ret));
 
         let mut scene = ExtractedScene::with_capacity(2);
         scene.frame.view_proj[0] = 1.5;

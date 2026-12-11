@@ -70,6 +70,15 @@ impl Device {
                 template_id,
                 dynamic,
             } => {
+                // If the cold pass emitted zero draws, disarm `capture_next` so no later draw is
+                // poisoned by this template ID.
+                if self
+                    .capture_next
+                    .as_ref()
+                    .is_some_and(|(id, _, _, _)| *id == template_id)
+                {
+                    self.capture_next = None;
+                }
                 if let Some(existing) = self.native_templates.get_mut(&template_id) {
                     if let Some(tpl) = Arc::get_mut(existing) {
                         tpl.dynamic = dynamic;
@@ -78,6 +87,18 @@ impl Device {
             }
             SceneOp::InvalidateTemplates => {
                 self.clear_native_templates();
+            }
+            SceneOp::RetireTemplates(ids) => {
+                for id in ids {
+                    if self
+                        .capture_next
+                        .as_ref()
+                        .is_some_and(|(armed, _, _, _)| *armed == id)
+                    {
+                        self.capture_next = None;
+                    }
+                    self.remove_native_template(id);
+                }
             }
             SceneOp::DrawBatch(scene) => {
                 self.execute_native_scene(&scene);
@@ -217,25 +238,43 @@ impl Device {
             }
         }
 
-        // Build execution order: sort contiguous static-opaque runs by 64-bit SortKey, keep
-        // alpha / non-opaque draws in exact submitted order.
+        // Build execution order: sort contiguous static-opaque runs by 64-bit SortKey only when
+        // each resolved template satisfies the executor's opaque ordering contract
+        // (`Device::hold_states` + identical `Device::colour_channels` + no occlusion query).
         let mut order: Vec<u32> = Vec::with_capacity(count);
         let mut run_keys: Vec<SortKey> = Vec::new();
         let mut run_indices: Vec<u32> = Vec::new();
         let mut run_sorted: Vec<u32> = Vec::new();
+        let sortable_channels = |this: &Device, idx: usize| -> Option<u32> {
+            if this.counting.is_some()
+                || (scene.flags[idx] & DRAW_STATIC_OPAQUE == 0)
+                || (scene.flags[idx] & DRAW_ALPHA != 0)
+            {
+                return None;
+            }
+            let tpl = this.native_templates.get(&scene.template_ids[idx])?;
+            let block = &tpl.packet.block;
+            let (opaque_states, _) = Device::hold_states(&block.key.states);
+            if !opaque_states {
+                return None;
+            }
+            Device::colour_channels(
+                &block.key.colours,
+                u32::from(block.ps.sig.colours),
+                &block.key.states,
+            )
+        };
         let mut i = 0usize;
         while i < count {
             if !visible[i] {
                 i += 1;
                 continue;
             }
-            let is_opaque_sortable =
-                (scene.flags[i] & DRAW_STATIC_OPAQUE != 0) && (scene.flags[i] & DRAW_ALPHA == 0);
-            if !is_opaque_sortable {
+            let Some(run_ch) = sortable_channels(self, i) else {
                 order.push(i as u32);
                 i += 1;
                 continue;
-            }
+            };
             run_keys.clear();
             run_indices.clear();
             while i < count {
@@ -243,9 +282,7 @@ impl Device {
                     i += 1;
                     continue;
                 }
-                let ok = (scene.flags[i] & DRAW_STATIC_OPAQUE != 0)
-                    && (scene.flags[i] & DRAW_ALPHA == 0);
-                if !ok {
+                if sortable_channels(self, i) != Some(run_ch) {
                     break;
                 }
                 run_keys.push(SortKey(scene.sort_keys[i]));
