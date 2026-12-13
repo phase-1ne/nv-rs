@@ -28012,3 +28012,6 @@ fn havok_rigid_body_set_shape() {
         .run()
         .assert_same();
 }
+
+#[path = "typed_havok/listeners.rs"]
+mod listeners;
