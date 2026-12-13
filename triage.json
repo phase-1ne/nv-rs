@@ -1,0 +1,261 @@
+{
+ "all_passed": false,
+ "audit_log": "/tmp/agent-nv-rs-LJu1qW/full/havok-listeners.log",
+ "base_sha": "74d4bb11939c449d71545cf1bb7fbbab6efe7ee6",
+ "clippy_retry": {
+  "interrupted_report": "/tmp/agent-nv-rs-PElD8N/stage/havok-listeners.memory-interrupted.json",
+  "note": "Full stage1 repeated after interrupted Clippy and suite compilation. All timings in report from second run.",
+  "rc": 0,
+  "repeat_log_dir": "/tmp/agent-nv-rs-PElD8N/stage/havok-listeners-repeat",
+  "suite_lint_rc": 0
+ },
+ "converted_functions": 53,
+ "diff_mismatches_requiring_dis": [
+  {
+   "detail": "8 difference(s) in 12 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::border_pair_added"
+  },
+  {
+   "detail": "8 difference(s) in 12 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::border_pair_removed"
+  },
+  {
+   "detail": "4 difference(s) in 14 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::entity_changes"
+  },
+  {
+   "detail": "10 difference(s) in 10 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::entity_contacts"
+  },
+  {
+   "detail": "10 difference(s) in 10 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::constraint_changes"
+  },
+  {
+   "detail": "10 difference(s) in 12 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::phantom_pair_added"
+  },
+  {
+   "detail": "10 difference(s) in 12 run(s)",
+   "rule": "Requires `./native dis <addr>` verification before changing code, expected result, or test setup",
+   "step": "suites",
+   "test": "listeners::phantom_pair_removed"
+  }
+ ],
+ "family": "havok",
+ "filter": "listeners::",
+ "head_sha": "18a14d5a1285d5e03f129ca16874927439d6d12e",
+ "lead_notes": [
+  "Original all-target Clippy was interrupted for memory by Lead. See clippy_retry for the same-pin result. Do not count the first signal as a source error.",
+  "Prioritize before entity-simulation, collision-agents and inertia-vectors. Preserve both inline tail costs at 00cff9b0 and 00d85d40 in both modes. Use inline_helper for both compactors in hkpentitycallbackutil and hkpconstraintcallbackutil. Reconcile shared typed_havok setup.",
+  "The pair Diffs call check_pair at listeners.rs:847 which does run and assert, but hygiene cannot follow that argument chain. Build Diff::new(entry!(...)) through .run().assert_same() in one uninterrupted method chain. statement_at in repo_hygiene.rs stops at an enclosing helper call\u2019s closing parenthesis. Share setup inside .setup only. Preserve all six input cases.",
+  "Preserve base scheduler steps on formerly plain calls. Inspect the base and verify inline dispatch in both modes.",
+  "Mismatch observed. Read executable evidence and cite it before any fixture or implementation change, or escalate.",
+  "Both Clippy gates, fmt and seven guards passed. Cargo\u2019s 1 target failed summary referred to the failed suite. Compilation succeeded. In /tmp/agent-nv-rs-PElD8N/stage/havok-listeners-repeat/suites.log 19 passed and 7 failed. Four pair tests both stop reading unmapped 03000000. Repair setup and keep full comparison. entity_changes case 6 callback 00fb2404 gets 20101358 vs 20101588. Verify listener reload via ./native dis. entity_contacts and constraint_changes expose only typed compactors 00cff9b0 and 00d85d40. Keep inline step cost when restoring dispatch. Do not ignore these calls."
+ ],
+ "mode": "stage1",
+ "module": "listeners",
+ "native_batches_delta": 53,
+ "raw_audit": {
+  "audit_ok": false,
+  "samples": {
+   "audit_plain_call": [
+    "00cff9b0 is native: call it with e.call, not as a Rust function @ crates/engine-havok/src/units/havok_sdk/hkpentitycallbackutil.rs:246 in fire_collision_listeners",
+    "00d85d40 is native: call it with e.call, not as a Rust function @ crates/engine-havok/src/units/havok_sdk/hkpconstraintcallbackutil.rs:95 in fire_listeners"
+   ],
+   "audit_stand_in": [
+    "00cffa00 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11617,11680,11883",
+    "00cffab0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11297,11883",
+    "00cffcf0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:27994",
+    "00cffda0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:26951",
+    "00cfff00 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25312",
+    "00d00110 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25176,25227",
+    "00d001c0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25267,25289",
+    "00d00270 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25405",
+    "00d003c0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11107,11391,11617",
+    "00d00460 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:8726,10654,11456",
+    "00d00500 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11617,11680,11883",
+    "00d005a0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11297,11883",
+    "00d00640 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:27994",
+    "00d006e0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:26951",
+    "00d00780 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:10125,11617,11737",
+    "00d00820 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11883",
+    "00d00ca0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25312",
+    "00d00f30 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:11883",
+    "00d017b0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:26980",
+    "00d01850 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25176,25222",
+    "00d01900 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25267,25289",
+    "00d019b0 has a stand-in but is native: let it run and stand in for what it calls @ crates/engine/tests/typed_havok.rs:25405"
+   ],
+   "audit_typed_call": [
+    "00cffa00 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_j.rs:269 in add_entity",
+    "00cffab0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_i.rs:165 in remove_entity",
+    "00cffab0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_k.rs:788 in remove_entity_batch",
+    "00cffcf0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/rigid_body.rs:289 in rigid_body_set_shape",
+    "00cffda0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/rigid_body.rs:617 in rigid_body_set_motion_type",
+    "00cfff00 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:459,463 in report_contact_mgr_confirm_toi",
+    "00d00110 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:298,301 in report_contact_mgr_add_contact_point_impl",
+    "00d00110 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:354,357 in report_contact_mgr_add_toi_impl",
+    "00d001c0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:411,414 in report_contact_mgr_remove_contact_point_impl",
+    "00d001c0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:387,390 in report_contact_mgr_remove_toi_impl",
+    "00d00270 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:568,571 in report_contact_mgr_process_contact_impl",
+    "00d003c0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_i.rs:329 in add_action",
+    "00d00460 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_i.rs:347 in remove_action_immediately",
+    "00d00500 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_j.rs:268 in add_entity",
+    "00d005a0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_i.rs:164 in remove_entity",
+    "00d005a0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_k.rs:786 in remove_entity_batch",
+    "00d00640 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/rigid_body.rs:287 in rigid_body_set_shape",
+    "00d006e0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/rigid_body.rs:615 in rigid_body_set_motion_type",
+    "00d00780 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_f.rs:312 in add_phantom",
+    "00d00780 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_j.rs:336 in add_phantom_batch",
+    "00d00820 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_h.rs:319 in remove_phantom",
+    "00d00960 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/components.rs:2591 in hkp_world_operation_util_add_constraint_immediately",
+    "00d00960 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/lifecycle.rs:500 in hkp_world_operation_util_add_constraint_to_critical_locked_island",
+    "00d00a00 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/methods.rs:1924 in hkp_world_operation_util_remove_constraint_from_critical_locked_island",
+    "00d00ca0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:456 in report_contact_mgr_confirm_toi",
+    "00d00e80 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_k.rs:1153 in destructor",
+    "00d00f30 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/hkpworld_j.rs:427 in remove_all",
+    "00d017b0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/rigid_body.rs:386 in rigid_body_warped",
+    "00d01850 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:296 in report_contact_mgr_add_contact_point_impl",
+    "00d01850 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:352 in report_contact_mgr_add_toi_impl",
+    "00d01900 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:409 in report_contact_mgr_remove_contact_point_impl",
+    "00d01900 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:385 in report_contact_mgr_remove_toi_impl",
+    "00d019b0 is native: call it with typed_call!, not e.call @ crates/engine-typed/src/havok/contacts.rs:566 in report_contact_mgr_process_contact_impl"
+   ]
+  },
+  "summary": {
+   "audit_plain_call": 2,
+   "audit_stand_in": 22,
+   "audit_typed_call": 33
+  },
+  "total_issues": 57
+ },
+ "samples": {
+  "diff_mismatch": [
+   "[suites] listeners::border_pair_added: 8 difference(s) in 12 run(s)",
+   "[suites] listeners::border_pair_removed: 8 difference(s) in 12 run(s)",
+   "[suites] listeners::entity_changes: 4 difference(s) in 14 run(s)",
+   "[suites] listeners::entity_contacts: 10 difference(s) in 10 run(s)",
+   "[suites] listeners::constraint_changes: 10 difference(s) in 10 run(s)",
+   "[suites] listeners::phantom_pair_added: 10 difference(s) in 12 run(s)",
+   "[suites] listeners::phantom_pair_removed: 10 difference(s) in 12 run(s)"
+  ],
+  "hygiene_violation": [
+   "[hygiene] typed_functions_are_registered_and_have_a_differential_test: typed function 00d01fc0 (`phantom_pair_added`) has no differential test"
+  ]
+ },
+ "source": "/tmp/agent-nv-rs-PElD8N/stage/havok-listeners-repeat",
+ "steps": {
+  "clippy": {
+   "bytes": 244,
+   "failed": 0,
+   "passed": 0
+  },
+  "clippy-suite": {
+   "bytes": 739,
+   "failed": 0,
+   "passed": 0
+  },
+  "fmt": {
+   "bytes": 29,
+   "failed": 0,
+   "passed": 0
+  },
+  "guards": {
+   "bytes": 978,
+   "failed": 0,
+   "passed": 7
+  },
+  "hygiene": {
+   "bytes": 7306,
+   "failed": 1,
+   "passed": 88
+  },
+  "suites": {
+   "bytes": 24056,
+   "failed": 7,
+   "passed": 19
+  }
+ },
+ "suite": "typed_havok",
+ "suite_count": 20,
+ "suites_selected": [
+  "typed_branches",
+  "typed_cell_refs",
+  "typed_crt",
+  "typed_destroy",
+  "typed_fields",
+  "typed_havok",
+  "typed_havok_005_char_controller_shape",
+  "typed_havok_005_character_listener",
+  "typed_havok_005_character_proxy",
+  "typed_havok_005_collision_box",
+  "typed_havok_005_collision_filter",
+  "typed_havok_005_collision_object",
+  "typed_havok_005_constraint_manager",
+  "typed_havok_bhk",
+  "typed_havok_bshavok",
+  "typed_havok_character_controller",
+  "typed_havok_convex_shapes",
+  "typed_lifecycle",
+  "typed_shader",
+  "typed_trees"
+ ],
+ "summary": {
+  "diff_mismatch": 7,
+  "hygiene_violation": 1
+ },
+ "timings": {
+  "clippy": {
+   "rc": 0,
+   "seconds": 1155.6
+  },
+  "clippy-suite": {
+   "rc": 0,
+   "seconds": 1053.5
+  },
+  "fmt": {
+   "rc": 0,
+   "seconds": 160.0
+  },
+  "guards": {
+   "rc": 0,
+   "seconds": 43.7
+  },
+  "hygiene": {
+   "rc": 101,
+   "seconds": 36.3
+  },
+  "suites": {
+   "rc": 101,
+   "seconds": 1371.3
+  }
+ },
+ "total_issues": 8,
+ "touched_families": [
+  "havok"
+ ],
+ "words_preflight": {
+  "combined_with": "a23543968642a1c46ac58cef22d0dd7c67f27506",
+  "diagnostics": [
+   "crates/engine-typed/src/havok/listeners.rs:927: typed function 00d01fc0 (`phantom_pair_added`) has no differential test: crates/engine/tests/typed_havok/listeners.rs:893 doesn't reach `.run().assert_same()`",
+   "crates/engine-typed/src/havok/listeners.rs:932: typed function 00d02020 (`phantom_pair_removed`) has no differential test: crates/engine/tests/typed_havok/listeners.rs:902 doesn't reach `.run().assert_same()`",
+   "crates/engine-typed/src/havok/listeners.rs:937: typed function 00d02080 (`border_pair_added`) has no differential test: crates/engine/tests/typed_havok/listeners.rs:914 doesn't reach `.run().assert_same()`",
+   "crates/engine-typed/src/havok/listeners.rs:942: typed function 00d020f0 (`border_pair_removed`) has no differential test: crates/engine/tests/typed_havok/listeners.rs:923 doesn't reach `.run().assert_same()`"
+  ],
+  "failed": 1,
+  "passed": 93
+ }
+}
