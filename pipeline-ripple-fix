@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Fixes the by-address ripples a gate or CI log reports, by editing the failing tests.
+
+For every failed test whose panic says "typed_call! at [X, ...] went by address", it adds X to that test's Diff with
+`.goes_by_address(&[...])`: in the test function's own Diff::new chains, else in those of the helpers it calls in the
+same file. An existing goes_by_address in the chain is extended. Listing an address a run never reaches is harmless:
+Diff only consults the list for typed calls that went by address.
+
+Other failure kinds (a stand-in over a now-native function, differences) need judgment and are only listed.
+
+Usage: pipeline-ripple-fix LOG [--dry-run]   (in the checkout the log was made from)
+  LOG: a gate's suites.log (/data/nvme/nv-rs/checks/<head9>/suites.log) or a fork CI job log
+  (`gh run view <run> -R phase-1ne/nv-rs --log-failed > ci.log`).
+"""
+import os
+import re
+import subprocess
+import sys
+from collections import defaultdict
+
+TESTS = "crates/engine/tests/"
+
+
+def failures(log):
+    """(suite, test path, addresses) of every by-address failure, and the other failures."""
+    suite, current, block, out, other = None, None, [], [], []
+
+    def close():
+        if current is None:
+            return
+        text = "\n".join(block)
+        if m := re.search(r"typed_call! at \[([^\]]*)\] went by address", text):
+            out.append((current[0], current[1], sorted({int(a, 16) for a in re.findall(r"[0-9a-f]{8}", m[1])})))
+        else:
+            first = next((l for l in block if l.strip() and not l.startswith(("thread ", "note:"))), "")
+            other.append((current[0], current[1], first[:160]))
+
+    for line in open(log, errors="replace"):
+        # A GitHub Actions log starts each line with a timestamp.
+        line = re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ", "", line.rstrip("\n"))
+        if m := re.match(r"\s+Running (?:tests/)?(\S+?)(?:\.rs|/main\.rs)? \(", line):
+            close()
+            suite, current, block = m[1], None, []
+        elif m := re.match(r"---- (\S+) stdout ----", line):
+            close()
+            current, block = (suite, m[1]), []
+        elif line.startswith(("failures:", "test result:")):
+            close()
+            current, block = None, []
+        elif current is not None:
+            block.append(line)
+    close()
+    return out, other
+
+
+def closing(text, at):
+    """The offset just after the bracket that closes the one at `at`, skipping strings and comments."""
+    pairs, depth, i = {"(": ")", "[": "]", "{": "}"}, 0, at
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            i += 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+        elif text.startswith("//", i):
+            i = text.find("\n", i)
+            if i < 0:
+                return len(text)
+            continue
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def functions(text):
+    """name -> [(start of body, end of body)]."""
+    out = defaultdict(list)
+    for m in re.finditer(r"\bfn\s+(\w+)\s*(?:<[^>(]*>)?\(", text):
+        params_end = closing(text, m.end() - 1)
+        body = text.find("{", params_end)
+        semi = text.find(";", params_end)
+        if body >= 0 and not 0 <= semi < body:
+            out[m[1]].append((body, closing(text, body)))
+    return out
+
+
+def suite_files(suite):
+    if os.path.isfile(f"{TESTS}{suite}.rs"):
+        root = [f"{TESTS}{suite}.rs"]
+    else:
+        root = []
+    tree = [os.path.join(d, f) for d, _, fs in os.walk(f"{TESTS}{suite}") for f in fs if f.endswith(".rs")]
+    return root + sorted(tree)
+
+
+def file_for(files, test):
+    """The files where the test's function is most likely: those whose module path matches the test's."""
+    modules = test.split("::")[:-1]
+    if modules:
+        tail = "/".join(modules)
+        best = [f for f in files if f.removesuffix(".rs").removesuffix("/mod").endswith(tail)]
+        if best:
+            return best + [f for f in files if f not in best]
+    return files
+
+
+def chains(text, start, end):
+    """Offsets just after each `Diff::new(...)` in [start, end)."""
+    return [closing(text, start + m.end() - 1) for m in re.finditer(r"\bDiff::new\s*\(", text[start:end])]
+
+
+def plan(text, fname, fns):
+    """Offsets after Diff::new(...) the test function builds, directly or through its file's helpers."""
+    seen, left, found = set(), [fname], []
+    while left:
+        name = left.pop()
+        if name in seen or name not in fns:
+            continue
+        seen.add(name)
+        for start, end in fns[name]:
+            found += chains(text, start, end)
+            if name == fname or not found:
+                for call in set(re.findall(r"\b([a-z_]\w*)\s*(?:::<[^>]*>)?\(", text[start:end])):
+                    if call in fns and call not in seen:
+                        left.append(call)
+        if found and name != fname:
+            break
+    return sorted(set(found))
+
+
+def literal(addresses):
+    return ", ".join(f"0x{a >> 16:04x}_{a & 0xffff:04x}" for a in sorted(addresses))
+
+
+def edit(text, offset, addresses):
+    """Adds the addresses to the chain that starts at `offset`; returns the new text."""
+    # The chain: `.method(...)` links, with whitespace and comments between them.
+    i, links = offset, []
+    while m := re.compile(r"(\s*(?://[^\n]*\s*)*)\.\s*(\w+)\s*(?:::<[^>]*>)?\(").match(text, i):
+        end = closing(text, m.end() - 1)
+        links.append((m.start(), m[2], m.end(), end))
+        i = end
+    for _, name, args_start, args_end in links:
+        if name == "goes_by_address":
+            arg = text[args_start:args_end - 1]
+            if (bracket := arg.find("[")) >= 0:
+                have = {int(x.replace("_", ""), 16) for x in re.findall(r"0x([0-9a-fA-F_]+)", arg)}
+                new = sorted(set(addresses) - have)
+                if not new:
+                    return text
+                close = args_start + arg.rfind("]")
+                sep = "" if text[args_start + bracket + 1:close].strip() == "" else ", "
+                body = text[args_start + bracket + 1:close].rstrip().rstrip(",")
+                return text[:args_start + bracket + 1] + body + sep + literal(new) + text[close:]
+    line_start = text.rfind("\n", 0, links[0][0] + 1 if links else offset) + 1
+    if links:
+        nl = text.find("\n", links[0][0])
+        indent = re.match(r"\s*", text[nl + 1:])[0] if 0 <= nl < links[0][2] else " " * 4
+        return text[:offset] + f"\n{indent}.goes_by_address(&[{literal(addresses)}])" + text[offset:]
+    indent = re.match(r"\s*", text[line_start:])[0] + "    "
+    return text[:offset] + f"\n{indent}.goes_by_address(&[{literal(addresses)}])" + text[offset:]
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) != 1:
+        sys.exit(__doc__)
+    dry = "--dry-run" in sys.argv
+    by_address, other = failures(args[0])
+    wanted = defaultdict(set)  # (file, offset after Diff::new) -> addresses
+    unplaced = []
+    texts = {}
+    for suite, test, addresses in by_address:
+        fname, placed = test.split("::")[-1], False
+        for path in file_for(suite_files(suite), test):
+            text = texts.setdefault(path, open(path).read())
+            fns = functions(text)
+            if fname in fns:
+                offsets = plan(text, fname, fns)
+                for o in offsets:
+                    wanted[path, o] |= set(addresses)
+                placed = bool(offsets)
+                break
+        if not placed:
+            unplaced.append((suite, test, addresses))
+    by_file = defaultdict(list)
+    for (path, offset), addresses in wanted.items():
+        by_file[path].append((offset, addresses))
+    for path, edits in by_file.items():
+        text = texts[path]
+        for offset, addresses in sorted(edits, reverse=True):
+            text = edit(text, offset, addresses)
+        if not dry:
+            open(path, "w").write(text)
+    print(f"by-address failures {len(by_address)}: placed {len(by_address) - len(unplaced)}, "
+          f"{len(wanted)} Diffs edited in {len(by_file)} files")
+    for suite, test, addresses in unplaced:
+        print(f"  not placed: {suite} {test} {literal(addresses)}")
+    print(f"other failures, left for a person: {len(other)}")
+    kinds = defaultdict(int)
+    for _, _, first in other:
+        kinds[re.sub(r"[0-9a-f]{8}", "ADDR", first)[:90]] += 1
+    for k, n in sorted(kinds.items(), key=lambda x: -x[1])[:8]:
+        print(f"  {n:4} {k}")
+
+
+main()
