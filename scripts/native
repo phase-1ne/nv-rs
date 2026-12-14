@@ -1,0 +1,1070 @@
+#!/usr/bin/env python3
+"""Check an nv-rs native batch against a local Git ref (default: origin/main).
+
+audit   Compare the prospective merge with BASE for new caller, fixture and copy findings.
+suites  List the engine test targets affected by the committed batch.
+checks  Run audit, formatting, hygiene, Clippy, selected tests and family guards.
+fmt     Check formatting of changed Rust files, including uncommitted work.
+"""
+
+import argparse
+import bisect
+import hashlib
+import itertools
+import json
+import multiprocessing
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tomllib
+from collections import defaultdict
+from functools import cache
+from pathlib import Path
+
+
+GUARDS = ("every_family_holds", "no_address_is_in_two", "the_engine_starts", "no_family_past", "no_slot_answer",
+          "no_member_of")
+ADDR = r"0x[0-9a-fA-F_]{6,}"
+BRACKET = re.compile(r"[(\[{]|[)\]}]")
+BRACKET_OR_COMMA = re.compile(r"[(\[{]|[)\]}]|,")
+BRACKET_OR_SEMICOLON = re.compile(r"[(\[{]|[)\]}]|;")
+# Comments, strings, raw strings and character literals. A lifetime is no character literal: it has no closing quote.
+LITERAL = re.compile(r"""//[^\n]*|/\*|(?<!\w)[bc]?r(#*)"|"(?:\\.|[^"\\])*"|'(?:\\(?:u\{[0-9a-fA-F_]*\}|.)|[^\\'\n])'""",
+                     re.S)
+BLOCK_COMMENT = re.compile(r"/\*|\*/")
+RAW = re.compile(r'r#*"')
+TOKEN = re.compile(r"""[bc]?r(#*)"[\s\S]*?"\1|[bc]?"(?:\\.|[^"\\])*"|'(?:\\.|[^\\'])'|\w+|\S""")
+# A function named as a value: cast to a pointer, or an item of a table.
+VALUE = re.compile(r"\b(\w+)\s+as\s+fn\b|(?<=[(,\[])\s*(?:\w+::)*([A-Za-z_]\w*)(?=\s*[,)\]])"
+                   r"|(?<==>)\s*(?:\w+::)*([A-Za-z_]\w*)(?=\s*[,};])"
+                   r"|(?<=[^=!<>]=)\s*(?:\w+::)*([A-Za-z_]\w*)(?=\s*;)")
+PATH_BEFORE = re.compile(r"(?:\w+::)+$")
+LINE_COMMENTS_AND_STRINGS = re.compile(r'(?:[ \t]*//[^\n]*\n)+|//[^\n]*|"(?:\\.|[^"\\])*"'
+                                       r"|'(?:\\(?:u\{[0-9a-fA-F_]*\}|.)|[^\\'\n])'", re.S)
+FAMILY = re.compile(r"\.family\(\s*&([\w:]+)")
+ENTRY = re.compile(rf"\bentry!\(\s*({ADDR}),\s*([\w:]+)")
+MARKER = re.compile(r"(?m)^[ \t]*// (Typed|Translated) from ([0-9a-f]{8})\b")
+PROVENANCE = re.compile(r"[ \t]*// Translation incomplete\b")
+HELPER = re.compile(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))? )?(?:const )?(?:unsafe )?fn (\w+)")
+SETTING = re.compile(r"\s*\.(?:allow_nan_payloads|control_words|family|float_abs|float_ulps|goes_by_address|ignore_calls|"
+                     r"max_calls|stack_bytes|translation_calls_plainly)\(")
+# A cfg other than `test`, or a cfg_attr, may leave the module out.
+GATE = re.compile(r"#\[\s*(?:cfg\s*\((?!\s*test\s*\))|cfg_attr\s*\()")
+INNER_GATE = re.compile(r"#!\[\s*(?:cfg\s*\((?!\s*test\s*\))|cfg_attr\s*\()")
+INCLUDE = re.compile(r"\binclude(?:_str|_bytes)?!\s*([(\[{])")
+PATH_ATTRIBUTE = re.compile(r"#\[\s*path\s*=")
+TYPED = ("crates/engine-typed/src/", "crates/engine-core/src/typed/")
+TESTS = "crates/engine/tests/"
+
+
+def debug():
+    """The harness only exercises direct calls with debug assertions enabled."""
+    own = {name: value for name, value in os.environ.items()
+           if not name.startswith(("CARGO_PROFILE_", "CARGO_TERM_", "CARGO_INCREMENTAL"))}
+    return {**own, "CARGO_PROFILE_DEV_DEBUG_ASSERTIONS": "true", "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+            "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_PROFILE_TEST_DEBUG": "0", "CARGO_INCREMENTAL": "0",
+            "CARGO_PROFILE_DEV_INCREMENTAL": "false", "CARGO_PROFILE_TEST_INCREMENTAL": "false",
+            "CARGO_TERM_QUIET": "false", "CARGO_TERM_VERBOSE": "false"}
+
+
+def run(*args, **options):
+    return subprocess.run(args, capture_output=True, text=True, **options)
+
+
+def git(*args):
+    r = run("git", *args)
+    if r.returncode:
+        sys.exit(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def commit(revision):
+    return git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}")
+
+
+def matching_files(head, pattern, *paths):
+    result = run("git", "grep", "-l", "-I", "-E", pattern, head, "--", *paths)
+    if result.returncode not in (0, 1):
+        sys.exit(f"git grep failed: {result.stderr.strip()}")
+    return [line.split(":", 1)[1] for line in result.stdout.splitlines()]
+
+
+def number(text):
+    return int(text.removesuffix("u32").replace("_", ""), 16)
+
+
+# Reading the sources
+
+
+def literals(text):
+    """(start, end, whether it is a comment) of every comment and literal, in order."""
+    at = 0
+    while m := LITERAL.search(text, at):
+        end = m.end()
+        if m[0] == "/*":
+            depth = 1
+            while depth and (inner := BLOCK_COMMENT.search(text, end)):
+                depth, end = depth + (1 if inner[0] == "/*" else -1), inner.end()
+            end = end if not depth else len(text)
+        elif m[1] is not None:
+            close = text.find('"' + m[1], end)
+            end = len(text) if close < 0 else close + 1 + len(m[1])
+        yield m.start(), end, m[0].startswith("/")
+        at = end
+
+
+def simple(text):
+    """Without block comments, raw strings and quotes as characters, a faster pattern finds the same comments and
+    strings."""
+    if "/*" in text or "'\"'" in text or "'\\\"'" in text:
+        return False
+    for m in RAW.finditer(text):
+        before = text[max(0, m.start() - 2):m.start()].rjust(2)
+        if not re.match(r"\w", before[1]) or before[1] in "bc" and not re.match(r"\w", before[0]):
+            return False
+    return True
+
+
+def blanked(text, comments_only=False):
+    """The text with its comments, and literals too unless `comments_only`, made spaces at the same offsets."""
+    if not comments_only and simple(text):
+        return LINE_COMMENTS_AND_STRINGS.sub(lambda m: re.sub(r"[^\n]", " ", m[0]) if "\n" in m[0] else " " * len(m[0]), text)
+    out, last = [], 0
+    for start, end, comment in literals(text):
+        if comment or not comments_only:
+            out += [text[last:start], re.sub(r"[^\n]", " ", text[start:end])]
+            last = end
+    return "".join([*out, text[last:]])
+
+
+def opening(text, end, start=0):
+    """The offset of the bracket that opens the one just before `end`."""
+    depth = 0
+    for m in reversed([*BRACKET.finditer(text, start, end)]):
+        depth += 1 if m[0] in ")]}" else -1
+        if depth == 0:
+            return m.start()
+    return start
+
+
+def statement(code, at):
+    """The statement around the offset: up to a `;` or the bracket around it, on either side."""
+    start, depth, right = 0, 0, at
+    # Backwards a piece at a time: listing every bracket from the top of a long file took minutes.
+    while right > 0 and not start:
+        left = max(0, right - 4096)
+        for m in reversed([*BRACKET_OR_SEMICOLON.finditer(code, left, right)]):
+            depth += 0 if m[0] == ";" else 1 if m[0] in ")]}" else -1
+            if depth < 0 or m[0] == ";" and depth == 0:
+                start = m.end()
+                break
+        right = left
+    end, depth = len(code), 0
+    for m in BRACKET_OR_SEMICOLON.finditer(code, at):
+        depth += 0 if m[0] == ";" else 1 if m[0] in "([{" else -1
+        if depth < 0 or m[0] == ";" and depth == 0:
+            end = m.start()
+            break
+    return code[start:end]
+
+
+def attributes_before(source, at):
+    """The attributes of the item that starts at the offset."""
+    return source.uncommented[max(source.code.rfind(c, 0, at) for c in ";{}") + 1:at]
+
+
+def includes(source, path, crate):
+    """(offset, the file it names or None, what it says, which macro) of every `include!`, `include_str!` and
+    `include_bytes!`."""
+    here = os.path.dirname(path)
+    for m in INCLUDE.finditer(source.code):
+        inside = source.uncommented[m.end():closing(source.code, m.start(1)) - 1]
+        # Spaces go between tokens only, not inside a string.
+        given = re.sub(r'(r(#*)"[\s\S]*?"\2|"(?:\\.|[^"\\])*")|\s+', lambda t: t[1] or "", inside).rstrip(",")
+        plain = re.fullmatch(r'"([^"]+)"', given) or re.fullmatch(r'r(?:#*)"([^"]+)"#*', given)
+        manifest = re.fullmatch(r'concat!\(env!\("CARGO_MANIFEST_DIR"\),r?#*"([^"]+)"#*\)', given)
+        target = (os.path.normpath(f"{here}/{plain[1]}") if plain
+                  else os.path.normpath(f"{crate}/{manifest[1]}") if manifest else None)
+        yield m.start(), target, given, source.code[m.start():m.start(1)].split("!")[0].strip()
+
+
+def path_attributes(source):
+    """(offset, the path) of every `#[path = "…"]` in the code, not in a comment or a string."""
+    for m in PATH_ATTRIBUTE.finditer(source.code):
+        if given := re.match(r'\s*"([^"]+)"\s*\]', source.uncommented[m.end():]):
+            yield m.start(), given[1]
+
+
+def unwrapped(text):
+    text = text.strip()
+    while text.startswith("(") and closing(text, 0) == len(text):
+        text = text[1:-1].strip()
+    return text
+
+
+def top_level_or(condition):
+    """The terms of `a || b || c`, outside any bracket, each unwrapped."""
+    condition, parts, depth, last = unwrapped(condition), [], 0, 0
+    for m in re.finditer(r"[(\[{]|[)\]}]|\|\|", condition):
+        if m[0] == "||":
+            if depth == 0:
+                parts.append(condition[last:m.start()])
+                last = m.end()
+        else:
+            depth += 1 if m[0] in "([{" else -1
+    parts = [unwrapped(p) for p in [*parts, condition[last:]]]
+    return [t for p in parts for t in (top_level_or(p) if p != condition and "||" in p else [p])]
+
+
+def closing(text, start):
+    """The offset just past the bracket that closes the one at `start`."""
+    depth = 0
+    for m in BRACKET.finditer(text, start):
+        depth += 1 if m[0] in "([{" else -1
+        if depth == 0:
+            return m.end()
+    return len(text)
+
+
+def arguments(text, start):
+    """The arguments of the call whose bracket opens at `start`."""
+    parts, depth, last = [], 0, start + 1
+    for m in BRACKET_OR_COMMA.finditer(text, start):
+        if m[0] == ",":
+            if depth == 1:
+                parts.append(text[last:m.start()].strip())
+                last = m.end()
+        elif m[0] in "([{":
+            depth += 1
+        else:
+            depth -= 1
+            if depth == 0:
+                return [*parts, text[last:m.start()].strip()]
+    return parts
+
+
+def families(code):
+    """`&facegen::FACEGEN` is the family `facegen`, and so is an imported `&FACEGEN` or one in a renamed module."""
+    paths = (m[1].split("::") for m in FAMILY.finditer(code))
+    return {name for p in paths for name in (*p[-2:-1], p[-1].lower())}
+
+
+def family_of(path):
+    return path.split("/src/")[1].removeprefix("typed/").split("/")[0].removesuffix(".rs")
+
+
+def reached(graph, start):
+    seen, left = set(), [start]
+    while left:
+        if (name := left.pop()) not in seen:
+            seen.add(name)
+            left += graph.get(name, ())
+    return seen
+
+
+def listed(table, constants):
+    """The addresses in a table, written out or as constants."""
+    names = re.findall(r"\b[A-Z][A-Z0-9_]+\b", table)
+    return [number(a) for a in re.findall(ADDR, table)] + [a for n in names for a in constants.get(n, ())]
+
+
+class Source:
+    """One file. Its facts depend on its contents alone, so two trees that share it read it once."""
+
+    def __init__(self, text):
+        self.text = text
+
+    def __getattr__(self, name):
+        value = getattr(self, "read_" + name)()
+        setattr(self, name, value)
+        return value
+
+    def read_code(self):
+        """The text with comments and literals blanked, at the same offsets."""
+        return blanked(self.text)
+
+    def read_uncommented(self):
+        return blanked(self.text, comments_only=True)
+
+    def read_words(self):
+        return set(re.findall(r"\w+", self.code))
+
+    def read_rust_calls(self):
+        return set(re.findall(r"\b(\w+)\s*(?:::<[^>]*>)?\s*\(", self.code))
+
+    def read_called(self):
+        """The names that may be called with `e` first. Cheap, on the raw text: a comment may stand in the call."""
+        return set(re.findall(r"\b(\w+)\s*(?:\(\s*(?:/[/*]|&|(?:self\.)?e\b)|/[/*])", self.text)) | {
+            next(g for g in found if g) for found in VALUE.findall(self.text)}
+
+    def read_production(self):
+        """The code with every `#[cfg(test)] mod` blanked, at the same offsets."""
+        code = self.code
+        for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", code):
+            end = closing(code, m.end() - 1)
+            code = code[:m.start()] + re.sub(r"[^\n]", " ", code[m.start():end]) + code[end:]
+        return code
+
+    def read_globs(self):
+        """The last module of every `use …::module::*`."""
+        return set(re.findall(r"\buse\s+[\w:]*?(\w+)::\*\s*;", self.code))
+
+    def read_aliases(self):
+        """name it is imported under -> the function's own name."""
+        return {alias: name for use in re.findall(r"\buse\b[^;]*;", self.code)
+                for name, alias in re.findall(r"\b(\w+)\s+as\s+(\w+)", use)}
+
+    def local(self, name, at):
+        """Whether `name` is a parameter, a `let` binding, a closure's or a loop's variable of the function around the
+        offset, and so no function."""
+        function = self.function_at(at)
+        if not function:
+            return False
+        # Up to the end of the statement, so that the binding a use sits in counts.
+        end = self.code.find(";", at)
+        before = self.code[function[2]:end if 0 <= end < function[3] else function[3]]
+        return name in function[1] or bool(re.search(
+            rf"\blet\s+[^=;]*\b{name}\b[^=;]*=(?!=)|\|[^|]*\b{name}\b[^|]*\||\bfor\s+[^{{]*\b{name}\b[^{{]*\bin\b"
+            rf"|\b(?:let|while\s+let)\s+(?:Some|Ok)\(\s*{name}\s*\)\s*=(?!=)|\b(?:Some|Ok)\(\s*{name}\s*\)\s*=>", before))
+
+    def read_plain_index(self):
+        """function -> (its path, offset) of every call that passes `e` first, outside the tests."""
+        code, out = self.production, defaultdict(list)
+        for m in re.compile(r"\b(\w+)\s*\(\s*(?:&\s*mut\s*\*\s*)?(?:self\.)?e\b").finditer(code):
+            path = PATH_BEFORE.search(code, max(0, m.start() - 200), m.start())
+            start = path.start() if path else m.start()
+            if not re.match(r"[\w.]", code[start - 1:start]) and not re.search(r"\bfn\s+$", code[max(0, start - 10):start]):
+                out[m[1]].append((path[0] if path else "", start))
+        for m in VALUE.finditer(code):
+            group = next(i for i in (1, 2, 3, 4) if m[i])
+            name, at = m[group], m.start(group)
+            path = PATH_BEFORE.search(code, max(0, at - 200), at)
+            start = path.start() if path else at
+            if not re.search(r"entry!\(\s*[\w:]+\s*,\s*$", code[max(0, start - 100):start]) \
+                    and not re.search(r"\bfn\s+$|\buse\b[^;]*$", code[max(0, start - 200):start]) \
+                    and (path or name.startswith("fn_") or not self.local(name, start)):
+                out[name].append((path[0] if path else "", start))
+        return out
+
+    def read_entries(self):
+        return [(number(m[1]), m[2]) for m in ENTRY.finditer(self.production)] if "entry!" in self.text else []
+
+    def read_constants(self):
+        """name -> addresses, for constants and tables."""
+        code, names, tables = self.code, {}, {}
+        for m in re.finditer(r"\b(?:const|static|let)\s+(\w+)\s*(?::[^=;]*(?:;[^=;]*)?)?=\s*&?", code):
+            if code[m.end():m.end() + 1] == "[":
+                tables[m[1]] = code[m.end():closing(code, m.end())]
+            elif re.fullmatch(rf"\s*{ADDR}(?:u32)?\s*", value := code[m.end():code.find(";", m.end())]):
+                names[m[1]] = [number(value.strip())]
+        return names | {name: found for name, table in tables.items() if (found := listed(table, names))}
+
+    def read_loops(self):
+        """variable -> (start of the body, its end, the addresses or the table's name)."""
+        code, out = self.code, defaultdict(list)
+        for m in re.finditer(r"\bfor\s+([^\n{]*?)\s+in\s+&?\s*", code):
+            end, over = m.end(), None
+            if code[end:end + 1] == "[":
+                end = closing(code, m.end())
+                over = listed(code[m.end():end], self.constants)
+            elif table := re.compile(r"[\w:]+").match(code, end):
+                over = table[0].split("::")[-1]
+            body = code.find("{", end)
+            if body >= 0:
+                for name in re.findall(r"\w+", m[1]):
+                    out[name].append((body, closing(code, body), over))
+        return out
+
+    def read_functions(self):
+        """(name, parameters, start of the body, its end)."""
+        code, out = self.code, []
+        for m in re.finditer(r"\bfn\s+(\w+)\s*(?:<[^>(]*>)?\(", code):
+            after = closing(code, m.end() - 1)
+            body, semicolon = code.find("{", after), code.find(";", after)
+            if body >= 0 and not 0 <= semicolon < body:
+                names = [p.split(":")[0].replace("mut ", "").strip() for p in arguments(code, m.end() - 1)]
+                out.append((m[1], names, body, closing(code, body)))
+        return out
+
+    def comment_around(self, at):
+        """The comment lines and attributes around the offset, up to the item they belong to."""
+        part, first = re.compile(r"\s*(?://|#\[)").match, self.line(at) - 1
+        above = itertools.takewhile(part, (self.lines[i] for i in range(first - 1, -1, -1)))
+        below = itertools.takewhile(part, (self.lines[i] for i in range(first, len(self.lines))))
+        return [*reversed([*above]), *below]
+
+    def read_lines(self):
+        return self.text.split("\n")
+
+    def read_docs(self):
+        """(Typed or Translated, address) -> the offset of its marker."""
+        return {(m[1], int(m[2], 16)): m.start() for m in MARKER.finditer(self.text)}
+
+    def doc(self, at, plain=True):
+        """The comment at a marker, doc lines and plain ones unless not `plain`, but not the markers, without spaces and
+        punctuation."""
+        lines = [re.sub(r"^\s*//[/!]?", "", l) for l in self.comment_around(at)
+                 if l.lstrip().startswith("///" if not plain else "//") and not MARKER.match(l) and not PROVENANCE.match(l)]
+        return re.sub(r"\W+", "", "".join(lines))
+
+    def read_helpers(self):
+        """(tokens of signature and body, name, line) of every function and method that is not one of the game's."""
+        out = []
+        for m in HELPER.finditer(self.code):
+            after = closing(self.code, self.code.find("(", m.end()))
+            body, semicolon = self.code.find("{", after), self.code.find(";", after)
+            if body < 0 or 0 <= semicolon < body:
+                continue
+            text = self.uncommented[m.end():closing(self.code, body)]
+            tokens = [t[0] for t in TOKEN.finditer(text)]
+            # A shorter one only wraps a call or reads a field.
+            if len("".join(tokens)) >= 60 and not any(MARKER.match(l) for l in self.comment_around(m.start())):
+                out.append((" ".join(tokens), m[1], self.line(m.start())))
+        return out
+
+    def read_settings(self):
+        """A chain of four or more Diff settings -> its lines."""
+        code, out, at = self.code, defaultdict(list), 0
+        while m := SETTING.search(code, at):
+            start, end, links = m.end() - len(m[0].lstrip()), m.start(), 0
+            while link := SETTING.match(code, end):
+                end, links = closing(code, link.end() - 1), links + 1
+            if links >= 4:
+                out[re.sub(r"\s+", "", code[start:end])].append(self.line(start))
+            at = end
+        return out
+
+    def line(self, at):
+        return self.text.count("\n", 0, at) + 1
+
+    def function_name(self, at):
+        return function[0] if (function := self.function_at(at)) else ""
+
+    def function_at(self, at):
+        """The innermost function around the offset."""
+        i = bisect.bisect_right(self.functions, at, key=lambda f: f[2]) - 1
+        while i >= 0 and self.functions[i][3] <= at:
+            i -= 1
+        return self.functions[i] if i >= 0 else None
+
+    def read_users(self):
+        """function -> the functions that name it. A trait's method is the implementation's."""
+        names, out = {f[0] for f in self.functions}, defaultdict(set)
+        for m in re.finditer(r"\b[a-z]\w*", self.code):
+            if m[0] in names and (user := self.function_at(m.start())) and user[0] != m[0]:
+                out[m[0]].add(user[0])
+        return out
+
+    def read_uses(self):
+        out = defaultdict(set)
+        for name, users in self.users.items():
+            for user in users:
+                out[user].add(name)
+        return out
+
+    def read_bodies(self):
+        out = defaultdict(str)
+        for name, _, start, end in self.functions:
+            out[name] += self.code[start:end]
+        return out
+
+    def resolve(self, at, word):
+        """The addresses that `word` can be at the offset `at`."""
+        if re.fullmatch(rf"{ADDR}(?:u32)?", word):
+            return [number(word)]
+        for start, end, over in reversed(self.loops.get(word, ())):
+            if start < at < end:
+                return self.constants.get(over, ()) if isinstance(over, str) else over or ()
+        return self.constants.get(word.split("::")[-1], ()) if re.fullmatch(r"[\w:]+", word) else ()
+
+    def read_typed_calls(self):
+        """(address, line, function) of every production `e.call` whose address is known."""
+        out = []
+        for m in re.finditer(r"\be\.call\(", self.production):
+            word = arguments(self.code, m.end() - 1)[0]
+            taken = self.excluded(m.start(), word)
+            out += [(a, self.line(m.start()), self.function_name(m.start()))
+                    for a in self.resolve(m.start(), word) if a not in taken]
+        return out
+
+    def excluded(self, at, word):
+        """The addresses that the `if`s of the `else {` that the offset opens compare `word` with.
+
+        A loop over a table can take the native ones out of it with typed_call! and call the rest in its `else`."""
+        code, taken = self.code, set()
+        if not re.search(r"\belse\s*\{\s*$", code[max(0, at - 200):at]) or not re.fullmatch(r"[\w:]+", word):
+            return taken
+        compared = re.compile(rf"(?<![\w:]){word}\s*==\s*([\w:]+)|([\w:]+)\s*==\s*{word}(?![\w:])")
+        end = code.rfind("else", 0, at)
+        while code[:end].rstrip().endswith("}"):
+            brace = opening(code, len(code[:end].rstrip()))
+            ifs = [*re.compile(r"\bif\b").finditer(code, max(0, brace - 2000), brace)]
+            if not ifs or code[ifs[-1].end():brace].lstrip().startswith("let "):
+                break
+            for part in top_level_or(code[ifs[-1].end():brace]):
+                if c := compared.fullmatch(part):
+                    taken |= set(self.resolve(at, c[1] or c[2]))
+            if not code[:ifs[-1].start()].rstrip().endswith("else"):
+                break
+            end = code.rfind("else", 0, ifs[-1].start())
+        return taken
+
+    def named_around(self, name):
+        """(families, address sent by address on purpose -> the families its Diff names) of the tests that reach
+        the function.
+
+        One test can hold a Diff with the family and one without it, which may have the stand-in. Where the
+        family is on, the harness stops the test, whatever `goes_by_address` says."""
+        tests = {t for t in reached(self.users, name) if not self.users.get(t)}
+        bodies = [self.bodies[f] for t in tests for f in reached(self.uses, t)]
+        return set().union(*map(families, bodies)), self.apart([b for b in bodies])
+
+    def apart(self, bodies):
+        out = defaultdict(set)
+        for body in bodies:
+            for m in re.finditer(r"\.goes_by_address\(", body):
+                said = statement(body, m.start())
+                if "Diff::new" not in said and not re.match(r"\s*self\b", said):
+                    # The builder was made in another statement: take every family the function names.
+                    said = body
+                # The builder's own methods, as `.vals()`, and a function that makes it, as `crt_diff(…).goes_by_address`.
+                builders = re.findall(r"\.\s*([a-z]\w*)\s*\(", said) + re.findall(r"^\s*([a-z]\w*)\s*\(", said)
+                called = {f for w in set(builders) if w in self.bodies for f in reached(self.uses, w)}
+                named = families(said).union(*(families(self.bodies[f]) for f in called))
+                for a in listed(arguments(body, m.end() - 1)[0], self.constants):
+                    out[a] |= named
+        return out
+
+    def read_stand_ins(self):
+        """(address, line, the families named where it counts) of every stand-in."""
+        code, out, helpers = self.code, [], defaultdict(set)
+
+        def record(at, word):
+            word, function = word.lstrip("*& "), self.function_at(at)
+            over = next((o for start, end, o in reversed(self.loops.get(word, ())) if start < at < end), word)
+            if function and over in function[1]:
+                helpers[function[0]].add(function[1].index(over))
+                return
+            for address in listed(word, self.constants) if word.startswith("[") else self.resolve(at, word):
+                out.append((address, self.line(at), function and function[0]))
+
+        for m in re.finditer(r"\.register(?:_double)?\(", code):
+            record(m.start(), arguments(code, m.end() - 1)[0])
+        done = set()
+        while left := set(helpers) - done:
+            name = left.pop()
+            done.add(name)
+            for m in re.finditer(rf"(?<!fn )\b{name}(?:::<[^>]*>)?\(", code):
+                given = arguments(code, m.end() - 1)
+                for index in sorted(helpers[name]):
+                    if index < len(given):
+                        record(m.start(), given[index])
+        around = cache(lambda name: self.named_around(name) if name else (families(code), self.apart([code])))
+        return [(address, at, *around(name)) for address, at, name in out]
+
+
+class Tree:
+    """One state of the sources, read from git."""
+
+    sources = {}
+
+    def __init__(self, tree, audited=False):
+        listed = [l.split(maxsplit=3)[2:] for l in git("ls-tree", "-r", tree, "crates").splitlines()]
+        files = {path: oid for oid, path in listed if re.match(r"crates/engine[\w-]*/.*\.(rs|tsv)$", path)}
+        new = [oid for oid in set(files.values()) if oid not in self.sources]
+        data = subprocess.run(["git", "cat-file", "--batch"], input="\n".join(new).encode(),
+                              stdout=subprocess.PIPE, check=True).stdout
+        at = 0
+        for oid in new:
+            header = data.index(b"\n", at)
+            size = int(data[at:header].split()[2])
+            self.sources[oid] = Source(data[header + 1:header + 1 + size].decode())
+            at = header + 2 + size
+        if audited:
+            learn(files, self.sources)
+        self.oids = files
+        self.files = {path: self.sources[oid] for path, oid in files.items()}
+        table = self.files["crates/engine-core/data/overridable.tsv"].text
+        self.overridable = {int(a, 16) for a in re.findall(r"(?m)^([0-9a-f]{8})\s", table)}
+        self.natives = defaultdict(set)
+        for path, source in self.files.items():
+            if path.startswith(TYPED):
+                for address, _ in source.entries:
+                    self.natives[address].add(family_of(path))
+
+
+# native audit
+
+
+# The facts the audit reads of a file, by where it is. A fact that is missing here is read when it is asked for.
+def audited_facts(path):
+    if path.startswith(TYPED[0]):
+        return "entries", "typed_calls", "helpers", "docs"
+    if path.startswith(TYPED[1]):
+        return "entries", "helpers", "docs"
+    if path.startswith(TESTS):
+        return "stand_ins", "settings", "docs"
+    if "/src/" in path:
+        return "entries", "called", "aliases", "docs"
+    return ("docs",)
+
+
+def read_facts(text, names):
+    source = Source(text)
+    return {name: getattr(source, name) for name in names}
+
+
+def learn(files, sources, facts=audited_facts):
+    """Share parsed facts between Git trees in memory, keyed by blob ID."""
+    missing = defaultdict(set)
+    for path, oid in files.items():
+        needed = set(facts(path)) - sources[oid].__dict__.keys()
+        if needed:
+            missing[oid].update(needed)
+    if not missing:
+        return
+    order = sorted(missing, key=lambda oid: -len(sources[oid].text))
+    with multiprocessing.Pool(min(len(order), os.cpu_count() or 1, 8)) as pool:
+        results = pool.starmap(read_facts, [(sources[oid].text, missing[oid]) for oid in order], chunksize=1)
+    for oid, result in zip(order, results):
+        sources[oid].__dict__.update(result)
+
+
+def plain_calls(tree):
+    """Translations that call a native function as a Rust function, and so skip its native."""
+    natives = defaultdict(lambda: defaultdict(list))
+    for path, source in tree.files.items():
+        if "/src/" in path and not path.startswith(TYPED) and "entry!" in source.text:
+            for address, name in source.entries:
+                if address in tree.natives:
+                    natives[path.split("/src/")[0] + "/src/"][name.split("::")[-1]].append((address, name, path))
+    everywhere = defaultdict(list)
+    for functions in natives.values():
+        for function, found in functions.items():
+            if re.fullmatch(r"fn_[0-9a-f]{8}", function):
+                everywhere[function] += found
+    callers = {}
+    for other, caller in tree.files.items():
+        crate = other.split("/src/")[0] + "/src/"
+        # Native code calls natives with typed_call!, which the typed_calls rule checks.
+        if "/src/" not in other or other.startswith(TYPED):
+            continue
+        here = {**everywhere, **natives.get(crate, {})}
+        # A cheap look at the raw text first: few files call a native by its name.
+        names = {(f, f) for f in here.keys() & caller.called}
+        names |= {(alias, f) for alias, f in caller.aliases.items() if f in here and alias in caller.called}
+        if names:
+            callers[other] = here, names
+    learn({path: tree.oids[path] for path in callers}, Tree.sources, lambda path: ("plain_index", "globs"))
+    for other, (here, names) in callers.items():
+        caller = tree.files[other]
+        for called, function in names:
+            for prefix, at in caller.plain_index.get(called, ()):
+                for address, name, path in here[function]:
+                    module = prefix.split("::")[-2] if prefix else ""
+                    module = caller.aliases.get(module, module)
+                    if (re.fullmatch(r"fn_[0-9a-f]{8}", function) and int(function[3:], 16) == address
+                            or module in name.split("::") or module in path if module
+                            else re.fullmatch(r"fn_[0-9a-f]{8}", function)
+                            or called != function
+                            or Path(path).stem in caller.globs
+                            or path.endswith("/mod.rs") and Path(path).parent.name in caller.globs
+                            or re.search(rf"\bfn {function}\b|\buse [^;]*\b{function}\b", caller.code)):
+                        yield other, address, caller.line(at), caller.function_name(at)
+
+
+def findings(tree):
+    """(address, what is wrong, where, in which function) -> lines."""
+    out = defaultdict(set)
+    for address, held in tree.natives.items():
+        if len(held) > 1:
+            out[address, "is in two families", " and ".join(sorted(held)), ""].add(0)
+    for path, source in tree.files.items():
+        if path.startswith(TESTS):
+            for address, at, named, apart in source.stand_ins:
+                held = tree.natives.get(address, set())
+                if held & named and (address not in apart or held & apart[address]):
+                    out[address, "has a stand-in but is native: let it run and stand in for what it calls", path, ""].add(at)
+        elif path.startswith(TYPED[0]):
+            for address, at, function in source.typed_calls:
+                if address in tree.natives and address not in tree.overridable:
+                    out[address, "is native: call it with typed_call!, not e.call", path, function].add(at)
+    for path, address, at, function in plain_calls(tree):
+        out[address, "is native: call it with e.call, not as a Rust function", path, function].add(at)
+    return out
+
+
+def copies(old, new, converted):
+    """(name or address, what is wrong, where) for every copy that the branch adds."""
+
+    def helpers(tree):
+        out = defaultdict(list)
+        for path, source in tree.files.items():
+            if path.startswith(TYPED):
+                for text, name, at in source.helpers:
+                    out[family_of(path), text].append((path, name, at))
+        return out
+
+    known = helpers(old)
+    for key, found in helpers(new).items():
+        before = {(path, name) for path, name, _ in known.get(key, ())}
+        if len(found) > max(1, len(before)):
+            # The one to keep is the one that was there.
+            first, *rest = sorted(found, key=lambda f: ((f[0], f[1]) not in before, f))
+            for path, name, at in rest:
+                if (path, name) not in before:
+                    yield name, f"is a copy: use {first[1]} in {first[0]}:{first[2]}", f"{path}:{at}"
+    def settings(tree):
+        out = defaultdict(int)
+        for path, source in tree.files.items():
+            if path.startswith(TESTS):
+                for chain, lines in source.settings.items():
+                    out[chain] += len(lines)
+        return out
+
+    # A file that is renamed or split keeps the copies it had; one that gains a copy does not.
+    before, after = settings(old), settings(new)
+    for path, source in new.files.items():
+        if path.startswith(TESTS):
+            for chain, lines in source.settings.items():
+                had = old.files[path].settings.get(chain, ()) if path in old.files else ()
+                if len(lines) >= 5 and len(lines) > len(had) and (path in old.files or after[chain] > before[chain]):
+                    yield "Diff", f"has the same settings {len(lines)} times: put them in one function", f"{path}:{lines[0]}"
+    marked = {kind: {} for kind in ("Typed", "Translated")}
+    for path, source in new.files.items():
+        for (kind, address), at in source.docs.items():
+            if address in converted:
+                marked[kind][address] = path, source, at
+    for address, (path, source, at) in marked["Typed"].items():
+        # A shorter one is little more than the function's name.
+        if address in marked["Translated"] and any(
+                len(doc := source.doc(at, plain)) >= 60 and doc == Source.doc(*marked["Translated"][address][1:], plain)
+                for plain in (True, False)):
+            yield f"{address:08x}", "has its translation's comment: write a short one, checked in the executable", \
+                f"{path}:{source.line(at)}"
+
+
+def audit(base, head):
+    merge = run("git", "merge-tree", "--write-tree", "--name-only", base, head)
+    if merge.returncode:
+        sys.exit(f"cannot merge {head[:9]} with {base[:9]}\n{merge.stdout}{merge.stderr}")
+    merged = merge.stdout.splitlines()[0]
+    if not git("diff", "--name-only", base, merged, "--", "crates/engine*"):
+        print("audit: no engine changes")
+        return True
+    old, new = Tree(base, audited=True), Tree(merged, audited=True)
+    converted = set(new.natives) - set(old.natives)
+    known = findings(old)
+    found = {k: v for k, v in findings(new).items() if len(v) > len(known.get(k, ()))}
+    copied = sorted(copies(old, new, converted))
+    for (address, problem, where, function), lines in sorted(found.items()):
+        print(f"{address:08x} {problem}\n    {where}" + (f":{','.join(map(str, sorted(lines)))}" if max(lines) else "")
+              + (f" in {function}" if function else ""))
+    for name, problem, where in copied:
+        print(f"advice: {name} {problem}\n    {where}")
+    print(f"audit of {head[:9]} merged with {base[:9]}: {len(converted)} functions converted, "
+          f"{len(found)} findings, {len(copied)} suggestions")
+    return not found
+
+
+# native checks
+
+
+def owners(tree, top):
+    """(test file -> the engine's test targets that compile it, test file -> lines of its cfg-gated inline modules),
+    from Cargo's targets and their `mod`s. A module under a `cfg` other than `test` may not compile, so it owns
+    nothing."""
+    metadata = run("cargo", "metadata", "--no-deps", "--format-version", "1", "--offline", cwd=top)
+    if metadata.returncode:
+        sys.exit(f"cargo metadata failed, so the suites are unknown:\n{metadata.stderr[-1500:]}")
+    metadata = json.loads(metadata.stdout)
+    package = next(p for p in metadata["packages"] if p["name"] == "engine")
+    roots = {t["name"]: os.path.relpath(t["src_path"], top) for t in package["targets"] if "test" in t["kind"]}
+    manifest = os.path.relpath(os.path.dirname(package["manifest_path"]), top)
+    out, gated, missing = defaultdict(set), defaultdict(list), []
+    for target, root in roots.items():
+        left, seen = [(root, True)], set()
+        while left:
+            path, own_folder = left.pop()
+            if path in seen:
+                continue
+            seen.add(path)
+            out[path].add(target)
+            if not (source := tree.files.get(path)):
+                missing.append(f"{path}, in {target}")
+                continue
+            code, here = source.code, os.path.dirname(path)
+            gated[path] += [source.line(m.start()) for m in (*GATE.finditer(code), *INNER_GATE.finditer(code))]
+            if INNER_GATE.search(re.match(r"(?:\s*#!\[[^\]]*\])*", code)[0]):
+                gated[path].append(1)
+                out[path].discard(target)
+                continue
+            below = here if own_folder or path.endswith("/mod.rs") else f"{here}/{Path(path).stem}"
+            inline = [(m[1], m.end() - 1, closing(code, m.end() - 1),
+                       bool(GATE.search(attributes_before(source, m.start()))
+                            or INNER_GATE.search(re.match(r"(?:\s*#!\[[^\]]*\])*", code[m.end():])[0])))
+                      for m in re.finditer(r"\bmod\s+(\w+)\s*\{", code)]
+            for m in re.finditer(r"\bmod\s+(\w+)\s*([;{])", code):
+                attributes = source.uncommented[max(code.rfind(c, 0, m.start()) for c in ";{}") + 1:m.start()]
+                if GATE.search(attributes):
+                    continue
+                around = [(name, gate) for name, start, end, gate in inline if start < m.start() < end]
+                if m[2] == "{" or any(gate for _, gate in around):
+                    continue
+                nest = "".join(f"/{name}" for name, _ in around)
+                if given := re.search(r'#\[\s*path\s*=\s*"([^"]+)"\s*\]', attributes):
+                    left.append((os.path.normpath(f"{below if nest else here}{nest}/{given[1]}"), True))
+                elif found := [f for f in (f"{below}{nest}/{m[1]}.rs", f"{below}{nest}/{m[1]}/mod.rs") if f in tree.files]:
+                    left.append((found[0], False))
+                else:
+                    missing.append(f"{below}{nest}/{m[1]}.rs, in {target}")
+            for at, file, _, kind in includes(source, path, manifest):
+                if kind == "include" and file and not GATE.search(attributes_before(source, at)) and not any(
+                        gate and start < at < end for _, start, end, gate in inline):
+                    # Rust that is included is read like the file around it: its own cfgs count too.
+                    if file.endswith(".rs"):
+                        left.append((file, True))
+                    else:
+                        out[file].add(target)
+    if missing:
+        sys.exit("these modules are in no file of the commit, so it does not build as committed:\n  "
+                 + "\n  ".join(sorted(set(missing))))
+    return out, gated
+
+
+def suites(base, head, top):
+    """The engine suites that the batch changes, or that name a family it adds to or a function it converts, or that test a
+    function in a native file it changes."""
+    old, new = Tree(base), Tree(head)
+    converted = set(new.natives) - set(old.natives)
+    changed = set(git("diff", "--name-only", f"{base}...{head}").splitlines())
+    touched = set().union(*(new.natives[a] for a in converted))
+    files = {(family_of(path), Path(path).stem) for path in changed if path.startswith(TYPED)}
+    rewritten = {
+        address for path, source in new.files.items() if path.startswith(TYPED)
+        for address, name in source.entries
+        # An entry without a module path names a function of its own file.
+        if path in changed and "::" not in name or any((family_of(path), part) in files for part in name.split("::")[:-1])}
+    affected = converted | rewritten
+    functions = defaultdict(set)
+    for path, source in new.files.items():
+        if path.startswith(TYPED):
+            for address, name in source.entries:
+                if address in affected:
+                    parts = name.split("::")
+                    functions[parts[-1]].add(parts[-2] if len(parts) > 1 else Path(path).stem)
+    (owned, gated), out, lost = owners(new, top), set(), []
+    for path in changed:
+        if (path.startswith(TESTS) or path in owned) and path not in new.files:
+            out |= owned.get(path, set())
+    for path, source in new.files.items():
+        if not (path.startswith(TESTS) or path in owned) or not (
+                path in changed or families(source.code) & touched
+                or any(number(a) in affected for a in re.findall(ADDR, source.code))
+                or any(address in rewritten for address, _ in source.entries)
+                or any(module in source.words for f in source.rust_calls & functions.keys() for module in functions[f])):
+            continue
+        if not owned.get(path) or gated.get(path):
+            lost.append(path + "".join(f", cfg at line {l}" for l in sorted(set(gated.get(path, ())))))
+        out |= owned.get(path, set())
+    if lost:
+        sys.exit("no test target surely compiles these files, which the batch touches: give them one, without cfg\n  "
+                 + "\n  ".join(lost))
+    return sorted(out)
+
+
+def quiet(config):
+    profiles = config.get("profile", {})
+    return isinstance(profiles, dict) and all(
+        isinstance(p, dict) and set(p) <= {"debug", "incremental", "strip", "split-debuginfo"}
+        for p in profiles.values())
+
+
+def clean(top):
+    """Files that git does not know still compile here, and would be missing from the commit. A Cargo setting outside
+    the commit can turn off the debug assertions that the harness's direct-call comparison needs."""
+    if git("status", "--porcelain", "--untracked-files=no") or git(
+            "ls-files", "--others", "--exclude-standard", "--", ":/crates", ":/viewer", ":/vendor"):
+        return False
+    # An ignored file there can still be compiled in, by `mod` or `include!`.
+    if git("ls-files", "--others", "--ignored", "--exclude-standard", "--", ":/crates", ":/viewer", ":/vendor"):
+        return False
+    if git("ls-files", "--others", "--", ":/.cargo", ":/rust-toolchain", ":/rust-toolchain.toml"):
+        return False
+    tracked = set(git("ls-files", "--full-name", "--", ":/").splitlines())
+    configs = [d / ".cargo" / name for d in (top, *top.parents) for name in ("config", "config.toml")]
+    configs += [Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / n for n in ("config", "config.toml")]
+    seen = set()
+    while configs:
+        config = configs.pop()
+        config = Path(os.path.normpath(config))
+        if config in seen or not config.is_file():
+            continue
+        seen.add(config)
+        text = config.read_text()
+        try:
+            parsed = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return False
+        if re.search(r"debug[-_]assertions", text) or os.path.relpath(config, top) not in tracked and (
+                re.search(r"rustflags", text) or re.search(r"\bprofile\b", text) and not quiet(parsed)):
+            return False
+        included = parsed.get("include", [])
+        for i in included if isinstance(included, list) else [included]:
+            configs.append(config.parent / (i.get("path", "") if isinstance(i, dict) else str(i)))
+    return True
+
+
+def included_elsewhere(head):
+    """Files that `include!`, `include_str!`, `include_bytes!` or `#[path]` name that the commit does not have."""
+    tracked = set(git("ls-tree", "-r", "--full-tree", "--name-only", head).splitlines())
+    named = matching_files(head, r"include(_str|_bytes)?!|#\[[[:space:]]*path", ":(top,glob)**/*.rs")
+    out = []
+    for path in named:
+        source = Source(git("show", f"{head}:{path}"))
+        here, below = os.path.dirname(path), os.path.normpath(f"{os.path.dirname(path)}/{Path(path).stem}")
+        crate = next((str(d) for d in Path(path).parents if f"{d}/Cargo.toml" in tracked), ".")
+        for at, target, given, _ in includes(source, path, crate):
+            if not target:
+                out.append(f"{given[:60]!r}, in {path}:{source.line(at)}: write the path as a string")
+            elif target not in tracked:
+                out.append(f"{target}, in {path}:{source.line(at)}")
+        for at, given in path_attributes(source):
+            # Beside the file, or below its own folder when the `mod` is inside an inline module.
+            options = {os.path.normpath(f"{d}/{given}") for d in (here, below)}
+            if not options & tracked and not any(t.startswith(below + "/") and t.endswith("/" + given) for t in tracked):
+                out.append(f"{given}, in {path}:{source.line(at)}")
+    return out
+
+
+def build_steps(base, head, top, changed):
+    def cargo(command, *args):
+        return ["cargo", command, "--locked", *args]
+
+    yield "fmt", ["cargo", "fmt", "--all", "--", "--check"]
+    yield "hygiene", cargo("test", "-p", "nvinspect", "--test", "repo_hygiene")
+    members = tomllib.loads((top / "Cargo.toml").read_text())["workspace"]["members"]
+    crates = sorted(tomllib.loads((top / m / "Cargo.toml").read_text())["package"]["name"]
+                    for m in members if any(p.startswith(m + "/") for p in changed))
+    others = [c for c in crates if c != "engine"]
+    package = [a for c in others for a in ("-p", c)]
+    targets = suites(base, head, top)
+    deny = ("--", "-D", "warnings")
+    if others:
+        yield "clippy", cargo("clippy", *package, "--all-targets", *deny)
+    if any(p.startswith("crates/engine/") and not p.startswith(TESTS) for p in changed):
+        yield "clippy engine", cargo("clippy", "-p", "engine", "--all-targets", *deny)
+        yield "engine", cargo("test", "-p", "engine", "--lib")
+    elif targets:
+        suite = [a for t in targets for a in ("--test", t)]
+        yield "clippy suites", cargo("clippy", "-p", "engine", *suite, *deny)
+    for target in targets:
+        yield "suite", cargo("test", "-p", "engine", "--test", target)
+    yield "guards", cargo("test", "-p", "engine", "--test", "typed_interface", "--", *GUARDS)
+    if others:
+        yield "crates", cargo("test", "--no-fail-fast", *package)
+    if "host" not in others:
+        # The host's tests run natives on a small engine of their own, and no suite covers that.
+        yield "host", cargo("test", "-p", "host", "--lib")
+
+
+def checks(top, named, base, head):
+    if not clean(top):
+        sys.exit("Commit changes first. Check for untracked or ignored source files and Cargo profile overrides.")
+    if run("git", "merge-base", "--is-ancestor", base, head).returncode:
+        sys.exit(f"HEAD does not contain {named}. Update the branch before running checks.")
+    if settings := matching_files(head, "debug[-_]assertions", ":(top,glob)**/Cargo.toml", ":(top).cargo"):
+        sys.exit("Remove debug assertion overrides from: " + ", ".join(settings))
+    if flags := sorted(n for n in os.environ if n.endswith(("RUSTFLAGS", "RUSTDOCFLAGS"))):
+        sys.exit(f"Unset {', '.join(flags)} so the comparison runs with the commit's settings.")
+    if missing := included_elsewhere(head):
+        sys.exit("Missing includes in the commit:\n  " + "\n  ".join(missing))
+    changed = git("diff", "--name-only", "--no-renames", base, head).splitlines()
+    if "Cargo.lock" in changed:
+        checksum = (top / "distribution/DEPENDENCY-LOCK.sha256").read_text().split()[0]
+        if hashlib.sha256((top / "Cargo.lock").read_bytes()).hexdigest() != checksum:
+            sys.exit("Update distribution/DEPENDENCY-LOCK.sha256 for the new Cargo.lock.")
+    if not audit(base, head):
+        return False
+    for name, command in build_steps(base, head, top, changed):
+        print("$", shlex.join(command), flush=True)
+        passed = 0
+        with subprocess.Popen(command, env=debug(), stdout=subprocess.PIPE, text=True) as process:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                if result := re.match(r"test result: ok\. (\d+) passed", line):
+                    passed += int(result[1])
+            if process.wait():
+                return False
+        if name == "guards" and passed < 7:
+            sys.exit("Expected all seven family guards to pass.")
+        if name in ("suite", "hygiene", "host") and not passed:
+            sys.exit(f"No tests passed for {command[-1]}.")
+    if commit("HEAD") != head or commit(named) != base or not clean(top):
+        sys.exit("The checkout or base changed during checks. Run again.")
+    print(f"Checks passed on {head} against {named} at {base[:9]}.")
+    return True
+
+
+def edition(top, path):
+    """The edition of the crate that holds the file, as `cargo fmt` gives it to rustfmt."""
+    for folder in (top / path).parents:
+        if (folder / "Cargo.toml").is_file() and folder.is_relative_to(top):
+            package = tomllib.loads((folder / "Cargo.toml").read_text()).get("package", {})
+            given = package.get("edition", "2015")
+            if isinstance(given, dict):
+                given = tomllib.loads((top / "Cargo.toml").read_text())["workspace"]["package"]["edition"]
+            return given
+    return "2015"
+
+
+def fmt(base):
+    """rustfmt --check on the Rust files that differ from BASE, in the work tree too. Quicker than checks' `cargo fmt
+    --all`, which stays the full check: a file outside the diff is not read."""
+    top = Path(git("rev-parse", "--show-toplevel"))
+    fork = git("merge-base", base, "HEAD")
+    changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", fork, "--", ":/*.rs").splitlines()
+    changed += git("ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/*.rs").splitlines()
+    by_edition = defaultdict(list)
+    for path in sorted(set(changed)):
+        if not path.startswith("vendor/"):
+            by_edition[edition(top, path)].append(path)
+    code = 0
+    for given, paths in sorted(by_edition.items()):
+        code = subprocess.run(["rustfmt", "--edition", given, "--check", *paths], cwd=top).returncode or code
+    print(f"rustfmt --check on {sum(map(len, by_edition.values()))} changed files: {'ok' if not code else 'FAILED'}")
+    return not code
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("audit", "suites", "checks", "fmt"))
+    parser.add_argument("base", nargs="?", default="origin/main", metavar="BASE")
+    parser.add_argument("head", nargs="?", metavar="HEAD", help="commit to audit (audit only)")
+    args = parser.parse_args()
+    if args.head and args.command != "audit":
+        parser.error("only audit accepts a separate HEAD")
+    top = Path(git("rev-parse", "--show-toplevel"))
+    os.chdir(top)
+    base = commit(args.base)
+    head = commit(args.head or "HEAD")
+    if args.command == "fmt":
+        return fmt(base)
+    if args.command == "checks":
+        return checks(top, args.base, base, head)
+    if git("status", "--porcelain", "--", "crates"):
+        print("Note: only committed sources are inspected.", file=sys.stderr)
+    if args.command == "audit":
+        return audit(base, head)
+    for target in suites(base, head, top):
+        print(target)
+    return True
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(0 if main() else 1)
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

@@ -248,6 +248,39 @@ cargo run -p nvinspect --bin native-batches -- summary           # translated, n
 cargo run -p nvinspect --bin native-batches -- find <address>    # the batch that holds a function
 ```
 
+### Check a native batch locally
+
+The fork includes [scripts/native](scripts/native). Use Python 3.11 or later, Git 2.38 or later
+and the pinned Rust toolchain with rustfmt and Clippy. Run from a Linux or macOS checkout.
+These commands need no Python packages or game files. Comparing the implementation with the
+original executable is still a separate review step.
+
+```sh
+git fetch origin main
+./scripts/native fmt       # check changed Rust files, including work in progress
+./scripts/native audit     # inspect the proposed merge for new problems
+./scripts/native suites    # list affected engine test targets
+./scripts/native checks    # run the audit and the Cargo checks on a clean commit
+```
+
+The default base is `origin/main`. If `origin` is your personal fork, fetch the target repo
+and pass its ref to each command, for example `./scripts/native checks upstream/main`.
+Only `audit` accepts a second ref: `./scripts/native audit BASE HEAD` checks a proposed merge
+without switching branches. Commit your sources before running `audit`, `suites` or `checks`.
+For `checks`, first merge or rebase onto the chosen base. The tool never fetches or rebases for you.
+
+`audit` flags new registration conflicts, calls that bypass native code and test stand-ins
+that replace native functions. It exits nonzero on findings. Check the reported sites:
+the scan reads source text and can misidentify a call. Copy suggestions are advisory.
+`suites` follows test modules, addresses and family references. Check its list against your
+callees and run any additional suites you know are affected.
+
+`checks` stops at the first failure. It runs workspace formatting, repository hygiene,
+Clippy and tests for affected crates, selected engine tests, the seven family guards and host
+tests. Cargo uses its normal target directory. Keep debug assertions on and unset custom
+`RUSTFLAGS` and `RUSTDOCFLAGS`. You still need to exercise both rounding modes where applicable
+and report the four planted faults described below.
+
 ### How to convert a file
 
 1. **Pick a family.** Native code lives in `crates/engine-typed/src/<family>/`. A family is a
