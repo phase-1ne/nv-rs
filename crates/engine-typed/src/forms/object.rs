@@ -69,7 +69,6 @@ const DEFAULT_BOUND: u32 = 0x011c_9124;
 const BIG_ENDIAN: u32 = 0x011c_54ba;
 /// A file's byte that says its current chunk is byte-swapped (`00401680`).
 const FILE_SWAPPED_AT: u32 = 0x299;
-const FILE_READ_CHUNK: u32 = 0x0047_2890;
 /// `operator new(size)` and `operator delete(ptr)`.
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
@@ -97,8 +96,6 @@ const CLONE_DATA_TABLE: u32 = 0x011f_426c;
 const SCALE_ZERO_MESSAGE: u32 = 0x0102_97d0;
 const SCALE_INVALID_MESSAGE: u32 = 0x0102_9798;
 const PRINT_MESSAGE: u32 = 0x005b_5e40;
-/// The model's scale (`ST0`).
-const LOADER_FIND: u32 = 0x0044_72a0;
 /// A model holder's constructor, destructor and set.
 const HOLDER_CONSTRUCT: u32 = 0x0063_3c90;
 const PROCESS_SIZE: u32 = 0x1c;
@@ -518,7 +515,7 @@ pub fn load_bound(e: &mut Engine, this: u32, file: u32) {
         return;
     }
     let bound = at(this, BOUND_MIN);
-    e.call(FILE_READ_CHUNK, &args![file, bound, BOUND_SIZE]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(bound), crate::word_as(BOUND_SIZE)); registers file, bound, BOUND_SIZE);
     if e.mem.u8(at(file, FILE_SWAPPED_AT)) != 0 {
         typed_call!(FAMILY, 0x0050_ed30, swap_bound(e, bound));
     }
@@ -537,7 +534,7 @@ fn shares_model(e: &mut Engine, this: u32, reference: u32, source: u32, flag: &m
     let mut shareable = false;
     match form_type(e, this) {
         0x15 | 0x2b => {
-            if e.call(0x004b_5bf0, &args![source]).bool() {
+            if { let arg0 = source; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5bf0, crate::forms::impact_records::has_morpher_controller(e, crate::word_as(arg0)); registers arg0) }.bool() {
                 *flag = 1;
             }
         }
@@ -637,7 +634,16 @@ fn clone_scaled(
     let model = e.mem.alloc(4);
     e.call(HOLDER_CONSTRUCT, &args![model, 0u32]);
     let loader = e.mem.u32(MODEL_LOADER);
-    e.call(LOADER_FIND, &args![loader, name, model]);
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_72a0,
+        crate::cell_refs::model_requests::model_loader_find_model(
+            e,
+            Ptr::new(loader),
+            name,
+            Ptr::new(model)
+        )
+    );
     if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, model)) == 0 {
         let block = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
         let created = if block != 0 {
@@ -1170,7 +1176,16 @@ pub fn register_form_model(e: &mut Engine, this: u32, reference: u32) {
             let model = e.mem.alloc(4);
             e.call(HOLDER_CONSTRUCT, &args![model, 0u32]);
             let mut held = false;
-            if e.call(LOADER_FIND, &args![loader, name, model]).bool() {
+            if typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_72a0,
+                crate::cell_refs::model_requests::model_loader_find_model(
+                    e,
+                    Ptr::new(loader),
+                    name,
+                    Ptr::new(model)
+                )
+            ) {
                 let found = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, model));
                 let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, found));
                 held = i32::from_ne_bytes(count.to_ne_bytes()) > 0;

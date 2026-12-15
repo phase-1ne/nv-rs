@@ -15,13 +15,9 @@ use engine_core::{args, typed_call, Engine};
 const TES_SINGLETON: u32 = 0x011d_ea10;
 /// `-FLT_MAX` (`0xff7fffff` in `.rdata`), the height when a cell's flag bit 0 is set.
 const LOWEST_HEIGHT: u32 = 0x0101_5f5c;
-/// `thiscall(cell, position, &height) -> bool`: writes a water height at the position on every
-/// path and answers whether water covers it.
-const CELL_WATER_HEIGHT_AT: u32 = 0x0054_7250;
 /// `TESObjectCELL::GetWaterHeight`, a float in ST0.
 /// `TESWorldSpace::GetCellFromWorldCoord(position)` and `GetCellFromCellCoord(x, y)`.
 const WORLD_SPACE_CELL_AT_POSITION: u32 = 0x0058_7550;
-pub(super) const WORLD_SPACE_CELL_AT_COORDINATES: u32 = 0x0058_75a0;
 /// A world space's default water height (+0x7c).
 const WORLD_SPACE_WATER_HEIGHT: u32 = 0x7c;
 /// The `TESObjectCELL` function `0045cda0` runs on every loaded cell.
@@ -59,7 +55,7 @@ pub fn held_word_set(e: &mut Engine, this: Ptr) -> bool {
 }
 
 fn water_height_at(e: &mut Engine, cell: u32, position: Ptr, height: u32) -> bool {
-    e.call(CELL_WATER_HEIGHT_AT, &args![cell, position, height])
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00547250, crate::cell_refs::cell_state::water_height_at_position(e, crate::word_as(cell), crate::word_as(position), crate::word_as(height)); registers cell, position, height)
         .bool()
 }
 
@@ -135,9 +131,17 @@ pub fn water_height(e: &mut Engine, this: Ptr, position: Ptr, cell: Ptr) -> f32 
             let mut y = centre_y.wrapping_sub(1);
             while y < centre_y.wrapping_add(2) {
                 let space = world_space(e);
-                let neighbour = e
-                    .call(WORLD_SPACE_CELL_AT_COORDINATES, &args![space, x, y])
-                    .u32();
+                let neighbour = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0058_75a0,
+                    crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                        e,
+                        crate::word_as(space),
+                        crate::word_as(x),
+                        crate::word_as(y)
+                    )
+                ))
+                .u32();
                 if neighbour != 0
                     && neighbour != cell
                     && water_height_at(e, neighbour, position, neighbour_height)

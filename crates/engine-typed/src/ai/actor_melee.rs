@@ -1362,13 +1362,7 @@ pub fn melee_swing(e: &mut Engine, this: Ptr, power_attack: u8) -> bool {
                             crate::forms::fields::read_f32_at_30(e, crate::word_as(impact))
                         )));
                         let cell = parent_cell(e, actor);
-                        e.call(
-                            0x0068_90b0,
-                            &args![
-                                cell, radius, name, off[0], off[1], off[2], at[0], at[1], at[2],
-                                1.0f32, 7u32, 0u32
-                            ],
-                        );
+                        engine_core::typed_call!(crate::magic::FAMILY, 0x006890b0, crate::magic::effect_updates::create_particle(e, crate::word_as(cell), crate::word_as(radius), crate::word_as(name), crate::word_as(off[0]), crate::word_as(off[1]), crate::word_as(off[2]), crate::word_as(at[0]), crate::word_as(at[1]), crate::word_as(at[2]), crate::word_as(1.0f32), crate::word_as(7u32), crate::word_as(0u32)); registers cell, radius, name, off[0], off[1], off[2], at[0], at[1], at[2], 1.0f32, 7u32, 0u32);
                     }
                 }
             }
@@ -1453,20 +1447,7 @@ pub fn melee_swing(e: &mut Engine, this: Ptr, power_attack: u8) -> bool {
                 && layer_of(e, other, sink) == 0x1e
             {
                 if e.vcall(hit_actor, 0x21c, &[]).bool() {
-                    e.call(
-                        0x0083_7520,
-                        &args![
-                            this,
-                            damage,
-                            0.0f32,
-                            hit_actor,
-                            hit_id,
-                            0xffff_ffffu32,
-                            0xffff_ffffu32,
-                            0u32,
-                            0u32
-                        ],
-                    );
+                    engine_core::typed_call!(crate::main_unit::FAMILY, 0x0083_7520, crate::main_unit::resource_management::enter_and_leave_table_scope(e, crate::word_as(this), crate::word_as(damage), crate::word_as(0.0f32), crate::word_as(hit_actor), crate::word_as(hit_id), crate::word_as(0xffff_ffffu32), crate::word_as(0xffff_ffffu32), crate::word_as(0u32), crate::word_as(0u32)));
                 } else {
                     let armor = typed_call!(
                         FAMILY,
@@ -1476,20 +1457,7 @@ pub fn melee_swing(e: &mut Engine, this: Ptr, power_attack: u8) -> bool {
                     if armor != 0 {
                         let form = word_at_8(e, armor);
                         let flag = engine_core::typed_call!(crate::forms::FAMILY, 0x0051_4410, crate::forms::file_records::query_in_order(e, crate::word_as(form)));
-                        e.call(
-                            0x0083_7520,
-                            &args![
-                                this,
-                                damage,
-                                damage,
-                                hit_actor,
-                                hit_id,
-                                u32::from(flag),
-                                0xffff_ffffu32,
-                                1u32,
-                                0u32
-                            ],
-                        );
+                        engine_core::typed_call!(crate::main_unit::FAMILY, 0x0083_7520, crate::main_unit::resource_management::enter_and_leave_table_scope(e, crate::word_as(this), crate::word_as(damage), crate::word_as(damage), crate::word_as(hit_actor), crate::word_as(hit_id), crate::word_as(u32::from(flag)), crate::word_as(0xffff_ffffu32), crate::word_as(1u32), crate::word_as(0u32)));
                         typed_call!(
                             crate::cell_refs::FAMILY,
                             0x0044_59e0,
@@ -1500,20 +1468,7 @@ pub fn melee_swing(e: &mut Engine, this: Ptr, power_attack: u8) -> bool {
                             )
                         );
                     } else {
-                        e.call(
-                            0x0083_7520,
-                            &args![
-                                this,
-                                damage,
-                                0.0f32,
-                                hit_actor,
-                                hit_id,
-                                0xffff_ffffu32,
-                                0xffff_ffffu32,
-                                1u32,
-                                0u32
-                            ],
-                        );
+                        engine_core::typed_call!(crate::main_unit::FAMILY, 0x0083_7520, crate::main_unit::resource_management::enter_and_leave_table_scope(e, crate::word_as(this), crate::word_as(damage), crate::word_as(0.0f32), crate::word_as(hit_actor), crate::word_as(hit_id), crate::word_as(0xffff_ffffu32), crate::word_as(0xffff_ffffu32), crate::word_as(1u32), crate::word_as(0u32)));
                     }
                 }
                 hit_anything = true;
@@ -1675,7 +1630,7 @@ pub fn eye_vector(e: &mut Engine, this: Ptr, position: Ptr, direction: Ptr, offs
         if actor == e.mem.u32(PLAYER) {
             same_word(e, x_rotation);
             let looking = typed_call!(FAMILY, 0x0093_1d70, movement::looking(e, this));
-            e.call(0x0052_4ac0, &args![x_rotation, stored(looking)]);
+            { let arg0 = x_rotation; let arg1 = stored(looking); engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) };
             let result = typed_call!(
                 dispatch::FAMILY,
                 0x0043_f8d0,

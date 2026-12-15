@@ -20,11 +20,8 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// Overridable by JIP (`crates/engine-core/data/overridable.tsv`): stays `e.call`.
 const WEAPON_PROJECTILE: u32 = 0x0052_5a90;
-const POINT_CROSS: u32 = 0x004b_3800;
 const EXPLOSION_DANGER_REACH: u32 = 0x0064_79a0;
 const ENTRY_CONSTRUCT: u32 = 0x006d_5320;
-const MAKE_LINE: u32 = 0x004b_3890;
-const MAKE_TRI_POINT: u32 = 0x004b_29b0;
 
 /// Exe float/double constants, globals, and `Setting` addresses.
 const FLOAT_512: u32 = 0x0102_31a0;
@@ -340,7 +337,7 @@ pub fn calculate_cover_edge_positions_for_radius(
             f32::from_bits(back_dist_bits ^ 0x8000_0000),
         );
         let side = local(0xc);
-        e.call(POINT_CROSS, &args![edge_dir, side, UP_VECTOR]);
+        { let arg0 = edge_dir; let arg1 = side; let arg2 = UP_VECTOR; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) };
         let width = typed_call!(FAMILY, 0x009a_95f0, cover_info_width(e, info));
         let width_bits = x87_store32(f64::from(width));
         e.mem.set_u32(local(0x30), width_bits);
@@ -886,16 +883,34 @@ pub fn combat_utilities_add_los_debug_geomtry(
         let end = local(0x1c);
         copy_point(e, end_src, end);
 
-        let line = e
-            .call(MAKE_LINE, &args![from, color_buf, end, color_buf, 1u32])
-            .u32();
+        let line = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::forms::FAMILY,
+            0x004b_3890,
+            crate::forms::impact_records::build_segment(
+                e,
+                crate::word_as(from),
+                crate::word_as(color_buf),
+                crate::word_as(end),
+                crate::word_as(color_buf),
+                crate::word_as(1u32)
+            )
+        ; words from, color_buf, end, color_buf, 1u32))
+        .u32();
         add_temp_debug_object(e, line);
 
         if hit != 0 {
             let size = f32::from_bits(x87_quiet_bits(e.mem.u32(FLOAT_5)));
-            let marker = e
-                .call(MAKE_TRI_POINT, &args![size, hit_color_buf, 1u32])
-                .u32();
+            let marker = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::forms::FAMILY,
+                0x004b_29b0,
+                crate::forms::impact_records::make_tri_point(
+                    e,
+                    crate::word_as(size),
+                    crate::word_as(hit_color_buf),
+                    crate::word_as(1u32)
+                )
+            ; words size, hit_color_buf, 1u32))
+            .u32();
             typed_call!(
                 scene::FAMILY,
                 0x00a5_a040,
@@ -908,12 +923,19 @@ pub fn combat_utilities_add_los_debug_geomtry(
             );
             add_temp_debug_object(e, marker);
 
-            let line2 = e
-                .call(
-                    MAKE_LINE,
-                    &args![end, hit_color_buf, to, hit_color_buf, 1u32],
+            let line2 = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::forms::FAMILY,
+                0x004b_3890,
+                crate::forms::impact_records::build_segment(
+                    e,
+                    crate::word_as(end),
+                    crate::word_as(hit_color_buf),
+                    crate::word_as(to),
+                    crate::word_as(hit_color_buf),
+                    crate::word_as(1u32)
                 )
-                .u32();
+            ; words end, hit_color_buf, to, hit_color_buf, 1u32))
+            .u32();
             add_temp_debug_object(e, line2);
         }
     });

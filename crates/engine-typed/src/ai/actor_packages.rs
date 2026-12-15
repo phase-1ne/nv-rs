@@ -73,7 +73,6 @@ const DOORS_GLOBAL: u32 = 0x011d_df38;
 /// model (`005715d0`), `Animation::AddAnimationsFromList` (`00490400`) and the test of a group in
 /// the animation (`00494710`).
 const MODEL_LOADER: u32 = 0x011c_3b3c;
-const BUILD_KF_FILE_LIST: u32 = 0x0044_7330;
 const ANIM_GROUP_TABLE: u32 = 0x0119_77e0;
 const SET_ACTION_FLAG: u32 = 0x005a_c750;
 /// The type descriptors `__RTDynamicCast` is given for the back-up package.
@@ -328,9 +327,19 @@ pub fn set_weapon_out(e: &mut Engine, this: Ptr, out: u8) {
         crate::refr_3d::set_3d::tes_object_refr_get_model(e, crate::word_as(actor))
     );
     let loader = e.mem.u32(MODEL_LOADER);
-    let list = e
-        .call(BUILD_KF_FILE_LIST, &args![loader, model, 1u32, 0u32, 1u32])
-        .u32();
+    let list = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7330,
+        crate::cell_refs::model_requests::model_loader_build_kf_file_list(
+            e,
+            crate::word_as(loader),
+            crate::word_as(model),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(1u32)
+        )
+    ; words loader, model, 1u32, 0u32, 1u32))
+    .u32();
     typed_call!(
         crate::animation::FAMILY,
         0x0049_0400,

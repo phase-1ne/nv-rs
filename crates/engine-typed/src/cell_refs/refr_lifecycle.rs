@@ -67,8 +67,6 @@ const FORM_TYPE: u32 = 4;
 const SEQUENCE_SIZE: u32 = 0x84;
 /// The load's buffer of a name (`0x104` bytes).
 const NAME_SIZE: u32 = 0x104;
-const RESET_SIM: u32 = 0x00c6_bd00;
-const IS_ACTOR_3D: u32 = 0x004b_5c80;
 const ADD_3D_UPDATE: u32 = 0x00a5_9c90;
 /// The update data record (`0043d410`'s 12 bytes).
 const UPDATE_DATA_SIZE: u32 = 0xc;
@@ -221,7 +219,11 @@ fn update_3d(e: &mut Engine, node: u32, time: f32) {
 }
 
 fn reset_sim(e: &mut Engine, node: u32) {
-    e.call(RESET_SIM, &args![node, 1u32]);
+    typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_bd00,
+        crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(e, Ptr::new(node), 1)
+    );
 }
 
 /// `blend` unless it is the exe's `-1.0`, which stands for the default.
@@ -478,7 +480,7 @@ pub fn load_controller_manager(e: &mut Engine, manager: u32, buffer: u32, blend:
                             crate::word_as(blend)
                         )
                     );
-                    if node != 0 && e.call(IS_ACTOR_3D, &args![node]).bool() {
+                    if node != 0 && { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5c80, crate::forms::impact_records::find_class_on_object(e, crate::word_as(arg0)); registers arg0) }.bool() {
                         if float_precision() {
                             update_run::<f32>(e, node, sequence, blend);
                         } else {

@@ -21,18 +21,14 @@ const NAVMESH_HOLDER_DTOR: u32 = 0x0042_fa40;
 const GET_WORD_AT_8: u32 = 0x0062_0b80;
 const BOX_OVERLAP: u32 = 0x006d_93d0;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
-const WORLD_SPACE_GET_CELL_FROM_CELL_COORD: u32 = 0x0058_75a0;
 const CELL_IS_IN_STATE_SIX: u32 = 0x0045_0ff0;
 const FLOAT_TO_INT: u32 = 0x00ec_62c0;
 const HAVOK_TRANSFORM_SOURCE: u32 = 0x004b_4f00;
 const HAVOK_TRANSFORM_BUILD: u32 = 0x0063_2b40;
 const TRANSFORM_DEFAULT: u32 = 0x0047_6a80;
 const TRANSFORM_FROM_HAVOK: u32 = 0x0062_4ad0;
-const RIGID_BODY_GET_AABB_LOCAL: u32 = 0x00c8_d390;
 const MATRIX_TO_EULER_ANGLES: u32 = 0x00a5_92c0;
 const VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x0040_1050;
-const POINT3_UNIT_CROSS: u32 = 0x0053_d1a0;
-const POINT3_CROSS: u32 = 0x004b_3800;
 const MATRIX_TIMES_POINT: u32 = 0x004b_4500;
 const MATRIX_TIMES_MATRIX: u32 = 0x0043_f8d0;
 const MATRIX_TRANSPOSE: u32 = 0x0047_68c0;
@@ -178,12 +174,17 @@ pub fn get_cell_list_for_obstacle(e: &mut Engine, obstacle: u32, cells: u32) -> 
                 0x0054_ddd0,
                 crate::cell_refs::cell_members::world_space(e, current)
             );
-            let cell = e
-                .call(
-                    WORLD_SPACE_GET_CELL_FROM_CELL_COORD,
-                    &args![world_space, cell_x, cell_y],
+            let cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_75a0,
+                crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                    e,
+                    crate::word_as(world_space),
+                    crate::word_as(cell_x),
+                    crate::word_as(cell_y)
                 )
-                .u32();
+            ))
+            .u32();
             if cell != 0 && e.call(CELL_IS_IN_STATE_SIX, &args![cell]).bool() {
                 e.with_stack(0x18, |e, frame| {
                     let low = frame.addr();
@@ -407,7 +408,15 @@ pub fn prepare_obstacle(e: &mut Engine, data: u32) -> bool {
             0x0043_7c10,
             crate::cell_refs::methods::extradataobjects_construct_2(e, crate::word_as(aabb))
         );
-        e.call(RIGID_BODY_GET_AABB_LOCAL, &args![rigid_body, aabb]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c8_d390,
+            crate::havok::ragdoll_motion::get_aabb_local(
+                e,
+                crate::word_as(rigid_body),
+                Ptr::new(aabb)
+            )
+        );
         e.call(
             MATRIX_TO_EULER_ANGLES,
             &args![transform, at(0xbc), at(0xb8), at(0xb4)],
@@ -495,9 +504,19 @@ pub fn prepare_obstacle(e: &mut Engine, data: u32) -> bool {
             copy_point(e, v, negated);
         }
         copy_point(e, u, UP_VECTOR);
-        let cross = e.call(POINT3_UNIT_CROSS, &args![u, at(0x15c), v]).u32();
+        let cross = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_d1a0,
+            crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                e,
+                crate::word_as(u),
+                crate::word_as(at(0x15c)),
+                crate::word_as(v)
+            )
+        ))
+        .u32();
         copy_point(e, w, cross);
-        let cross = e.call(POINT3_CROSS, &args![w, at(0x174), u]).u32();
+        let cross = { let arg0 = w; let arg1 = at(0x174); let arg2 = u; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) }.u32();
         let negated = typed_call!(
             FAMILY,
             0x004a_0bd0,

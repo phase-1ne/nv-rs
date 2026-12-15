@@ -69,12 +69,6 @@ const MODIFIERS_CHANGED: u32 = 0x0010_0000;
 /// `LowProcess::CheckforNewPackage`, which the hourly check calls first (by address: not typed
 /// yet).
 const LOW_CHECK_FOR_NEW_PACKAGE: u32 = 0x0090_a1a0;
-/// `ModifierList`'s functions on the modifier lists.
-const MODIFIER_SAVE_GAME_BUFFER: u32 = 0x0093_7b50;
-const MODIFIER_COPY: u32 = 0x0093_7160;
-const MODIFIER_GET_SAVE_SIZE: u32 = 0x0093_7ab0;
-const MODIFIER_SAVE_GAME: u32 = 0x0093_78d0;
-const MODIFIER_LOAD_GAME: u32 = 0x0093_79c0;
 /// `ActorValue::CheckClampDamageModifier` (`cdecl`: owner, value, float; ST0).
 const CHECK_CLAMP_DAMAGE_MODIFIER: u32 = 0x0066_eea0;
 /// The free.
@@ -270,9 +264,14 @@ pub fn save_game_buffer(e: &mut Engine, this: Ptr, buffer: Ptr) {
         )
     );
     if e.mem.u32(buffer.addr().wrapping_add(0x17)) & MODIFIERS_CHANGED != 0 {
-        e.call(
-            MODIFIER_SAVE_GAME_BUFFER,
-            &args![temporary_modifiers(this), buffer],
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0093_7b50,
+            crate::ai::combat_decisions::modifier_list_save_game_ov2(
+                e,
+                crate::word_as(temporary_modifiers(this)),
+                crate::word_as(buffer)
+            )
         );
     }
 }
@@ -284,9 +283,14 @@ pub fn copy(e: &mut Engine, this: Ptr, other: Ptr) {
     let hour = e.mem.u32(other.addr().wrapping_add(LAST_PACKAGE_HOUR));
     e.mem
         .set_u32(this.addr().wrapping_add(LAST_PACKAGE_HOUR), hour);
-    e.call(
-        MODIFIER_COPY,
-        &args![temporary_modifiers(this), temporary_modifiers(other)],
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0093_7160,
+        crate::ai::combat_decisions::replace_modifier_source(
+            e,
+            crate::word_as(temporary_modifiers(this)),
+            crate::word_as(temporary_modifiers(other))
+        )
     );
 }
 
@@ -547,9 +551,15 @@ pub fn get_save_size(e: &mut Engine, this: Ptr, flags: u32, form: u32) -> u16 {
     }
     size = size.wrapping_add(4);
     if flags & MODIFIERS_CHANGED != 0 {
-        let modifiers = e
-            .call(MODIFIER_GET_SAVE_SIZE, &args![temporary_modifiers(this)])
-            .u16();
+        let modifiers = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0093_7ab0,
+            crate::ai::combat_decisions::modifier_list_get_save_size(
+                e,
+                crate::word_as(temporary_modifiers(this))
+            )
+        ))
+        .u16();
         size = size.wrapping_add(modifiers);
     }
     if save_log_enabled(e) {
@@ -601,7 +611,14 @@ pub fn save_game(e: &mut Engine, this: Ptr, flags: u32, form: u32) {
         let hour = this.addr().wrapping_add(LAST_PACKAGE_HOUR);
         e.call(base_process::WRITE_BYTES, &args![save_load, hour, 4u32]);
         if flags & MODIFIERS_CHANGED != 0 {
-            e.call(MODIFIER_SAVE_GAME, &args![temporary_modifiers(this)]);
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0093_78d0,
+                crate::ai::combat_decisions::modifier_list_save_game(
+                    e,
+                    crate::word_as(temporary_modifiers(this))
+                )
+            );
         }
         if save_log_enabled(e) {
             let written = buffer_position(e).wrapping_sub(start);
@@ -665,7 +682,14 @@ pub fn load_game(e: &mut Engine, this: Ptr, flags: u32, argument_0: u32, argumen
         let hour = this.addr().wrapping_add(LAST_PACKAGE_HOUR);
         e.call(base_process::READ_BYTES, &args![save_load, hour, 4u32]);
         if flags & MODIFIERS_CHANGED != 0 {
-            e.call(MODIFIER_LOAD_GAME, &args![temporary_modifiers(this)]);
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0093_79c0,
+                crate::ai::combat_decisions::modifier_list_load_game(
+                    e,
+                    crate::word_as(temporary_modifiers(this))
+                )
+            );
         }
         if use_save_game_blocks(e) {
             let expected = u32::from(e.mem.u16(length_at)).wrapping_add(block_start);

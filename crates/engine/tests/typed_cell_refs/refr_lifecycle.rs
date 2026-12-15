@@ -78,6 +78,7 @@ const MIN_STEP_FLOAT: u32 = 0x0102_fc64;
 /// The `typed_call!`s into families these Diffs do not name; each has its own test, here they go to
 /// their stand-ins or translations.
 const BY_ADDRESS: &[u32] = &[
+    0x00c6_bd00,
     0x0048_4530,
     0x0043_fcd0,
     0x0049_5d00,
@@ -607,6 +608,7 @@ fn load_controller_manager() {
     .goes_by_address(&[0x004e_eb00, 0x004e_fd10, 0x0063_9aa0])
     .goes_by_address(&[0x0040_8b20, 0x0043_b1b0])
     .goes_by_address(&[0x0047_aab0])
+    .goes_by_address(&[0x004b_5c80])
     .run()
     .assert_same();
 }

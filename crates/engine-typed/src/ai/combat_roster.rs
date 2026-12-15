@@ -103,7 +103,6 @@ const TARGET_ARRAY_INSTANCE: ArrayInstance = ArrayInstance {
 const TARGET_COUNT: u32 = 0x005a_4320;
 const TINT_SETTING: u32 = 0x011f_1878;
 const TWO_FLOAT: u32 = 0x0101_62c0;
-const UNTINT_SCENEGRAPH: u32 = 0x004b_6630;
 const ZERO_POINT: u32 = 0x011f_426c;
 
 fn add_avoid_node(e: &mut Engine, array: Ptr, point: Ptr, first: f32, second: f32) {
@@ -375,14 +374,14 @@ fn combat_manager(e: &Engine) -> u32 {
     e.global::<u32>(COMBAT_MANAGER)
 }
 
-fn copy_location(e: &mut Engine, to: Ptr, from: Ptr) {
+pub(crate) fn copy_location(e: &mut Engine, to: Ptr, from: Ptr) {
     for word in 0..4 {
         let value = e.mem.u32(from.addr() + 4 * word);
         e.mem.set_u32(to.addr() + 4 * word, value);
     }
 }
 
-fn copy_point(e: &mut Engine, to: Ptr, from: u32) {
+pub(crate) fn copy_point(e: &mut Engine, to: Ptr, from: u32) {
     for word in 0..3 {
         let value = e.mem.u32(from + 4 * word);
         e.mem.set_u32(to.addr() + 4 * word, value);
@@ -977,7 +976,11 @@ pub fn remove_member(e: &mut Engine, this: Ptr<CombatGroup>, actor: Ptr) {
             }
             if bool_setting(e, TINT_SETTING) && e.vcall(actor.addr(), 0x1d0, &args![]).u32() != 0 {
                 let node = e.vcall(actor.addr(), 0x1d0, &args![]).u32();
-                e.call(UNTINT_SCENEGRAPH, &args![node]);
+                engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x004b_6630,
+                    crate::forms::impact_records::un_tint_scenegraph(e, crate::word_as(node))
+                );
             }
             return;
         }

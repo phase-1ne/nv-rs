@@ -299,19 +299,16 @@ const GEOMETRY_SET_CONSISTENCY: u32 = 0x00a6_7050;
 /// `NiUpdateData`'s constructor (a float at +0, bytes at +4 and +5, +6 to +8 cleared): the update
 /// data the nodes' update takes.
 const UPDATE_DATA_NEW: u32 = 0x0043_d410;
-const WORLD_GET_WORLD_MAP_DATA: u32 = 0x0058_6400;
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const SOURCE_TYPE: u32 = 0x0118_3028;
 const TARGET_TYPE: u32 = 0x0118_3fd0;
 const TILE_SET_COUNT: u32 = 0x0071_5c60;
 const TILE_GET_CHILD_BY_ID: u32 = 0x00a0_3eb0;
-const WORLD_BUILD_MAP_MARKER_LIST: u32 = 0x0058_82a0;
 const REFR_GET_WORLD_SPACE: u32 = 0x0057_5d70;
 const WORLD_GET_PARENT_OFFSET: u32 = 0x70;
 const REPUTATION_GET_TITLE: u32 = 0x0061_6710;
 const MENU_RENDER_TEMPLATE: u32 = 0x00a1_ddb0;
 const LOCAL_MAP_READY: u32 = 0x0076_b610;
-const CELL_GET_SEEN_VALUE: u32 = 0x0055_6870;
 const TILE_RELEASE: u32 = 0x009f_f690;
 const VALUE_ADD_ACTION_TILE: u32 = 0x00a0_9130;
 const VALUE_ADD_ACTION_FLOAT: u32 = 0x00a0_9080;
@@ -340,7 +337,7 @@ fn map_tile(e: &Engine, menu: u32, index: u32) -> u32 {
 
 /// The word at `offset` of the menu at `menu`.
 #[inline]
-fn field(e: &Engine, menu: u32, offset: u32) -> u32 {
+pub(super) fn field(e: &Engine, menu: u32, offset: u32) -> u32 {
     e.mem.u32(menu.wrapping_add(offset))
 }
 
@@ -2261,7 +2258,12 @@ fn world_map_data(e: &mut Engine, space: u32) -> u32 {
     if space == 0 {
         return 0;
     }
-    e.call(WORLD_GET_WORLD_MAP_DATA, &args![space]).u32()
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0058_6400,
+        crate::cell_refs::world_terrain::get_world_map_data(e, crate::word_as(space))
+    ))
+    .u32()
 }
 
 /// Whether the root space and its world map data's usable size are set.
@@ -2364,9 +2366,16 @@ pub fn map_menu_update_world_map(e: &mut Engine, this: Ptr) {
     let tile = map_tile(e, at, 4);
     if e.call(TILE_GET_CHILD_BY_ID, &args![tile, 0x1au32]).u32() == 0 {
         let root = field(e, at, ROOT_SPACE);
-        let list = e
-            .call(WORLD_BUILD_MAP_MARKER_LIST, &args![root, 0u32])
-            .u32();
+        let list = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_82a0,
+            crate::cell_refs::world_terrain::build_map_marker_list(
+                e,
+                crate::word_as(root),
+                crate::word_as(0u32)
+            )
+        ; words root, 0u32))
+        .u32();
         e.mem.set_u32(MARKER_INDEX, 0);
         let mut node = list;
         while node != 0 && item(e, node) != 0 {
@@ -2728,7 +2737,7 @@ fn add_door_marker(e: &mut Engine, at: u32, reference: u32) {
             map_menu_world_to_map_coord(e, Ptr::new(at), map_point, x, y, z, 0)
         );
         if e.mem.u8(at.wrapping_add(FOG_OF_WAR)) != 0 {
-            let seen = e.call(CELL_GET_SEEN_VALUE, &args![point]).i32();
+            let seen = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00556870, crate::cell_refs::cell_state::tes_object_cell_get_seen_value(e, crate::word_as(point)); registers point).i32();
             let divisor: f64 = e.global(FOG_DIVISOR_DOUBLE);
             alpha = x87_store32(x87_mul(x87_div(f64::from(seen), divisor), x87_m32(alpha)));
         }
@@ -3702,7 +3711,6 @@ const OBJECT_SET_FLAG: u32 = 0x0045_0f90;
 const RENDERER: u32 = 0x011f_4748;
 const RENDERER_BEGIN: u32 = 0x004a_0370;
 const RENDERER_END: u32 = 0x004a_03c0;
-const WORLD_GET_CELL_FROM_CELL_COORD: u32 = 0x0058_75a0;
 const CREATE_DIRECTORY_IMPORT: u32 = 0x00fd_f0b8;
 const LOCAL_MAPS_DIRECTORIES: [u32; 3] = [0x0107_5520, 0x0107_5508, 0x0107_54f0];
 const INTERIOR_DIRECTORY_FORMAT: u32 = 0x0107_54d4;
@@ -4087,8 +4095,17 @@ fn exterior_texture(e: &mut Engine, position: u32, side: i32, offsets: (i32, i32
     );
     set_point_at(e, corner, point);
     let cell = if space != 0 {
-        e.call(WORLD_GET_CELL_FROM_CELL_COORD, &args![space, column, row])
-            .u32()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_75a0,
+            crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                e,
+                crate::word_as(space),
+                crate::word_as(column),
+                crate::word_as(row)
+            )
+        ))
+        .u32()
     } else {
         0
     };
@@ -4170,7 +4187,7 @@ fn make_shape(e: &mut Engine, position: u32, cell_size: i32, uv_scale: u32) -> u
             );
             let mut alpha = float_constant(e, FOG_ALPHA_FLOAT);
             if e.mem.u8(singleton(e).wrapping_add(FOG_OF_WAR)) != 0 {
-                let seen = e.call(CELL_GET_SEEN_VALUE, &args![world]).i32();
+                let seen = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00556870, crate::cell_refs::cell_state::tes_object_cell_get_seen_value(e, crate::word_as(world)); registers world).i32();
                 alpha = x87_store32(f64::from(seen));
             }
             let divisor: f64 = e.global(FOG_DIVISOR_DOUBLE);

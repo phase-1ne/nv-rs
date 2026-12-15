@@ -401,6 +401,7 @@ fn world(e: &mut Engine, seed: u32, with_process: bool) -> World {
 
 /// The other families' typed callees, by address in these tests (stand-ins or their translations).
 const BY_ADDRESS: &[u32] = &[
+    0x00c7_d630,
     0x006d_2c00,
     0x0046_1130,
     0x0049_85f0,
@@ -659,6 +660,7 @@ fn actor_p4_alert_havok_weapon() {
     .on_world(&[0, 2, 3, 8, 10, 16, 24, 26, 30], &[], false, |_, w, _| {
         vec![w.actor]
     })
+    .goes_by_address(&[0x004b_5260])
     .goes_by_address(&[0x00c8_9540])
     .run()
     .assert_same();
@@ -672,6 +674,7 @@ fn actor_p4_alert_havok_weapon() {
         false,
         |_, w, case| vec![w.actor, case.word(1)],
     )
+    .goes_by_address(&[0x004b_5260])
     .goes_by_address(&[0x00c8_9540])
     .run()
     .assert_same();

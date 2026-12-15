@@ -219,9 +219,6 @@ const ZERO: u32 = 0x0101_2060;
 const CELL_SHIFT: u32 = 12;
 const EXTERIOR_OFFSET: i32 = 0x880;
 const INTERIOR_OFFSET: i32 = 0x1080;
-/// The cell's land (`thiscall(cell)`) and its lowest and highest point
-/// (`TESObjectLAND::GetMinMaxLandHeight`, `thiscall(land, out)`, answers the two floats' address).
-const LAND_MIN_MAX_HEIGHT: u32 = 0x0053_f440;
 /// `TESObjectCELL::AdjustCoordForNorthRotation` (`thiscall(cell, in, out, 0)`), the cell's first
 /// reference of a base form (`thiscall(cell, form, 1)`) and the base form whose reference turns the
 /// picture (`011ca254`).
@@ -239,9 +236,6 @@ const SLOT_DETACH_CHILD: u32 = 0xe8;
 const CHILD_0: u32 = 0;
 const CHILD_1: u32 = 1;
 const CHILD_2: u32 = 2;
-/// The cell's walk of its trees after the trees' picture byte is set and cleared (`thiscall(cell)`),
-/// the object the trees are updated with afterwards (`cdecl()`).
-const CELL_TREE_WALK: u32 = 0x0055_70d0;
 
 /// A local of a frame of `size` bytes by its `ebp` offset.
 fn local(frame: Ptr, size: u32, ebp_offset: u32) -> u32 {
@@ -858,9 +852,7 @@ pub fn take_exterior_local_map_picture(e: &mut Engine, this: u32, out: u32) {
             )
         )
         .addr();
-        let answer = e
-            .call(LAND_MIN_MAX_HEIGHT, &args![land, at(EXTERIOR_LAND_HEIGHTS)])
-            .u32();
+        let answer = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0053_f440, crate::cell_refs::world_terrain::get_min_max_land_height(e, crate::word_as(land), crate::word_as(at(EXTERIOR_LAND_HEIGHTS))))).u32();
         let lowest = e.mem.u32(answer);
         let highest = e.mem.u32(answer + 4);
         e.mem.set_u32(heights, lowest);
@@ -909,7 +901,7 @@ pub fn take_exterior_local_map_picture(e: &mut Engine, this: u32, out: u32) {
             0x0066_52e0,
             scene::tree_wind::update(e, camera, 1)
         );
-        e.call(CELL_TREE_WALK, &args![this]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005570d0, crate::cell_refs::cell_state::visit_reference_owners(e, crate::word_as(this)); registers this);
 
         let child_0 = cell_child(e, this, CHILD_0);
         let child_0_culled = hide(e, child_0);
@@ -957,7 +949,7 @@ pub fn take_exterior_local_map_picture(e: &mut Engine, this: u32, out: u32) {
             scene::tree_wind::update(e, restore, 1)
         );
         typed_call!(FAMILY, 0x0054_f4d0, set_trees_for_picture(e, 0));
-        e.call(CELL_TREE_WALK, &args![this]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005570d0, crate::cell_refs::cell_state::visit_reference_owners(e, crate::word_as(this)); registers this);
         take_down(e, scene_root, [node_slot, camera_slot, picture], out);
     });
 }

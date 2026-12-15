@@ -134,7 +134,6 @@ const FIND_REFERENCE_FOR_3D: u32 = 0x0056_f930;
 const NODE_DETACH: u32 = 0x0045_0f90;
 const BORDER_CONTAINS: u32 = 0x004f_8360;
 const RETURN_TO_GOOD_POSITION: u32 = 0x0094_dbe0;
-const COMBATANT_COUNT: u32 = 0x0099_31c0;
 const MODEL_SWITCH: u32 = 0x0095_1a10;
 const VALUE_PART: u32 = 0x0094_c3d0;
 const IS_AIM_GROUP: u32 = 0x005f_2630;
@@ -657,7 +656,17 @@ pub fn update_player_combat(e: &mut Engine, this: u32, time_step: f32) {
     let target = e.mem.u32(PLAYER_SINGLETON);
     let (count, searching) = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), 0);
-        let count = e.call(COMBATANT_COUNT, &args![manager, target, slot]).u32();
+        let count = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0099_31c0,
+            crate::ai::combat_decisions::combat_manager_get_combatant_count(
+                e,
+                crate::word_as(manager),
+                crate::word_as(target),
+                crate::word_as(slot)
+            )
+        ))
+        .u32();
         (count, e.mem.u32(slot.addr()))
     });
     let in_combat = count > 0;

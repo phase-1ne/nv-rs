@@ -14,7 +14,7 @@ pub(super) fn component_time_stamp_age(e: &mut Engine, stamp: Ptr) -> f32 {
     )
 }
 
-pub(super) fn component_time_stamp(e: &mut Engine, stamp: Ptr) -> f32 {
+pub(crate) fn component_time_stamp(e: &mut Engine, stamp: Ptr) -> f32 {
     engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
         crate::pathing::FAMILY,
         0x006a_7f50,
@@ -1039,7 +1039,7 @@ pub fn combatstate_test_frame_bytes(
         let far = e.with_stack(FRAME_BYTES, |e, frame| {
             let own = frame.addr();
             let difference = frame.addr() + FIELD_C;
-            let from = e.call(0x005c_3420, &engine_core::args![location, own]).ptr::<()>().addr();
+            let from = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::scripts::FAMILY, 0x005c_3420, crate::scripts::quest_commands::copy_position_words(e, crate::word_as(location), crate::word_as(own)))).ptr::<()>().addr();
             engine_core::typed_call!(crate::pathing::FAMILY, 0x0043_9ef0, crate::pathing::point::subtract(e, crate::word_as(point), crate::word_as(difference), crate::word_as(from)));
             let squared = engine_core::typed_call!(crate::pathing::FAMILY, 0x004a_7290, crate::pathing::point::length_squared(e, crate::word_as(difference)); registers difference).f64();
             let limit = e.mem.f64(RANGE_SQUARED_DOUBLE);
@@ -1140,7 +1140,7 @@ pub fn combat_state_build_covered_move_request(e: &mut Engine, this: Ptr, reques
             crate::pathing::covered_move::target_array_4fb0(e, crate::word_as(request))
         )
         .addr();
-        e.inline_helper().call(0x0099_cb70, &args![this, points]);
+        engine_core::typed_call!(crate::ai::FAMILY, 0x0099_cb70, crate::ai::combat_decisions::sum_member_positions(e, crate::word_as(this), crate::word_as(points)); inline);
     }
     let unreachable = engine_core::typed_call!(
         crate::pathing::FAMILY,
@@ -1481,7 +1481,7 @@ pub fn combat_state_boost_confidence(e: &mut Engine, this: Ptr, reset_flee: u8) 
     }
     let cover = e.mem.u32(this.byte_add(P_COVER_LOCATION).addr());
     if (cover != 0) && (e.mem.u32(cover + FIELD_4) == LIMIT_2) {
-        e.inline_helper().call(0x009a_03d0, &args![this, 0u8]);
+        engine_core::typed_call!(crate::ai::FAMILY, 0x009a_03d0, crate::ai::combat_decisions::combat_state_clear_cover_location(e, crate::word_as(this), crate::word_as(0u8)); inline);
     }
 }
 
@@ -3554,10 +3554,7 @@ pub fn crime_crime(
     e.mem.set_u32(this.byte_add(P_OBJECT_STOLEN).addr(), stolen);
     e.mem.set_u32(this.byte_add(INUMBERSTOLEN).addr(), count);
     e.mem.set_u32(this.byte_add(P_OWNERSHIP).addr(), ownership);
-    let number = e
-        .inline_helper()
-        .call(0x009e_b620, &args![Ptr::<()>::new(PROCESS_LISTS)])
-        .u32();
+    let number = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::ai::FAMILY, 0x009e_b620, crate::ai::combat_coordination::initialize_crime(e, crate::word_as(Ptr::<()>::new(PROCESS_LISTS))); inline)).u32();
     e.mem.set_u32(this.byte_add(I_CRIME_NUMBER).addr(), number);
     e.mem
         .set_u32(this.byte_add(P_LISTOF_ENEMY_FACTIONS).addr(), 0);
@@ -4079,7 +4076,7 @@ pub fn spectatorpackage_invoke_threat_info_list(e: &mut Engine, this: Ptr, sourc
             crate::word_as(source)
         )
     );
-    e.inline_helper().call(0x009f_76e0, &args![this]);
+    engine_core::typed_call!(crate::ai::FAMILY, 0x009f_76e0, crate::ai::combat_decisions::center_spectator_event(e, crate::word_as(this)); inline);
 }
 
 // Typed from 009f8420

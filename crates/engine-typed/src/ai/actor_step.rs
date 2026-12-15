@@ -284,7 +284,6 @@ const PICK_BEST_ANIMATION: u32 = 0x0049_5740;
 const ANIM_GROUP_GET_TYPE: u32 = 0x005f_2440;
 const IDLE_POINTER_CONSTRUCTOR: u32 = 0x0063_3c90;
 const CURRENT_WEAPON_ANIM_TYPE: u32 = 0x0051_f610;
-const EXPEL_SHELL_CASING: u32 = 0x0052_4db0;
 const WEAPON_FORM_PREPARE: u32 = 0x0052_3150;
 const WEAPON_FORM_STATE: u32 = 0x0052_5620;
 const SET_ACTION_FLAG: u32 = 0x005a_c750;
@@ -566,7 +565,11 @@ pub fn pending_actions(e: &mut Engine, this: Ptr) {
             }
         };
         if form != 0 {
-            e.call(EXPEL_SHELL_CASING, &args![form, actor]);
+            {
+                let arg0 = form;
+                let arg1 = actor;
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4db0, crate::forms::impact_records::tes_object_weap_expel_shell_casing(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+            };
         }
     }
     if flags & 0x10000 != 0 {
@@ -966,9 +969,7 @@ fn equip_weapon(e: &mut Engine, actor: u32, animation: u32, equipped: u32, form:
 // ---- The 3D model update and the target notice ----------------------------------------------
 
 const PALETTE_REMOVE: u32 = 0x00a6_e8e0;
-const KILL_EGT_DATA: u32 = 0x0061_3fd0;
 const RELOAD_GUARD: u32 = 0x011c_5cb4;
-const SAVE_FORM_UPDATE: u32 = 0x0060_56f0;
 const FIRST_PERSON: u32 = 0x004e_af60;
 const SET_SCALE_VALUE: u32 = 0x0056_7490;
 
@@ -1145,7 +1146,10 @@ fn rebuild_head(e: &mut Engine, process: u32, actor: u32, flags: u8, node: u32) 
     // `0084e3a0`: the form's word at +0xc; the race's (+0x10c) word at +4.
     if e.mem.u32(base.wrapping_add(0xc)) == 7 {
         let race = e.mem.u32(base.wrapping_add(0x110));
-        e.call(KILL_EGT_DATA, &args![race]);
+        {
+            let arg0 = race;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0061_3fd0, crate::forms::impact_records::tes_race_kill_egt_data(e, crate::word_as(arg0)); registers arg0)
+        };
     }
 }
 
@@ -1204,7 +1208,7 @@ fn reload_3d(e: &mut Engine, process: u32, actor: u32, flags: u8, player: u32) {
         e.vcall(face_data, 0xd8, &args![u32::from(state), 1u32]);
     }
     if save_form != 0 {
-        e.call(SAVE_FORM_UPDATE, &args![save_form, actor]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0060_56f0, crate::forms::actor_inventory::rebuild_head(e, crate::word_as(save_form), crate::word_as(actor)); registers save_form, actor);
     }
     e.vcall(process, 0x580, &args![1u32, 1u32, 0u32]);
     if typed_call!(
@@ -1656,7 +1660,6 @@ fn point_length(e: &mut Engine, point: u32) -> f32 {
 const OBJECT_GROUP_TABLE: u32 = 0x0118_a838;
 const GROUP_LOADED: u32 = 0x0049_4710;
 const MODEL_LOADER: u32 = 0x011c_3b3c;
-const KF_FILE_LIST: u32 = 0x0044_7330;
 const REPARENT_WEAPON: u32 = 0x0092_3960;
 
 // Typed from 00923020
@@ -1714,9 +1717,19 @@ pub fn update_reparent_weapon(e: &mut Engine, this: Ptr, actor: u32) {
                         0x0057_15d0,
                         crate::refr_3d::set_3d::tes_object_refr_get_model(e, crate::word_as(actor))
                     );
-                    let list = e
-                        .call(KF_FILE_LIST, &args![loader, model, 1u32, 0u32, kind])
-                        .u32();
+                    let list = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0044_7330,
+                        crate::cell_refs::model_requests::model_loader_build_kf_file_list(
+                            e,
+                            crate::word_as(loader),
+                            crate::word_as(model),
+                            crate::word_as(1u32),
+                            crate::word_as(0u32),
+                            crate::word_as(kind)
+                        )
+                    ; words loader, model, 1u32, 0u32, kind))
+                    .u32();
                     let animation = e.mem.u32(process.wrapping_add(0x1c0));
                     typed_call!(
                         crate::animation::FAMILY,
@@ -1784,8 +1797,6 @@ const FLASH_REFERENCE: u32 = 0x1c;
 /// (`00716440`: the float at `011ac3a0`), the projectile's flash duration (`00507e10`) and the
 /// enable timer's reset (the float at `0101e2bc`).
 const SET_HIDDEN: u32 = 0x0045_0f90;
-const ADD_ADDON_NODES: u32 = 0x0057_8060;
-const REMOVE_ADDON_NODES: u32 = 0x0057_8170;
 const UPDATE_LIGHT: u32 = 0x009b_b8a0;
 const VATS_STATE: u32 = 0x011f_2250;
 const TIMER_RATE: u32 = 0x011a_c3a0;
@@ -1837,7 +1848,14 @@ pub fn flash_update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
     {
         let node = flash_node(e, flash);
         let root = e.vcall(node, 0x0c, &[]).u32();
-        e.call(ADD_ADDON_NODES, &args![root]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8060,
+            crate::cell_refs::scene_effects::tes_object_refr_add_master_particle_addon_nodes(
+                e,
+                crate::word_as(root)
+            )
+        ));
         e.mem.set_u8(flash.wrapping_add(FLASH_MPS_ENABLED), 1);
     }
     if e.mem.u8(flash.wrapping_add(FLASH_ENABLED)) == 0
@@ -1845,7 +1863,14 @@ pub fn flash_update(e: &mut Engine, this: Ptr, elapsed: f32, reference: Ptr) {
     {
         let node = flash_node(e, flash);
         let root = e.vcall(node, 0x0c, &[]).u32();
-        e.call(REMOVE_ADDON_NODES, &args![root]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8170,
+            crate::cell_refs::scene_effects::tes_object_refr_remove_master_particle_addon_nodes(
+                e,
+                crate::word_as(root)
+            )
+        ));
         e.mem.set_u8(flash.wrapping_add(FLASH_MPS_ENABLED), 0);
     }
     if e.mem.u8(flash.wrapping_add(FLASH_UPDATE_LIGHT)) != 0 {

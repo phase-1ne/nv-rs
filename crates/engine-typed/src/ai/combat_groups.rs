@@ -1217,8 +1217,24 @@ pub fn combat_state_destruct(e: &mut Engine, this: Ptr) {
         0x0099_a2a0,
         super::operations::combatstate_call_member_fill_bytes(e, crate::word_as(this))
     );
-    e.call(0x009a_03d0, &args![this, 0u32]);
-    e.call(0x009a_0470, &args![this, 0u32]);
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x009a_03d0,
+        crate::ai::combat_decisions::combat_state_clear_cover_location(
+            e,
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    ; words this, 0u32);
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x009a_0470,
+        crate::ai::combat_decisions::combat_state_clear_secondary_cover_location(
+            e,
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    ; words this, 0u32);
     engine_core::typed_call!(
         super::FAMILY,
         0x009a_0680,
@@ -1300,10 +1316,17 @@ pub fn combatstate_invoke_p_cover_location(e: &mut Engine, this: Ptr) {
     if (e.mem.u32(this.byte_add(P_COVER_LOCATION).addr()) != 0) && (target != 0) {
         let safe = e.with_stack(FRAME_BYTES, |e, scratch| {
             let cover = e.mem.u32(this.byte_add(P_COVER_LOCATION).addr());
-            let point = e
-                .call(0x005c_3420, &engine_core::args![cover + FIELD_14, scratch])
-                .ptr::<()>()
-                .addr();
+            let point = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::scripts::FAMILY,
+                0x005c_3420,
+                crate::scripts::quest_commands::copy_position_words(
+                    e,
+                    crate::word_as(cover + FIELD_14),
+                    crate::word_as(scratch)
+                )
+            ))
+            .ptr::<()>()
+            .addr();
             let cover = e.mem.u32(this.byte_add(P_COVER_LOCATION).addr());
             e.call(
                 0x0099_ccd0,
@@ -2574,16 +2597,18 @@ pub fn combat_procedure_attack_grenade_check_explosion(
     )
     .addr();
     let manager = e.mem.u32(COMBAT_MANAGER_POINTER);
-    if e.call(
+    if engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::ai::FAMILY,
         0x0099_2720,
-        &args![
-            manager,
-            attacker,
-            explosion,
-            point,
-            engine_core::x87::x87_quiet_bits(time.to_bits())
-        ],
-    )
+        crate::ai::combat_decisions::check_explosion(
+            e,
+            crate::word_as(manager),
+            crate::word_as(attacker),
+            crate::word_as(explosion),
+            crate::word_as(point),
+            crate::word_as(engine_core::x87::x87_quiet_bits(time.to_bits()))
+        )
+    ))
     .bool()
     {
         return true;
@@ -4516,7 +4541,11 @@ pub fn sand_box_actor_package_data_construct(e: &mut Engine, this: Ptr) -> Ptr {
         )
     );
     e.mem.set_u32(base, SANDBOX_ACTOR_PACKAGE_DATA_VTABLE);
-    e.call(0x009f_61b0, &args![base + FIELD_20]);
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x009f_61b0,
+        crate::ai::combat_coordination::construct_choice_array(e, crate::word_as(base + FIELD_20))
+    );
     e.mem.set_u32(base + FIELD_8, u32::MAX);
     e.mem.set_f32(base + FIELD_C, 0.0f32);
     e.mem.set_f32(base + FIELD_14, 0.0f32);
@@ -4663,8 +4692,7 @@ pub fn sand_box_actor_package_data_forget_target_and_pick_procedure(
             index = index.wrapping_add(1);
         }
     }
-    e.inline_helper()
-        .call(0x009f_4700, &args![this, actor, package]);
+    engine_core::typed_call!(crate::ai::FAMILY, 0x009f_4700, crate::ai::combat_coordination::choose_scored_procedure(e, crate::word_as(this), crate::word_as(actor), crate::word_as(package)); inline);
 }
 
 // Typed from 009f6460

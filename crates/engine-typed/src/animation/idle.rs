@@ -32,10 +32,6 @@ const MESHES_FOLDER: u32 = 0x0101_dccc;
 const VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
 const NI_POINTER_DEFAULT_CONSTRUCT: u32 = 0x0066_94e0;
 const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
-/// `ModelLoader::LoadKF` (`004471c0`), the idle path (`00445200`), `DropModel` (`0045a5e0`),
-/// `DropIdle` (`004454d0`), and the KF model's add-ref (`0043be10`).
-const MODEL_LOADER_LOAD_KF: u32 = 0x0044_71c0;
-const MODEL_LOADER_LOAD_IDLE_KF: u32 = 0x0044_5200;
 /// The data handler (`011c3f2c`) and `TESIdleForm::GetAnimObject(index)` (`0046fd50`).
 const DATA_HANDLER: u32 = 0x011c_3f2c;
 /// `LoadAndAttachAddOn(anim object, its +0x18 node, -1, actor, 0)` (`004aeed0`).
@@ -151,12 +147,19 @@ pub fn anim_idle_constructor(
         let loader = e.global::<u32>(0x011c_3b3c);
         let text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, path.addr()));
         if load_kf == 0 {
-            let kf = e
-                .call(
-                    MODEL_LOADER_LOAD_IDLE_KF,
-                    &args![loader, text, a, 0u32, actor],
+            let kf = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_5200,
+                crate::cell_refs::model_requests::queue_idle_animation(
+                    e,
+                    crate::word_as(loader),
+                    crate::word_as(text),
+                    crate::word_as(a),
+                    crate::word_as(0u32),
+                    crate::word_as(actor)
                 )
-                .u32();
+            ))
+            .u32();
             typed_call!(
                 crate::cell_refs::FAMILY,
                 0x0044_b070,
@@ -167,7 +170,12 @@ pub fn anim_idle_constructor(
                 )
             );
         } else {
-            let kf = e.call(MODEL_LOADER_LOAD_KF, &args![loader, text]).u32();
+            let kf = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_71c0,
+                crate::cell_refs::model_requests::model_loader_load_kf(e, Ptr::new(loader), text)
+            )
+            .addr();
             typed_call!(
                 crate::cell_refs::FAMILY,
                 0x0044_b070,

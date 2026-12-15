@@ -91,7 +91,6 @@ const TWO_FLOAT: u32 = 0x0101_62c0;
 
 // Callees and data of the clicked, repaired and entered menu.
 const PLAY_MENU_SOUND: u32 = 0x0071_7280;
-const UPDATE_INVENTORY_MENU: u32 = 0x0078_2a90;
 /// The audio object (`BSAudio::GetInstance`), the sound lookup and play.
 const AUDIO_OBJECT: u32 = 0x011f_6d98;
 const GET_SOUND_HANDLE_BY_NAME: u32 = 0x00ad_7550;
@@ -111,7 +110,6 @@ const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 const PIPBOY_MOVE_KNOB: u32 = 0x007f_8610;
 const KNOB_INDEX: u32 = 0x011d_a7d8;
 const GET_REPAIR_ITEM_GROUP: u32 = 0x004d_4bd0;
-const ROUND_NEAREST: u32 = 0x0047_6b20;
 const VALUE_ADD_ACTION_TILE: u32 = 0x00a0_9130;
 const VALUE_ADD_ACTION_FLOAT: u32 = 0x00a0_9080;
 const VALUE_CALCULATE: u32 = 0x00a0_9410;
@@ -799,7 +797,7 @@ pub fn repair_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     ) {
         let player = e.global::<u32>(PLAYER);
         e.vcall(player, 0x3c4, &args![]);
-        e.call(UPDATE_INVENTORY_MENU, &args![]);
+        engine_core::typed_call!(crate::interface::FAMILY, 0x0078_2a90, crate::interface::inventory_dialog::inventory_menu_update_inventory_menu(e); registers );
     }
 }
 
@@ -1841,7 +1839,7 @@ fn update_entry(e: &mut Engine, node: u32) {
                 crate::word_as(1u32)
             )
         )));
-        let rounded = x87_store32(e.call(ROUND_NEAREST, &args![x87_quiet_bits(health)]).f64());
+        let rounded = x87_store32({ let arg0 = x87_quiet_bits(health); engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6b20, crate::forms::impact_records::round_health_up(e, crate::word_as(arg0)); registers arg0) }.f64());
         let extra = first_extra_list_of_node(e, node);
         let has_mods = extra != 0
             && typed_call!(

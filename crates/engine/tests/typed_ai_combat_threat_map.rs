@@ -897,6 +897,7 @@ fn threat_linear_velocity_all_paths() {
         let out = dirty(e, 12);
         vec![threat, out]
     })
+    .goes_by_address(&[0x004b_5260])
     .goes_by_address(&[0x0043_5e00, 0x0056_0d50])
     .run()
     .assert_same();

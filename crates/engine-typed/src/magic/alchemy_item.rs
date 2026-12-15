@@ -89,13 +89,11 @@ const TAG_DATA: u32 = 0x4154_4144;
 /// `TESScriptableForm::Save`, `BGSDestructibleObjectForm::Save`, `BGSPickupPutdownSounds::Save`,
 /// `BGSEquipType::Save`.
 const SCRIPT_SAVE: u32 = 0x0048_cca0;
-const DESTRUCTIBLE_SAVE: u32 = 0x0047_7f20;
 /// The `MagicItem` slot of the chunk tag (`GetChunkID`) and of the data block (`GetData`).
 const SLOT_CHUNK_ID: u32 = 0x24;
 const SLOT_DATA: u32 = 0x28;
 /// The form's slot of its editor id.
 const SLOT_EDITOR_ID: u32 = 0x130;
-const DESTRUCTIBLE_INIT: u32 = 0x0047_8be0;
 const MODEL_INIT: u32 = 0x0048_aa80;
 const SOUNDS_INIT: u32 = 0x0047_b6a0;
 /// `__RTDynamicCast` (cdecl: object, offset, from, to, is a reference) and the type descriptors it
@@ -111,13 +109,11 @@ pub(super) const TYPE_ALCHEMY_ITEM: u32 = 0x0118_30cc;
 const LOG: u32 = 0x005b_5e40;
 const MISSING_ADDICTION_ITEM: u32 = 0x0101_1dd0;
 const MISSING_CONSUMPTION_SOUND: u32 = 0x0101_1d80;
-const READ_CHUNK: u32 = 0x0047_2890;
 /// The components' chunk loads (cdecl: component, file): model, texture, message icon,
 /// destructible data; the texture swap list's unpack (thiscall: buffer, size, form version); a
 /// component's store of a form id (`006ecd40`, thiscall).
 const MODEL_LOAD: u32 = 0x0048_92d0;
 const TEXTURE_LOAD: u32 = 0x0048_e3d0;
-const DESTRUCTIBLE_LOAD: u32 = 0x0047_81e0;
 const UNPACK_TEXTURE_SWAP: u32 = 0x0048_a7b0;
 /// The components' offsets from the `MagicItem` subobject: model, icon, message icon, script,
 /// equip type, destructible data, pickup and putdown sounds.
@@ -253,7 +249,10 @@ pub fn save_components(e: &mut Engine, this: u32) {
         )
     );
     e.call(SCRIPT_SAVE, &args![this.wrapping_add(SCRIPT)]);
-    e.call(DESTRUCTIBLE_SAVE, &args![this.wrapping_add(DESTRUCTIBLE)]);
+    {
+        let arg0 = this.wrapping_add(DESTRUCTIBLE);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_7f20, crate::forms::impact_records::bgs_destructible_object_form_save(e, crate::word_as(arg0)); registers arg0)
+    };
     typed_call!(
         crate::forms::FAMILY,
         0x0047_b560,
@@ -406,7 +405,11 @@ pub fn init_item(e: &mut Engine, this: Ptr<AlchemyItem>) {
             crate::word_as(this)
         )
     );
-    e.call(DESTRUCTIBLE_INIT, &args![at(DESTRUCTIBLE), this]);
+    {
+        let arg0 = at(DESTRUCTIBLE);
+        let arg1 = this;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_8be0, crate::forms::impact_records::bgs_destructible_object_form_init_item(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     e.call(MODEL_INIT, &args![at(MODEL), this]);
     typed_call!(
         crate::magic::FAMILY,
@@ -470,7 +473,7 @@ pub fn load_chunk(e: &mut Engine, this: u32, file: Ptr<TESFile>, chunk: u32) {
                 crate::forms::records::get_tes_file_m_actual_chunk_size(e, crate::word_as(file))
             );
             e.with_stack(size.wrapping_add(15) & !15, |e, buffer| {
-                e.call(READ_CHUNK, &args![file, buffer, size]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(size)); registers file, buffer, size);
                 let version = typed_call!(FAMILY, 0x0040_3570, form_version(e, file));
                 e.call(
                     UNPACK_TEXTURE_SWAP,
@@ -514,10 +517,11 @@ pub fn load_chunk(e: &mut Engine, this: u32, file: Ptr<TESFile>, chunk: u32) {
             );
         }
         TAG_DEST | TAG_DSTD => {
-            e.call(
-                DESTRUCTIBLE_LOAD,
-                &args![component(this, DESTRUCTIBLE), file],
-            );
+            {
+                let arg0 = component(this, DESTRUCTIBLE);
+                let arg1 = file;
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0047_81e0, crate::forms::impact_records::bgs_destructible_object_form_load_chunk(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+            };
         }
         TAG_ETYP => {
             let id = chunk_word(e, file.addr());

@@ -85,6 +85,11 @@ const HITS: u32 = 24;
 
 /// The other families' typed callees, by address in these tests (stand-ins).
 const BY_ADDRESS: &[u32] = &[
+    0x00c7_8090,
+    0x00c7_5910,
+    0x00c7_59f0,
+    0x00c7_b6a0,
+    0x00c7_5580,
     0x0041_ce50,
     0x0047_eb90,
     0x0049_bdc0,
@@ -230,7 +235,6 @@ fn stand_ins(e: &mut Engine) {
         0x0045_8e20 => NOTHING, 0x0047_eb90 => NOTHING, 0x0049_bdc0 => NOTHING,
         0x0056_1500 => NOTHING, 0x0059_ce80 => NOTHING, 0x005b_a130 => NOTHING,
         0x0081_9a70 => NOTHING,
-        0x0097_f820 => NOTHING,
         0x004a_0c90 => NOTHING, 0x004a_39f0 => NOTHING, 0x004a_3a70 => NOTHING,
         0x004a_3bc0 => NOTHING, 0x004a_3c20 => NOTHING, 0x004a_3da0 => NOTHING,
         0x004a_3eb0 => NOTHING, 0x004a_3f70 => NOTHING, 0x00ba_8ab0 => NOTHING,
@@ -691,7 +695,8 @@ fn actor_p6_followers_and_packages() {
     ))
     .control_words(&[OTHER_THREADS])
     .on_world(&[Input::Flag, Input::Flag], |e, w, case| {
-        let speaker = e.mem.alloc(0x10);
+        let speaker = e.mem.alloc(super::COMBAT_CONTROLLER_BYTES);
+        super::combat_controller_with_state(e, speaker);
         answer(
             e,
             w.actor,
@@ -1109,7 +1114,7 @@ fn actor_p6_vats_rays() {
             vec![w.actor, 0x0bad_0001, case.word(4)]
         },
     )
-    .goes_by_address(&[0x004a_3f70])
+    .goes_by_address(&[0x004a_3f70, 0x004b_3890])
     .goes_by_address(&[0x0043_9f50])
     .run()
     .assert_same();
@@ -1173,7 +1178,7 @@ fn actor_p6_vats_rays() {
             ]
         },
     )
-    .goes_by_address(&[0x004a_3f70])
+    .goes_by_address(&[0x004a_3f70, 0x004b_3890])
     .goes_by_address(&[0x0043_9f50])
     .run()
     .assert_same();

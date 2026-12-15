@@ -136,6 +136,7 @@ fn actor_p3_kill_and_resurrect() {
         actor_p3::actor_kill(Ptr<Actor>, Ptr<Actor>, f32)
     ))
     .in_world(0x0089_d900, &[Arg::This, Arg::Ptr, Arg::Float])
+    .goes_by_address(&[0x0055_32a0])
     .run()
     .assert_same();
     Diff::new(entry!(0x0089_f580, actor_p3::fn_0089f580(Ptr<Actor>)))
@@ -215,6 +216,7 @@ fn actor_p3_kill_and_resurrect() {
 #[test]
 fn actor_p3_combat_state() {
     Diff::new(entry!(0x008a_05f0, actor_p3::fn_008a05f0(Ptr<Actor>)))
+        .goes_by_address(&[0x006a_7ad0, 0x0084_54f0])
         .in_world(0x008a_05f0, &[Arg::This])
         .control_words(&[MAIN_THREAD])
         .run()
@@ -225,17 +227,19 @@ fn actor_p3_combat_state() {
     ))
     .in_world(0x008a_0680, &[Arg::This, Arg::Word, Arg::Word])
     .control_words(&[MAIN_THREAD])
-    .goes_by_address(&[0x0043_5de0, 0x006d_bde0])
+    .goes_by_address(&[0x0043_5de0, 0x006d_bde0, 0x006a_7ad0, 0x0084_54f0])
     .run()
     .assert_same();
     Diff::new(entry!(
         0x008a_06c0,
         actor_p3::actor_stop_combat(Ptr<Actor>, Ptr<Actor>)
     ))
+    .goes_by_address(&[0x006a_7ad0, 0x0084_54f0])
     .in_world(0x008a_06c0, &[Arg::This, Arg::Ptr])
     .run()
     .assert_same();
     Diff::new(entry!(0x008a_08c0, actor_p3::fn_008a08c0(Ptr) -> u8))
+        .goes_by_address(&[0x006a_7ad0, 0x0084_54f0])
         .in_world(0x008a_08c0, &[Arg::Ptr])
         .control_words(&[MAIN_THREAD])
         .run()
@@ -244,6 +248,7 @@ fn actor_p3_combat_state() {
         0x008a_08e0,
         actor_p3::actor_clear_in_combat(Ptr<Actor>, u8)
     ))
+    .goes_by_address(&[0x006a_7ad0, 0x0084_54f0])
     .in_world(0x008a_08e0, &[Arg::This, Arg::Byte])
     .control_words(&[MAIN_THREAD])
     .run()
@@ -252,6 +257,7 @@ fn actor_p3_combat_state() {
         0x008a_0960,
         actor_p3::actor_restore_full_health_and_conditions(Ptr<Actor>)
     ))
+    .goes_by_address(&[0x006a_7ad0, 0x0084_54f0])
     .in_world(0x008a_0960, &[Arg::This])
     .run()
     .assert_same();
@@ -274,6 +280,7 @@ fn actor_p3_life_state() {
     Diff::new(entry!(0x008a_1a40, actor_p3::fn_008a1a40(Ptr<Actor>, u32)))
         .in_world(0x008a_1a40, &[Arg::This, Arg::Word])
         .control_words(&[MAIN_THREAD])
+        .goes_by_address(&[0x0057_b520])
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -282,6 +289,7 @@ fn actor_p3_life_state() {
     ))
     .in_world(0x008a_1a70, &[Arg::This])
     .control_words(&[MAIN_THREAD])
+    .goes_by_address(&[0x0057_b520, 0x00c8_03a0, 0x00c8_0ce0])
     .run()
     .assert_same();
     Diff::new(entry!(

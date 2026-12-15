@@ -136,7 +136,6 @@ const POINT_SUBTRACT: u32 = 0x0043_9ef0;
 const MINUS_ONE: u32 = 0x0101_2054;
 const TWO_FLOAT: u32 = 0x0101_62c0;
 /// `00525340` (unnamed, `tesobjectweap`): `cdecl`, one word; normalizes the point.
-const NORMALIZE: u32 = 0x0052_5340;
 /// `00621a90` (unnamed) then `00460140` (`thiscall`, returns `this + 0x10`).
 const CONTACT_SHAPE: u32 = 0x0062_1a90;
 /// `00624020` (unnamed): `thiscall`; a collidable's word.
@@ -148,7 +147,6 @@ const RAY_CONSTRUCT: u32 = 0x004a_3c20;
 /// a rotation matrix.
 const MATRIX_ROTATION: u32 = 0x004a_0c90;
 /// `NiMatrix3::MakeXRotation` (`00524ac0`, Xbox PDB): `thiscall`, one float (`RET 4`).
-const MAKE_X_ROTATION: u32 = 0x0052_4ac0;
 /// `NiMatrix3::operator*` (`0043f8d0`, engine map `NiMatrix3::operatorP`): `thiscall`,
 /// two words (`RET 8`).
 const MATRIX_MULTIPLY: u32 = 0x0043_f8d0;
@@ -167,8 +165,6 @@ const FLOAT_MAX: u32 = 0x0101_6970;
 const DEBUG_SETTING: u32 = 0x011f_20ec;
 /// `00632ce0` (unnamed): `thiscall`; whether the ray hit.
 const RAY_HIT: u32 = 0x0063_2ce0;
-/// `004b3890` (unnamed, `globalfunc`): `cdecl`, five words; a debug line object.
-const DEBUG_LINE: u32 = 0x004b_3890;
 /// The `Setting` at `0x011f210c` (the line's time) and `TES::AddTempDebugObject`
 /// (`00458e20`, Xbox PDB, `RET 8`) on the object at `0x011dea10`.
 const DEBUG_TIME_SETTING: u32 = 0x011f_210c;
@@ -234,7 +230,7 @@ pub fn ray_test(e: &mut Engine, this: Ptr) -> bool {
             0x0093_1d70,
             super::movement::looking(e, crate::word_as(this))
         );
-        e.call(MAKE_X_ROTATION, &args![looking, x87_store32(look)]);
+        { let arg0 = looking; let arg1 = x87_store32(look); engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) };
         let product = e
             .call(MATRIX_MULTIPLY, &args![rotation, at(0x154), looking])
             .u32();
@@ -515,9 +511,7 @@ pub fn ray_test(e: &mut Engine, this: Ptr) -> bool {
                 let words = e.mem.bytes(color, 0x10);
                 let kept = at(0x530);
                 e.mem.write(kept, &words);
-                let line = e
-                    .call(DEBUG_LINE, &args![position, kept, ray_end, kept, 1u32])
-                    .u32();
+                let line = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3890, crate::forms::impact_records::build_segment(e, crate::word_as(position), crate::word_as(kept), crate::word_as(ray_end), crate::word_as(kept), crate::word_as(1u32)); words position, kept, ray_end, kept, 1u32)).u32();
                 let time = typed_call!(
                     crate::game_update::FAMILY,
                     0x0040_3e20,
@@ -1431,8 +1425,8 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
                 crate::word_as(minus_one)
             )
         );
-        e.call(NORMALIZE, &args![reflected]);
-        e.call(NORMALIZE, &args![impact + 0x10]);
+        { let arg0 = reflected; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
+        { let arg0 = impact + 0x10; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let dot = x87_store32(f64::from(typed_call!(
             leaf::FAMILY,
             0x004b_6190,

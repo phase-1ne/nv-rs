@@ -3926,8 +3926,9 @@ pub fn forenderedmenu_forward_to_member_pointer_set(e: &mut Engine, this: Ptr, t
 
 // Typed from 007fe910
 pub fn forenderedmenuracesex_forward(e: &mut Engine, this: Ptr, argument: u32) {
-    const FORENDEREDMENURACESEX_FORWARD_TARGET: u32 = 0x007a_f180;
-    e.call(FORENDEREDMENURACESEX_FORWARD_TARGET, &args![this, argument]);
+    engine_core::abi::RetVal::into_ret(
+        engine_core::typed_call!(crate::interface::FAMILY, 0x007a_f180, crate::interface::character_menus::race_sex_menu_set_active_list(e, crate::word_as(this), crate::word_as(argument)); words this, argument),
+    );
 }
 
 // Typed from 007fe930
@@ -4002,17 +4003,12 @@ pub fn magic_shader_hit_effect_init_load_game_ov2(e: &mut Engine, this: Ptr, buf
 
 // Typed from 008264b0
 pub fn paralysis_effect_finish(e: &mut Engine, this: Ptr) {
-    const PARALYSIS_EFFECT_FINISH_TARGET: u32 = 0x0082_c810;
-    e.call(PARALYSIS_EFFECT_FINISH_TARGET, &args![this]);
+    engine_core::typed_call!(crate::magic::FAMILY, 0x0082c810, crate::magic::effect_updates::value_modifier_effect_finish(e, crate::word_as(this)); registers this);
 }
 
 // Typed from 00826550
 pub fn paralysis_effect_finish_init_load_game(e: &mut Engine, this: Ptr, actor: Ptr) {
-    const PARALYSIS_EFFECT_FINISH_INIT_LOAD_GAME_TARGET: u32 = 0x0082_cd10;
-    e.call(
-        PARALYSIS_EFFECT_FINISH_INIT_LOAD_GAME_TARGET,
-        &args![this, actor],
-    );
+    engine_core::typed_call!(crate::magic::FAMILY, 0x0082cd10, crate::magic::effect_updates::value_modifier_effect_finish_init_load_game(e, crate::word_as(this), crate::word_as(actor)); registers this, actor);
 }
 
 // Typed from 00829b90
@@ -4352,10 +4348,10 @@ pub fn highprocess_forward_to_member(e: &mut Engine, this: Ptr) {
 
 // Typed from 008e0ad0
 pub fn highprocess_forward_2(e: &mut Engine, this: Ptr, actor: Ptr, value: f32) {
-    const HIGHPROCESS_FORWARD_2_TARGET: u32 = 0x008f_31d0;
-    e.call(
-        HIGHPROCESS_FORWARD_2_TARGET,
-        &args![this, actor, value, 1u32],
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x008f_31d0,
+        crate::ai::active_process::follow_one_hour(e, this.cast(), actor, value.to_bits(), 1)
     );
 }
 
@@ -4511,14 +4507,20 @@ pub fn middlehighprocess_forward_to_member_controller_set_value_450(
 
 // Typed from 00937b30
 pub fn modifierlist_forward(e: &mut Engine, this: Ptr) {
-    const MODIFIERLIST_FORWARD_TARGET: u32 = 0x0093_70b0;
-    e.call(MODIFIERLIST_FORWARD_TARGET, &args![this]);
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0093_70b0,
+        crate::ai::combat_decisions::modifier_list_delete_all_modifiers(e, crate::word_as(this))
+    );
 }
 
 // Typed from 00937d50
 pub fn forward_18(e: &mut Engine, this: Ptr, _unused_1: u32) {
-    const FORWARD_18_TARGET: u32 = 0x0093_70b0;
-    e.call(FORWARD_18_TARGET, &args![this]);
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0093_70b0,
+        crate::ai::combat_decisions::modifier_list_delete_all_modifiers(e, crate::word_as(this))
+    );
 }
 
 // Typed from 00938160
@@ -5653,8 +5655,11 @@ pub fn bs_attach_points_is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> u8 {
 
 // Typed from 00c657f0
 pub fn forward_37(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
-    const FORWARD_37_TARGET: u32 = 0x00c6_ba30;
-    e.call(FORWARD_37_TARGET, &args![this, first, second]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_ba30,
+        crate::havok::shape_resources::copy_collision_members(e, this.cast(), first.cast(), second)
+    );
 }
 
 // Typed from 00c66240
@@ -6384,10 +6389,17 @@ pub fn hka_skeleton_utils_transform_local_pose_to_model_pose(
     out: u32,
 ) {
     const IDENTITY_TRANSFORM: u32 = 0x0126_8700;
-    const HKA_SKELETON_UTILS_TRANSFORM_LOCAL_POSE_TO_MODEL_POSE_TARGET: u32 = 0x00cd_dad0;
-    e.call(
-        HKA_SKELETON_UTILS_TRANSFORM_LOCAL_POSE_TO_MODEL_POSE_TARGET,
-        &args![count, parents, IDENTITY_TRANSFORM, local, out],
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cd_dad0,
+        crate::havok::animation_tracks::hka_skeleton_utils_transform_local_pose_to_world_pose(
+            e,
+            count,
+            parents,
+            IDENTITY_TRANSFORM,
+            local,
+            out
+        )
     );
 }
 
@@ -6400,10 +6412,17 @@ pub fn hka_skeleton_utils_transform_model_pose_to_local_pose(
     out: u32,
 ) {
     const IDENTITY_TRANSFORM: u32 = 0x0126_8700;
-    const HKA_SKELETON_UTILS_TRANSFORM_MODEL_POSE_TO_LOCAL_POSE_TARGET: u32 = 0x00cd_dd20;
-    e.call(
-        HKA_SKELETON_UTILS_TRANSFORM_MODEL_POSE_TO_LOCAL_POSE_TARGET,
-        &args![count, parents, IDENTITY_TRANSFORM, model, out],
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cd_dd20,
+        crate::havok::animation_tracks::hka_skeleton_utils_transform_world_pose_to_local_pose(
+            e,
+            count,
+            parents,
+            IDENTITY_TRANSFORM,
+            model,
+            out
+        )
     );
 }
 
@@ -6463,10 +6482,14 @@ pub fn hkpsimulation_forward_invalidate_tim_in_agent(
     info: u32,
     _unused_output: u32,
 ) {
-    const HKPSIMULATION_FORWARD_INVALIDATE_TIM_IN_AGENT_TARGET: u32 = 0x00cf_dbe0;
-    e.call(
-        HKPSIMULATION_FORWARD_INVALIDATE_TIM_IN_AGENT_TARGET,
-        &args![entry, info],
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cf_dbe0,
+        crate::havok::collision_manifolds::hk_agent_nn_machine_invalidate_tim_in_agent(
+            e,
+            Ptr::new(entry),
+            Ptr::new(info)
+        )
     );
 }
 

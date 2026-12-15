@@ -4220,7 +4220,12 @@ pub fn fn_0099d030(
         e.call(0x006d_3100, &args![request, cover]);
         e.call(0x006d_61e0, &args![request, flags]);
         e.call(0x0070_5b10, &args![request, kind]);
-        let found = fn_0099d480(e, request, f32::from_bits(x87_quiet_bits(search_radius)), 0);
+        let found = e
+            .call(
+                0x0099d480,
+                &args![request, f32::from_bits(x87_quiet_bits(search_radius)), 0],
+            )
+            .bool();
         e.mem.set_u8(local(0x131), u8::from(found));
         if found {
             let result = e.call(0x0063_77e0, &args![request]).u32();
@@ -7256,8 +7261,11 @@ pub fn fn_0099f6d0(e: &mut Engine, this: Ptr<CombatState>) -> bool {
         e.call(0x0048_3710, &args![PICKUP_SEARCH_OBJECT_011F1A60]);
         let found = search.best != 0;
         if found {
-            combat_state_set_combat_item(e, this, 3, search.container, search.container_ammo);
-            combat_state_set_combat_item(e, this, 4, search.best, search.best_form);
+            e.call(
+                0x009a06c0,
+                &args![this, 3, search.container, search.container_ammo],
+            );
+            e.call(0x009a06c0, &args![this, 4, search.best, search.best_form]);
         }
         e.call(0x0093_e510, &args![iterator]);
         found

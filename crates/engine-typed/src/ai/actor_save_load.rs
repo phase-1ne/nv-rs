@@ -104,10 +104,6 @@ const VERSION_7B_FIELDS: [(u32, u32); 1] = [(0x118, 1)];
 /// `MobileObject`'s parts: the save size, save, load, revert, init load and finish init load.
 /// `MobileObject`'s process level for a new process (a fix may override it).
 const MOBILE_PROCESS_LEVEL: u32 = 0x0093_34b0;
-/// `ModifierList`'s save size, save, load and revert.
-const MODIFIER_SAVE_SIZE: u32 = 0x0093_7ab0;
-const MODIFIER_SAVE_GAME: u32 = 0x0093_78d0;
-const MODIFIER_LOAD_GAME: u32 = 0x0093_79c0;
 /// The save/load game's form id writer and reader.
 /// The form list's count, its add, its head's removal and the removal after a node.
 const LIST_COUNT: u32 = 0x005a_e380;
@@ -116,12 +112,8 @@ const NPC_WORN_ITEMS: u32 = 0x0060_47c0;
 const CREATURE_WORN_ITEMS: u32 = 0x005f_9e00;
 /// The life state's resets: the dead actor's and the ragdoll's.
 const NODE_RELEASE: u32 = 0x004d_ef90;
-const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 const NEW_PROCESS_SIZE: u32 = 0xb4;
-/// The finish init load's effect: its item, its model path's length, the clone, the parent world
-/// space (`TESWorldSpace::GetParentWorldSimple`), the byte at `011dea2a` that holds the light back
-/// and the light.
-const EFFECT_ITEM: u32 = 0x0040_a300;
+
 const NEW_LIGHT_SIZE: u32 = 0x1c;
 const TYPE_ACTIVE_EFFECT: u32 = 0x011a_0d1c;
 const TYPE_REANIMATE_EFFECT: u32 = 0x011a_146c;
@@ -356,12 +348,15 @@ pub fn save_size_old(e: &mut Engine, this: Ptr, flags: u32) -> u16 {
         size = size.wrapping_add(4);
     }
     if current_version(e) >= 0x44 && flags & SAVES_MODIFIERS != 0 {
-        let modifiers = e
-            .call(
-                MODIFIER_SAVE_SIZE,
-                &args![this.addr().wrapping_add(MODIFIERS)],
+        let modifiers = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0093_7ab0,
+            crate::ai::combat_decisions::modifier_list_get_save_size(
+                e,
+                crate::word_as(this.addr().wrapping_add(MODIFIERS))
             )
-            .u16();
+        ))
+        .u16();
         size = size.wrapping_add(modifiers);
     }
     for (version, bytes) in [
@@ -491,9 +486,13 @@ pub fn save_game_old(e: &mut Engine, this: Ptr, flags: u32) {
             }
         }
         if current_version(e) >= 0x44 && flags & SAVES_MODIFIERS != 0 {
-            e.call(
-                MODIFIER_SAVE_GAME,
-                &args![this.addr().wrapping_add(MODIFIERS)],
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0093_78d0,
+                crate::ai::combat_decisions::modifier_list_save_game(
+                    e,
+                    crate::word_as(this.addr().wrapping_add(MODIFIERS))
+                )
             );
         }
         if current_version(e) >= 0x45 {
@@ -734,9 +733,13 @@ pub fn load_game_old(e: &mut Engine, this: Ptr, flags: u32, extra_flags: u32) {
             e.mem.set_u32(this.addr().wrapping_add(0x148), form);
         }
         if current_version(e) >= 0x44 && flags & SAVES_MODIFIERS != 0 {
-            e.call(
-                MODIFIER_LOAD_GAME,
-                &args![this.addr().wrapping_add(MODIFIERS)],
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0093_79c0,
+                crate::ai::combat_decisions::modifier_list_load_game(
+                    e,
+                    crate::word_as(this.addr().wrapping_add(MODIFIERS))
+                )
             );
         }
         if current_version(e) >= 0x45 {
@@ -1157,7 +1160,16 @@ fn return_to_cell(e: &mut Engine, this: Ptr) {
         0x0045_34f0,
         dispatch::refs::nothing_2(e, save_load, 0)
     );
-    e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     let save_load = save_load_game(e);
     typed_call!(
         dispatch::FAMILY,
@@ -1260,7 +1272,7 @@ pub fn finish_init_load_game(e: &mut Engine, this: Ptr, first: u32, second: u32)
 /// [`finish_init_load_game`]'s effect clone and light.
 fn attach_effect(e: &mut Engine, this: Ptr, holder: u32) {
     let held = e.vcall(holder, 0x34, &[]).u32();
-    let effect = e.call(EFFECT_ITEM, &args![held, 0u32]).u32();
+    let effect = engine_core::typed_call!(crate::magic::FAMILY, 0x0040a300, crate::magic::effect_updates::magic_item_get_av_effect(e, crate::word_as(held), crate::word_as(0u32)); registers held, 0u32).u32();
     if effect == 0
         || typed_call!(
             crate::forms::FAMILY,

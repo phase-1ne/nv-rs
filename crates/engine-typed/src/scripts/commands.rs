@@ -39,14 +39,11 @@ const RTTI_TES_VALUE_FORM: u32 = 0x0118_6b6c;
 
 /// `thiscall` on a reference: the name of the reference (the full name of its base form).
 const GET_REFERENCE_NAME: u32 = 0x0055_d520;
-/// `ModelLoader::FindModel` (Xbox PDB), `thiscall` on the model loader (`path, key slot`): `AL`.
-const MODEL_LOADER_FIND_MODEL: u32 = 0x0044_72a0;
 
 /// `cdecl` (`p, q, r, s, v`), result in `ST0`: `((v - r) / (s - r)) * (q - p) + p`.
 const LERP: u32 = 0x004b_3ab0;
 
 /// `ImageSpaceModifierInstanceForm::Trigger` (Xbox PDB), `cdecl` (`modifier, strength, 0`).
-const IMAGE_SPACE_MODIFIER_TRIGGER: u32 = 0x0052_99a0;
 /// `thiscall` on a reference, no arguments (`0055f970`): unloads its 3D.
 const REFERENCE_UNLOAD_3D: u32 = 0x0055_f970;
 /// `cdecl` (`owner, 0x1156, reference, double`).
@@ -283,7 +280,7 @@ fn actor_of(e: &mut Engine, object: u32) -> u32 {
 
 /// Calls a condition function with the command's `thisObj`, `argument`, 0 and the result double:
 /// its `AL`.
-fn call_condition(e: &mut Engine, function: u32, a: ScriptArgs, argument: u32) -> bool {
+pub(super) fn call_condition(e: &mut Engine, function: u32, a: ScriptArgs, argument: u32) -> bool {
     e.call(function, &args![a.this_obj, argument, 0u32, a.result])
         .bool()
 }
@@ -415,9 +412,17 @@ pub fn script_preload_magic_effect(e: &mut Engine, a: ScriptArgs) -> bool {
         );
         let loader = e.global::<u32>(MODEL_LOADER);
         let path = e.vcall(model, MODEL_PATH_SLOT, &args![]).u32();
-        if !e
-            .call(MODEL_LOADER_FIND_MODEL, &args![loader, path, key])
-            .bool()
+        if !engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_72a0,
+            crate::cell_refs::model_requests::model_loader_find_model(
+                e,
+                crate::word_as(loader),
+                crate::word_as(path),
+                crate::word_as(key)
+            )
+        ))
+        .bool()
         {
             let path = e.vcall(model, MODEL_PATH_SLOT, &args![]).u32();
             typed_call!(
@@ -634,10 +639,16 @@ pub fn script_trigger_hit_shader_function(e: &mut Engine, a: ScriptArgs) -> bool
     };
     // By address, as the exe calls it (`005d2845`): JIP LN NVSE replaces the function (G123).
     let modifier = e.call(0x005d_2860, &args![]).u32();
-    e.call(
-        IMAGE_SPACE_MODIFIER_TRIGGER,
-        &args![modifier, f32::from_bits(strength), 0u32],
-    );
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0052_99a0,
+        crate::cell_refs::scene_effects::form_trigger(
+            e,
+            crate::word_as(modifier),
+            crate::word_as(f32::from_bits(strength)),
+            crate::word_as(0u32)
+        )
+    ));
     true
 }
 

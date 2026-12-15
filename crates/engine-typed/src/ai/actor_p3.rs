@@ -65,7 +65,6 @@ const GET_INVENTORY_ITEM: u32 = 0x004d_0650;
 /// `GarbageCollector::Add` (cdecl).
 const GARBAGE_COLLECTOR_ADD: u32 = 0x0086_7f90;
 /// `TESObjectCELL::RemoveReference`.
-const CELL_REMOVE_REFERENCE: u32 = 0x0054_ca90;
 /// `TESObjectWEAP::GetCurrentAmmo`.
 const WEAPON_GET_CURRENT_AMMO: u32 = 0x0052_5980;
 /// `TESObjectWEAP::GetAmmoRegenRate` (returns a `float` in ST0).
@@ -316,7 +315,15 @@ pub fn actor_remove_picked_up_object_from_world(e: &mut Engine, refr: Ptr, delet
         e.vcall(refr.addr(), 0x1c0, &args![]);
         e.call(GARBAGE_COLLECTOR_ADD, &args![refr]);
         if !cell.is_null() {
-            e.call(CELL_REMOVE_REFERENCE, &args![cell, refr]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_ca90,
+                crate::cell_refs::scene_effects::tes_object_cell_remove_reference(
+                    e,
+                    crate::word_as(cell),
+                    crate::word_as(refr)
+                )
+            );
         }
     }
 }
@@ -371,7 +378,6 @@ pub fn actor_get_health_percentage(e: &mut Engine, this: Ptr<Actor>) -> f32 {
 /// `TESObjectREFR::GetOwner` (Ghidra name of `00567790`): the owner form of
 /// a reference, or 0.
 /// `TESObjectREFR::IsAnOwner` (actor, flag).
-const REFR_IS_AN_OWNER: u32 = 0x0057_85e0;
 /// `TESObjectREFR::GetRefPersists`.
 /// The pickup worker (reference, count, flag, zero) the pickup functions call
 /// on the actor.
@@ -511,7 +517,19 @@ pub fn fn_00891e00(e: &mut Engine, this: Ptr<Actor>, refr: Ptr, count: u32, flag
             0x0056_7790,
             crate::cell_refs::refr_ownership::owner(e, crate::word_as(refr))
         );
-        if owner != 0 && !e.call(REFR_IS_AN_OWNER, &args![refr, this, 1u32]).bool() {
+        if owner != 0
+            && !engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0057_85e0,
+                crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                    e,
+                    crate::word_as(refr),
+                    crate::word_as(this),
+                    crate::word_as(1u32)
+                )
+            ))
+            .bool()
+        {
             let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this))
                 .into_ret()
                 .ptr::<()>();
@@ -795,8 +813,6 @@ const MESSAGE_DURATION: u32 = 0x0101_62c0;
 const OWNER_VALUE_SETTING: u32 = 0x011d_0f78;
 /// `TESObjectWEAP::GetFormClipRounds` (takes a flag).
 const WEAPON_GET_FORM_CLIP_ROUNDS: u32 = 0x004f_e160;
-/// `bhkNiCollisionObject::ResetSim` (cdecl, world and flag).
-const RESET_SIM: u32 = 0x00c6_bd00;
 /// `Actor` virtual slot `0x3c4` (no arguments).
 const ACTOR_SLOT_3C4: u32 = 0x3c4;
 /// `Actor` virtual slot `0x428` (returns an object that takes `1`).
@@ -1361,7 +1377,11 @@ pub fn fn_008929a0(
 
     if !result.is_null() {
         let world = e.vcall(result.addr(), 0x1d0, &args![]).u32();
-        e.call(RESET_SIM, &args![world, 1u32]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c6_bd00,
+            crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(e, Ptr::new(world), 1)
+        );
         if !e.vcall(this.addr(), ACTOR_SLOT_22C, &args![0u32]).bool() {
             let result_base = base_form(e, result);
             typed_call!(
@@ -1867,8 +1887,6 @@ const PROCESS_SLOT_27C: u32 = 0x27c;
 const PROCESS_SLOT_368: u32 = 0x368;
 const PROCESS_SLOT_3F8: u32 = 0x3f8;
 const PROCESS_SLOT_6DC: u32 = 0x6dc;
-/// `CombatFormulas::GetWeaponConditionJamMult` (cdecl, one word).
-const GET_WEAPON_CONDITION_JAM_MULT: u32 = 0x0064_77b0;
 /// `004dff00` (cdecl, one `float`): a chance roll, true when it succeeds.
 const CHANCE_ROLL: u32 = 0x004d_ff00;
 /// Form test used to choose between name sources (`00474cb0`).
@@ -2087,14 +2105,26 @@ pub fn actor_queue_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
             .vcall(process.addr(), PROCESS_SLOT_368, &args![this])
             .u32();
         if package_allows && !e.vcall(process.addr(), PROCESS_SLOT_6DC, &args![]).bool() {
-            let jam_multiplier = e
-                .call(GET_WEAPON_CONDITION_JAM_MULT, &args![condition])
-                .f32() as f64;
+            let jam_multiplier = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::forms::FAMILY,
+                0x0064_77b0,
+                crate::forms::impact_records::combat_formulas_get_weapon_condition_jam_mult(
+                    e,
+                    crate::word_as(condition)
+                )
+            ))
+            .f32() as f64;
             let zero: f64 = e.global(ZERO_DOUBLE);
             if jam_multiplier > zero {
-                let jam_multiplier = e
-                    .call(GET_WEAPON_CONDITION_JAM_MULT, &args![condition])
-                    .f32();
+                let jam_multiplier = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0064_77b0,
+                    crate::forms::impact_records::combat_formulas_get_weapon_condition_jam_mult(
+                        e,
+                        crate::word_as(condition)
+                    )
+                ))
+                .f32();
                 if e.call(CHANCE_ROLL, &args![jam_multiplier]).bool() {
                     let jam_group = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
                         crate::forms::FAMILY,
@@ -3305,8 +3335,6 @@ pub fn actor_initiate_surface_package(e: &mut Engine, this: Ptr<Actor>) {
 /// Process virtual slot `0x25c` (a `float`).
 const PROCESS_SLOT_25C: u32 = 0x25c;
 
-/// `FleePackage::FleePackage` (this, avoided reference, 0, 0).
-const FLEE_PACKAGE_CONSTRUCT: u32 = 0x009f_0e00;
 /// Process virtual slots used by `fn_00897de0`: `0xe4` returns a `float`,
 /// `0xe8` takes one, `0x710` takes the actor.
 const PROCESS_SLOT_E4: u32 = 0xe4;
@@ -3386,7 +3414,7 @@ pub fn fn_00897de0(
         flee = if memory.is_null() {
             Ptr::NULL
         } else {
-            e.call(FLEE_PACKAGE_CONSTRUCT, &args![memory, avoided, 0u32, 0u32])
+            engine_core::typed_call!(crate::ai::FAMILY, 0x009f_0e00, crate::ai::combat_coordination::flee_package_flee_package(e, crate::word_as(memory), crate::word_as(avoided), crate::word_as(0u32), crate::word_as(0u32)); registers memory, avoided, 0u32, 0u32)
                 .ptr()
         };
     }
@@ -4100,14 +4128,18 @@ pub fn actor_start_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
         if !is_power_group {
             let process = e.get(this, Actor::pCurrentProcess);
             if !e.vcall(process.addr(), PROCESS_SLOT_6DC, &args![]).bool() {
-                let jam_multiplier = e
-                    .call(GET_WEAPON_CONDITION_JAM_MULT, &args![condition])
-                    .f32() as f64;
+                let jam_multiplier = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0064_77b0,
+                    crate::forms::impact_records::combat_formulas_get_weapon_condition_jam_mult(
+                        e,
+                        crate::word_as(condition)
+                    )
+                ))
+                .f32() as f64;
                 let zero: f64 = e.global(ZERO_DOUBLE);
                 if jam_multiplier > zero {
-                    let jam_multiplier = e
-                        .call(GET_WEAPON_CONDITION_JAM_MULT, &args![condition])
-                        .f32();
+                    let jam_multiplier = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0064_77b0, crate::forms::impact_records::combat_formulas_get_weapon_condition_jam_mult(e, crate::word_as(condition)))).f32();
                     if e.call(CHANCE_ROLL, &args![jam_multiplier]).bool() {
                         take_special_group = true;
                     }
@@ -4764,9 +4796,6 @@ const ONE_DOUBLE: u32 = 0x0101_2070;
 /// Third entry word of the group table: how the group's sequence is used
 /// (`+8`), indexed by group number times `0x24`.
 const ANIM_GROUP_TABLE_MODE: u32 = 0x0119_77e0;
-/// `CombatFormulas` call (`006477e0`, cdecl, the weapon condition word;
-/// result in ST0).
-const WEAPON_CONDITION_MULT_2: u32 = 0x0064_77e0;
 
 /// The "slot mode" word of an animation group number (which animation slot
 /// the group plays in).
@@ -5588,10 +5617,10 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                     let condition = e
                         .vcall(process.addr(), PROCESS_SLOT_368, &args![this])
                         .u32();
-                    let chance = e.call(WEAPON_CONDITION_MULT_2, &args![condition]).f32() as f64;
+                    let chance = { let arg0 = condition; engine_core::typed_call!(crate::forms::FAMILY, 0x0064_77e0, crate::forms::impact_records::jam_multipliers(e, crate::word_as(arg0)); registers arg0) }.f32() as f64;
                     let zero: f64 = e.global(ZERO_DOUBLE);
                     if chance > zero {
-                        let chance = e.call(WEAPON_CONDITION_MULT_2, &args![condition]).f32();
+                        let chance = { let arg0 = condition; engine_core::typed_call!(crate::forms::FAMILY, 0x0064_77e0, crate::forms::impact_records::jam_multipliers(e, crate::word_as(arg0)); registers arg0) }.f32();
                         if e.call(CHANCE_ROLL, &args![chance]).bool() {
                             let attack_group =
                                 engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
@@ -7124,8 +7153,6 @@ const ACTOR_REACH_WORKER: u32 = 0x009a_60e0;
 /// The setting object the reach is multiplied by for a special idle of kind 4
 /// (the address `SETTING_GET_VALUE_POINTER` is called on).
 const REACH_MULTIPLIER_SETTING: u32 = 0x011c_e194;
-/// `0097f6d0`: thiscall on the combat controller, taking one flag.
-const CONTROLLER_SET_FLAG: u32 = 0x0097_f6d0;
 /// The setting object whose value the fatigue is compared with.
 const FATIGUE_SETTING: u32 = 0x011c_e118;
 /// Process virtual slot `0x72c`: reacts to damage (attacker, amount).
@@ -7713,7 +7740,15 @@ pub fn fn_0089f580(e: &mut Engine, this: Ptr<Actor>) {
             let controller = typed_call!(FAMILY, 0x008a_0330, fn_008a0330(e, this))
                 .into_ret()
                 .u32();
-            e.call(CONTROLLER_SET_FLAG, &args![controller, 0u32]);
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0097_f6d0,
+                crate::ai::combat_decisions::reset_attack_deltas(
+                    e,
+                    crate::word_as(controller),
+                    crate::word_as(0u32)
+                )
+            );
         }
     }
 }
@@ -7772,15 +7807,6 @@ const PROCESS_SLOT_52C: u32 = 0x52c;
 const PROCESS_SLOT_208: u32 = 0x208;
 /// Process virtual slot `0x2c8` (takes a `float`).
 const PROCESS_SLOT_2C8: u32 = 0x2c8;
-/// `CombatManager::AddGroupMember` (Xbox PDB): thiscall on the manager,
-/// taking the actor and the group.
-const COMBAT_MANAGER_ADD_GROUP_MEMBER: u32 = 0x0099_22b0;
-/// `CombatManager::AddCombatant` (Xbox PDB): the actor, the target, the
-/// value and a flag.
-const COMBAT_MANAGER_ADD_COMBATANT: u32 = 0x0099_2110;
-/// `CombatManager::AddPretendCombatant` (Xbox PDB): the actor and the
-/// pretend target.
-const COMBAT_MANAGER_ADD_PRETEND_COMBATANT: u32 = 0x0099_23d0;
 /// `FaderManager::GetFaderAlpha` (Xbox PDB): thiscall on the manager,
 /// taking a fader number; the result is in ST0.
 const FADER_MANAGER_GET_FADER_ALPHA: u32 = 0x0070_14e0;
@@ -7793,8 +7819,6 @@ const PLAYER_COMBAT_LIST_COUNT: u32 = 0x008a_8230;
 const PROCESS_SLOT_64C: u32 = 0x64c;
 /// Process virtual slot `0x630` (takes the target).
 const PROCESS_SLOT_630: u32 = 0x630;
-/// Combat controller start for the high process level (`0097da50`).
-const CONTROLLER_START_HIGH: u32 = 0x0097_da50;
 /// Combat controller start for the other process levels (`0097e4b0`).
 const CONTROLLER_START_OTHER: u32 = 0x0097_e4b0;
 /// `Actor` virtual slot `0x1d0` (no arguments).
@@ -7809,8 +7833,6 @@ const ACTOR_SLOT_INIT_HAVOK: u32 = 0x1c4;
 const PROCESS_SLOT_290: u32 = 0x290;
 /// Process virtual slot `0x410`.
 const PROCESS_SLOT_410: u32 = 0x410;
-/// `ModifierList::DeleteAllModifiers` (Xbox PDB).
-const MODIFIER_LIST_DELETE_ALL: u32 = 0x0093_70b0;
 /// `Actor` virtual slot `0x208` (`fn_0089fb80`).
 const ACTOR_SLOT_208: u32 = 0x208;
 /// `Actor` virtual slots `0x240`, `0x248` and `0x24c`: the process-level
@@ -7924,8 +7946,22 @@ pub fn actor_resurrect(
     }
 
     e.vcall(this.addr(), ACTOR_SLOT_4C, &args![4u32]);
-    e.call(MODIFIER_LIST_DELETE_ALL, &args![this.byte_add(0xd0)]);
-    e.call(MODIFIER_LIST_DELETE_ALL, &args![this.byte_add(0xe0)]);
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0093_70b0,
+        crate::ai::combat_decisions::modifier_list_delete_all_modifiers(
+            e,
+            crate::word_as(this.byte_add(0xd0))
+        )
+    );
+    engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0093_70b0,
+        crate::ai::combat_decisions::modifier_list_delete_all_modifiers(
+            e,
+            crate::word_as(this.byte_add(0xe0))
+        )
+    );
     e.mem.set_u8(this.addr() + 0x118, 0);
     typed_call!(
         dispatch::FAMILY,
@@ -8341,26 +8377,43 @@ pub fn fn_0089fcf0(
         }
         let mut controller = 0;
         if group != 0 {
-            controller = e
-                .call(
-                    COMBAT_MANAGER_ADD_GROUP_MEMBER,
-                    &args![manager, this, group],
+            controller = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0099_22b0,
+                crate::ai::combat_decisions::combat_manager_add_group_member(
+                    e,
+                    crate::word_as(manager),
+                    crate::word_as(this),
+                    crate::word_as(group)
                 )
-                .u32();
+            ))
+            .u32();
         } else if !target.is_null() {
-            controller = e
-                .call(
-                    COMBAT_MANAGER_ADD_COMBATANT,
-                    &args![manager, this, target, combat_value, u32::from(ranked)],
+            controller = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0099_2110,
+                crate::ai::combat_decisions::combat_manager_add_combatant(
+                    e,
+                    crate::word_as(manager),
+                    crate::word_as(this),
+                    crate::word_as(target),
+                    crate::word_as(combat_value),
+                    crate::word_as(u32::from(ranked))
                 )
-                .u32();
+            ))
+            .u32();
         } else if pretend != 0 {
-            controller = e
-                .call(
-                    COMBAT_MANAGER_ADD_PRETEND_COMBATANT,
-                    &args![manager, this, pretend],
+            controller = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0099_23d0,
+                crate::ai::combat_decisions::combat_manager_add_pretend_combatant(
+                    e,
+                    crate::word_as(manager),
+                    crate::word_as(this),
+                    crate::word_as(pretend)
                 )
-                .u32();
+            ))
+            .u32();
         }
         if flag_b != 0 && controller != 0 {
             engine_core::typed_call!(
@@ -8425,9 +8478,15 @@ pub fn fn_0089fcf0(
             }
         }
         if group != 0 {
-            e.call(
-                COMBAT_MANAGER_ADD_GROUP_MEMBER,
-                &args![manager, this, group],
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0099_22b0,
+                crate::ai::combat_decisions::combat_manager_add_group_member(
+                    e,
+                    crate::word_as(manager),
+                    crate::word_as(this),
+                    crate::word_as(group)
+                )
             );
         }
     }
@@ -8624,7 +8683,11 @@ pub fn fn_008a03a0(e: &mut Engine, this: Ptr<Actor>) {
     .i32()
         == 0
     {
-        e.call(CONTROLLER_START_HIGH, &args![controller]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0097_da50,
+            crate::ai::combat_decisions::update_combat_controller(e, crate::word_as(controller))
+        );
     } else {
         e.call(CONTROLLER_START_OTHER, &args![controller]);
     }
@@ -9637,7 +9700,7 @@ pub fn fn_00899200(e: &mut Engine, this: Ptr<Actor>, flag_a: u8, flag_b: u8) {
 }
 
 /// Copies the three words at `from` to `to`.
-fn copy_vector(e: &mut Engine, from: u32, to: u32) {
+pub(super) fn copy_vector(e: &mut Engine, from: u32, to: u32) {
     for word in 0..3 {
         let value = e.mem.u32(from + 4 * word);
         e.mem.set_u32(to + 4 * word, value);
@@ -9956,8 +10019,6 @@ const WEAPON_GET_NUM_PROJECTILES: u32 = 0x0052_5b20;
 /// `ImpactMixer::PlayWeaponBlock` (Xbox PDB), cdecl: the weapon type, the
 /// weapon form, two positions of 3 words and a flag.
 const IMPACT_MIXER_PLAY_WEAPON_BLOCK: u32 = 0x0083_97f0;
-/// The weapon-hit sound call (`00837520`), cdecl, 9 words.
-const IMPACT_MIXER_PLAY_WEAPON_HIT: u32 = 0x0083_7520;
 /// The pointer read as the second word of the block sound call when the
 /// target holds no weapon.
 const IMPACT_BLOCK_DEFAULT_SOUND: u32 = 0x011c_a278;
@@ -10436,19 +10497,21 @@ pub fn actor_combat_hit(
             };
             let hit_data = hit_data_of(e, holder);
             let health_damage = e.mem.f32(hit_data + HIT_HEALTH_DAMAGE);
-            e.call(
-                IMPACT_MIXER_PLAY_WEAPON_HIT,
-                &args![
-                    this,
-                    health_damage,
-                    0.0f32,
-                    target,
-                    hit_type,
-                    0xffff_ffffu32,
-                    0xffff_ffffu32,
-                    0u32,
-                    u32::from(connects)
-                ],
+            engine_core::typed_call!(
+                crate::main_unit::FAMILY,
+                0x0083_7520,
+                crate::main_unit::resource_management::enter_and_leave_table_scope(
+                    e,
+                    crate::word_as(this),
+                    crate::word_as(health_damage),
+                    crate::word_as(0.0f32),
+                    crate::word_as(target),
+                    crate::word_as(hit_type),
+                    crate::word_as(0xffff_ffffu32),
+                    crate::word_as(0xffff_ffffu32),
+                    crate::word_as(0u32),
+                    crate::word_as(u32::from(connects))
+                )
             );
         }
 
@@ -10574,11 +10637,6 @@ const SOUND_HANDLE_STOP: u32 = 0x00ad_88f0;
 const AUDIO_GET_SOUND_HANDLE_BY_NAME: u32 = 0x00ad_7550;
 /// `"MUSDeath"`.
 const DEATH_MUSIC_NAME: u32 = 0x0108_4d00;
-/// `bhkRigidBody::SetFixed` (Xbox PDB), cdecl: the body and two flags.
-const BHK_RIGID_BODY_SET_FIXED: u32 = 0x00c8_f210;
-/// `bhkRagdollController::DisableRagdollAnim` (Xbox PDB): thiscall on the
-/// controller, taking a flag.
-const BHK_RAGDOLL_DISABLE_RAGDOLL_ANIM: u32 = 0x00c7_c150;
 /// The `bool` setting that, with `GetEssential`, keeps an actor from dying.
 const ESSENTIAL_SETTING: u32 = 0x011e_0888;
 /// The `float` setting `Kill` multiplies the base health by for the actors
@@ -10670,8 +10728,6 @@ const VATS_WORKER_9CA1F0: u32 = 0x009c_a1f0;
 /// `0080ced0`: cdecl, the actor and a number; returns a byte.
 const ACTOR_GETTER_80CED0: u32 = 0x0080_ced0;
 const TIME_STAMP_OBJECT: u32 = 0x011d_e7b8;
-/// Four-`float` constructor (`005532a0`).
-const VECTOR4_CONSTRUCT: u32 = 0x0055_32a0;
 /// The `float` setting passed to process slot `0x4b4`.
 const GREETING_TIMER_SETTING: u32 = 0x011c_cf7c;
 /// The three `float`s at `0x11f426c`: the default impulse direction.
@@ -10690,9 +10746,6 @@ const TES_HAVOK_ADD_VELOCITY: u32 = 0x0062_b8d0;
 const TES_HAVOK_SET_VELOCITY: u32 = 0x0062_b930;
 /// The `float` used as the upward component (`0x101712c`).
 const UPWARD_COMPONENT: u32 = 0x0101_712c;
-/// `CombatManager::GetCombatantCount` (Xbox PDB): thiscall on the manager,
-/// taking an actor and a pointer.
-const COMBAT_MANAGER_GET_COMBATANT_COUNT: u32 = 0x0099_31c0;
 /// Integer settings: the combatant count limit and the drop chance.
 const COMBATANT_COUNT_SETTING: u32 = 0x011d_f780;
 const DROP_WEAPON_CHANCE_SETTING: u32 = 0x011d_055c;
@@ -11139,12 +11192,17 @@ fn update_kill_counts(
             .bool())
     {
         let manager = e.global::<u32>(COMBAT_MANAGER);
-        let count = e
-            .call(
-                COMBAT_MANAGER_GET_COMBATANT_COUNT,
-                &args![manager, player, counter],
+        let count = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0099_31c0,
+            crate::ai::combat_decisions::combat_manager_get_combatant_count(
+                e,
+                crate::word_as(manager),
+                crate::word_as(player),
+                crate::word_as(counter)
             )
-            .u32();
+        ))
+        .u32();
         if count > 0
             && engine_core::typed_call!(
                 FAMILY,
@@ -11503,7 +11561,7 @@ fn finish_dying(e: &mut Engine, ebp: u32, this: Ptr<Actor>, attacker: Ptr<Actor>
     .u32();
     let velocity = ebp - 0x250;
     let zero = 0.0f32;
-    e.call(VECTOR4_CONSTRUCT, &args![velocity, zero, zero, zero, zero]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005532a0, crate::cell_refs::cell_state::create_vector(e, crate::word_as(velocity), crate::word_as(zero), crate::word_as(zero), crate::word_as(zero), crate::word_as(zero)); registers velocity, zero, zero, zero, zero);
     if typed_call!(
         FAMILY,
         0x0093_06d0,
@@ -11561,12 +11619,17 @@ fn finish_dying(e: &mut Engine, ebp: u32, this: Ptr<Actor>, attacker: Ptr<Actor>
             apply_knocked_impulse(e, ebp, this, node);
         }
         let manager = e.global::<u32>(COMBAT_MANAGER);
-        let count = e
-            .call(
-                COMBAT_MANAGER_GET_COMBATANT_COUNT,
-                &args![manager, 0u32, 0u32],
+        let count = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0099_31c0,
+            crate::ai::combat_decisions::combat_manager_get_combatant_count(
+                e,
+                crate::word_as(manager),
+                crate::word_as(0u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ))
+        .u32();
         let too_many = count > int_setting(e, COMBATANT_COUNT_SETTING);
         let skip = too_many && e.vcall(this.addr(), ACTOR_SLOT_38C, &args![]).bool();
         if !skip && typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this)) != 0 {
@@ -11774,7 +11837,7 @@ fn apply_death_impulse(
 /// The push a dying actor gets in the knocked-down state: the body is
 /// un-fixed and given an upward velocity along its heading.
 fn apply_knocked_impulse(e: &mut Engine, ebp: u32, this: Ptr<Actor>, node: u32) {
-    e.call(BHK_RIGID_BODY_SET_FIXED, &args![node, 0u32, 1u32]);
+    typed_call!(crate::havok::FAMILY, 0x00c8_f210, crate::havok::ragdoll_motion::set_fixed(e, Ptr::new(node), false, 1u32); words node, 0u32, 1u32);
     let rotation = ebp - 0x314;
     let up = ebp - 0x320;
     let rotated = ebp - 0x32c;
@@ -11913,11 +11976,11 @@ fn kill(e: &mut Engine, this: Ptr<Actor>, attacker: Ptr<Actor>, damage: f32) {
         }
         if e.vcall(this.addr(), ACTOR_SLOT_234, &args![]).bool() {
             let collision = e.vcall(this.addr(), ACTOR_SLOT_1D0, &args![]).u32();
-            e.call(BHK_RIGID_BODY_SET_FIXED, &args![collision, 0u32, 1u32]);
+            typed_call!(crate::havok::FAMILY, 0x00c8_f210, crate::havok::ragdoll_motion::set_fixed(e, Ptr::new(collision), false, 1u32); words collision, 0u32, 1u32);
         }
         let ragdoll = e.mem.u32(this.addr() + 0xac);
         if ragdoll != 0 {
-            e.call(BHK_RAGDOLL_DISABLE_RAGDOLL_ANIM, &args![ragdoll, 1u32]);
+            typed_call!(crate::havok::FAMILY, 0x00c7_c150, crate::havok::ragdoll_motion::disable_ragdoll_anim(e, Ptr::new(ragdoll), 1u8); words ragdoll, 1u32);
         }
 
         let setting = typed_call!(
@@ -12034,9 +12097,6 @@ const ACQUIRE_OBJECT_SLOT_128: u32 = 0x128;
 const ACQUIRE_OBJECT_SLOT_5C4: u32 = 0x5c4;
 /// Acquire object slot `0x1c8` (takes `0` from `StopCombat`).
 const ACQUIRE_OBJECT_SLOT_1C8: u32 = 0x1c8;
-/// `CombatController::StopCombat` (Xbox PDB): thiscall on the controller,
-/// taking the target; returns a byte.
-const COMBAT_CONTROLLER_STOP_COMBAT: u32 = 0x0097_f4d0;
 /// `Script::SetActionFlag` (Xbox PDB), cdecl: the actor, its extra data list
 /// and the flag.
 const SCRIPT_SET_ACTION_FLAG: u32 = 0x005a_c750;
@@ -12422,9 +12482,16 @@ pub fn actor_stop_combat(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) {
         let controller = typed_call!(FAMILY, 0x008a_0330, fn_008a0330(e, this))
             .into_ret()
             .u32();
-        let stopped = e
-            .call(COMBAT_CONTROLLER_STOP_COMBAT, &args![controller, other])
-            .u8();
+        let stopped = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0097_f4d0,
+            crate::ai::combat_decisions::combat_controller_stop_combat(
+                e,
+                crate::word_as(controller),
+                crate::word_as(other)
+            )
+        ))
+        .u8();
         let fleeing = e.vcall(this.addr(), ACTOR_SLOT_22C, &args![0u32]).bool();
         if !fleeing && stopped != 0 {
             typed_call!(
@@ -13471,12 +13538,9 @@ const PRINT_ERROR_LINE: u32 = 0x005b_5e40;
 const CRITICAL_STAGE_NOT_DEAD_FORMAT: u32 = 0x0108_4d30;
 /// `bhkUtilFunctions::ReplaceConstraints` (Xbox PDB), cdecl: the body and a
 /// constraint kind.
-const BHK_REPLACE_CONSTRAINTS: u32 = 0x00c8_0ce0;
 /// `bhkUtilFunctions::DampBodiesVelocity` (Xbox PDB), cdecl: the body and a
 /// `float` damping.
-const BHK_DAMP_BODIES_VELOCITY: u32 = 0x00c8_03a0;
 /// `TESObjectREFR::RemoveFromAllWater` (Xbox PDB): takes a flag.
-const REFR_REMOVE_FROM_ALL_WATER: u32 = 0x0057_b520;
 /// Actor slot `0x1c0`.
 const ACTOR_SLOT_1C0: u32 = 0x1c0;
 
@@ -13751,11 +13815,35 @@ pub fn actor_apply_critical_stage(e: &mut Engine, this: Ptr<Actor>) {
     }
     match e.get(this, Actor::eCriticalStage) {
         1 => {
-            e.call(BHK_REPLACE_CONSTRAINTS, &args![body, 8u32]);
-            e.call(BHK_DAMP_BODIES_VELOCITY, &args![body, 0.0f32]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c8_0ce0,
+                crate::havok::world_queries::bhk_util_functions_replace_constraints(
+                    e,
+                    crate::word_as(body),
+                    crate::word_as(8u32)
+                )
+            );
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c8_03a0,
+                crate::havok::world_queries::bhk_util_functions_damp_bodies_velocity(
+                    e,
+                    crate::word_as(body),
+                    crate::word_as(0.0f32)
+                )
+            );
         }
         2 | 4 => {
-            e.call(REFR_REMOVE_FROM_ALL_WATER, &args![this, 0u32]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0057_b520,
+                crate::cell_refs::scene_effects::tes_object_refr_remove_from_all_water(
+                    e,
+                    crate::word_as(this),
+                    crate::word_as(0u32)
+                )
+            );
             typed_call!(
                 scene::FAMILY,
                 0x0045_0f90,
@@ -14200,8 +14288,6 @@ const EYE_HEIGHT_SHARE: u32 = 0x0106_b9e8;
 const GLOBAL_11C61AC: u32 = 0x011c_61ac;
 /// Settings object whose `float` is the head tracking range (`0x011cd2f4`).
 const SETTING_11CD2F4: u32 = 0x011c_d2f4;
-/// `00c75580`: thiscall on the ragdoll controller, takes `1`.
-const RAGDOLL_FN_C75580: u32 = 0x00c7_5580;
 /// Process slot `0x264` (returns a `float`).
 const PROCESS_SLOT_264: u32 = 0x264;
 /// Process slot `0x268` (takes a `float`).
@@ -15065,7 +15151,7 @@ pub fn fn_008a3100(e: &mut Engine, this: Ptr<Actor>, dt: f32) {
                     .f32() as f64;
                 if far < length {
                     typed_call!(FAMILY, 0x008a_3bf0, fn_008a3bf0(e, ragdoll, 0));
-                    e.call(RAGDOLL_FN_C75580, &args![ragdoll, 1u32]);
+                    typed_call!(crate::havok::FAMILY, 0x00c7_5580, crate::havok::ragdoll_motion::enable_target(e, crate::word_as(ragdoll), 1u8); words ragdoll, 1u32);
                     let eye = e.vcall(target, ACTOR_SLOT_194, &args![eye_buffer]).u32();
                     typed_call!(FAMILY, 0x008a_3b70, fn_008a3b70(e, ragdoll, eye, 1));
                 }
@@ -15124,7 +15210,7 @@ pub fn fn_008a3b70(e: &mut Engine, this: Ptr, source: u32, reset: u8) {
     .u32();
     e.mem.set_f32(slot, 0.0);
     if reset != 0 {
-        e.call(RAGDOLL_FN_C75580, &args![this, 1u32]);
+        typed_call!(crate::havok::FAMILY, 0x00c7_5580, crate::havok::ragdoll_motion::enable_target(e, crate::word_as(this), 1u8); words this, 1u32);
         e.mem.set_u8(this.addr() + 0xb2, 0);
         e.mem.set_u8(this.addr() + 0x43, 0);
     }
@@ -16979,7 +17065,6 @@ const CONTROLS_RUMBLE: u32 = 0x00a2_55b0;
 const IMAGE_SPACE_GET_HIT: u32 = 0x005d_2860;
 /// `ImageSpaceModifierInstanceForm::Trigger` (Xbox PDB), cdecl: the modifier,
 /// the strength and a node.
-const IMAGE_SPACE_TRIGGER: u32 = 0x0052_99a0;
 /// Setting (`0x011cf834`): the strength of the hit screen effect.
 const SETTING_BLOCK_SCREEN_EFFECT: u32 = 0x011c_f834;
 /// Rumble time setting for a blocked hit on the player (`0x011cfeac`).
@@ -17006,18 +17091,13 @@ const SETTING_VELOCITY_MODIFIER: u32 = 0x011c_fbd8;
 /// `bhkCharacterController::SetVelocityModifier` (Xbox PDB): a vector and a
 /// `float`.
 const CHARACTER_SET_VELOCITY_MODIFIER: u32 = 0x00c6_d4d0;
-/// `bhkRagdollController::SetRagdollFeedbackActive` (Xbox PDB).
-const RAGDOLL_SET_FEEDBACK_ACTIVE: u32 = 0x00c7_b6a0;
 /// `004a3c20`: thiscall, constructs a structure.
 const OBJECT_CONSTRUCT_4A3C20: u32 = 0x004a_3c20;
 /// Slot `0xc8` of the ragdoll controller's pick object.
 const PICK_SLOT_C8: u32 = 0xc8;
 /// `bhkPickData::GethkRigidBody` (Xbox PDB).
-const PICK_DATA_GET_RIGID_BODY: u32 = 0x00c6_6fd0;
 /// `0062aea0`: thiscall, constructs a structure.
 const OBJECT_CONSTRUCT_62AEA0: u32 = 0x0062_aea0;
-/// `005dbf20`: thiscall on a structure, takes a `float`.
-const OBJECT_FN_5DBF20: u32 = 0x005d_bf20;
 /// `GetTickCount` (the import slot).
 const IMPORT_GET_TICK_COUNT: u32 = 0x00fd_f060;
 /// Deadline (a tick count) before which the combat dialogue is not started
@@ -18841,7 +18921,16 @@ fn hit_me_blocked_reaction(e: &mut Engine, s: &mut HitMe) {
         {
             let strength = float_setting(e, SETTING_BLOCK_SCREEN_EFFECT);
             let modifier = e.call(IMAGE_SPACE_GET_HIT, &args![]).u32();
-            e.call(IMAGE_SPACE_TRIGGER, &args![modifier, strength, 0u32]);
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0052_99a0,
+                crate::cell_refs::scene_effects::form_trigger(
+                    e,
+                    crate::word_as(modifier),
+                    crate::word_as(strength),
+                    crate::word_as(0u32)
+                )
+            ));
         }
         if !typed_call!(
             interface::FAMILY,
@@ -19103,7 +19192,7 @@ fn hit_me_ragdoll_impulse(e: &mut Engine, s: &mut HitMe, ready: bool) {
     if e.vcall(acquire, PROCESS_SLOT_4BC, &args![]).u32() != 0 {
         return;
     }
-    e.call(RAGDOLL_SET_FEEDBACK_ACTIVE, &args![ragdoll, 1u32]);
+    typed_call!(crate::havok::FAMILY, 0x00c7_b6a0, crate::havok::ragdoll_motion::set_ragdoll_feedback_active(e, crate::word_as(ragdoll), 1u8); words ragdoll, 1u32);
     if typed_call!(FAMILY, 0x0089_d690, fn_0089d690(e, Ptr::new(ragdoll)))
         .into_ret()
         .u8()
@@ -19212,7 +19301,15 @@ fn hit_me_ragdoll_impulse(e: &mut Engine, s: &mut HitMe, ready: bool) {
             )
         );
         if pick != 0 && e.vcall(pick, PICK_SLOT_C8, &args![transform]).bool() {
-            body = e.call(PICK_DATA_GET_RIGID_BODY, &args![transform]).u32();
+            body = engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_6fd0,
+                crate::havok::world_queries::bhk_pick_data_get_hk_rigid_body(
+                    e,
+                    crate::word_as(transform)
+                )
+            )
+            .addr();
         }
     }
     if body == 0 {
@@ -19261,7 +19358,11 @@ fn hit_me_ragdoll_impulse(e: &mut Engine, s: &mut HitMe, ready: bool) {
             .into_ret()
             .u32();
     }
-    e.call(OBJECT_FN_5DBF20, &args![strength, impulse as f32]);
+    typed_call!(
+        crate::scripts::FAMILY,
+        0x005d_bf20,
+        crate::scripts::command_queries::axis_vector(e, crate::word_as(strength), impulse as f32)
+    );
     typed_call!(
         havok::FAMILY,
         0x0062_7920,
@@ -19315,7 +19416,16 @@ fn hit_me_player_feedback(e: &mut Engine, s: &mut HitMe) {
             let node = e.vcall(aggressor, ACTOR_SLOT_1D0, &args![]).u32();
             let strength = float_setting(e, SETTING_BLOCK_SCREEN_EFFECT);
             let modifier = e.call(IMAGE_SPACE_GET_HIT, &args![]).u32();
-            e.call(IMAGE_SPACE_TRIGGER, &args![modifier, strength, node]);
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0052_99a0,
+                crate::cell_refs::scene_effects::form_trigger(
+                    e,
+                    crate::word_as(modifier),
+                    crate::word_as(strength),
+                    crate::word_as(node)
+                )
+            ));
         }
         if !typed_call!(
             interface::FAMILY,

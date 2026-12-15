@@ -79,7 +79,6 @@ const LOG_PRINT: u32 = 0x005b_5e40;
 const MESSAGE_HANDLER: u32 = 0x0120_2d74;
 /// `bhkWorld::InitSystem` (`00c68230`), `hkMonitorStream::init` (`00cb0db0`),
 /// `bhkWorld::Shutdown` (`00c66670`) and the world's update-mode setter (`00c661d0`).
-const BHK_WORLD_INIT_SYSTEM: u32 = 0x00c6_8230;
 const UPDATE_MODE_HOLDER: u32 = 0x011c_c2e8;
 const GET_CURRENT_DIRECTORY: u32 = 0x00fd_f0c0;
 
@@ -246,7 +245,11 @@ pub fn init_havok_system(e: &mut Engine) {
                 0xacu32
             )
         );
-        e.call(BHK_WORLD_INIT_SYSTEM, &args![]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c6_8230,
+            crate::havok::world_queries::bhk_world_init_system(e)
+        );
         typed_call!(
             crate::havok::FAMILY,
             0x00cb_0db0,

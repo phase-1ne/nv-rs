@@ -272,6 +272,7 @@ fn start_dispels_without_an_actor_or_item() {
         effect::bound_item_effect_start(Ptr<BoundItemEffect>)
     ))
     .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0040_a300])
     .goes_by_address(&[0x0067_33e0, 0x0080_4210])
     .setup(|e, _| {
         let this = rig(e);
@@ -292,6 +293,7 @@ fn start_loads_the_setting_model_and_reads_its_time() {
     ))
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x0048_cee0, 0x0067_33e0, 0x0082_2b40])
+    .goes_by_address(&[0x0040_a300])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         let this = rig(e);
@@ -477,7 +479,7 @@ fn summon_remembers_the_worn_items_an_armor_displaces() {
         0x0088_c650,
         0x00ec_43fb,
     ])
-    .goes_by_address(&[0x005d_43c0])
+    .goes_by_address(&[0x005d_43c0, 0x0044_7080])
     .goes_by_address(&[super::DELETE_ITEM])
     .setup(|e, _| {
         let this = rig(e);
@@ -571,6 +573,7 @@ fn finish_releases_armor_slots_and_makes_the_hit_effect() {
     ))
     .goes_by_address(&[0x004b_f220])
     .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0040_a300])
     .goes_by_address(&[
         0x0048_3710,
         0x0048_cee0,
@@ -724,6 +727,7 @@ fn load_game_reads_the_items_and_drops_formless_ones() {
     .goes_by_address(&[super::DELETE_ITEM])
     .goes_by_address(&[0x0076_b630])
     .goes_by_address(&[0x0085_79e0])
+    .goes_by_address(&[0x004b_e930])
     .setup(|e, _| {
         let this = rig(e);
         e.register(0x0080_6e30, ok);

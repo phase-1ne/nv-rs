@@ -1392,9 +1392,7 @@ pub fn fn_00738270(e: &mut Engine, this: Ptr) {
     cull_card_meshes(e, this, |_, _, _| 0);
 }
 
-const MODEL_LOAD_FILE: u32 = 0x0044_7080;
 const TEXTURE_MANAGER: u32 = 0x011d_ea10;
-const SWAP_LANGUAGE_TEXTURE_PATH: u32 = 0x004b_7240;
 const FIND_CHARACTERS: u32 = 0x0048_12f0;
 /// `"\"` (`01013444`), `"%s%s"` (`0101996c`), the terminal texture folder (`01070a18`),
 /// `"%s%s_Back.dds"` (`01070a08`), `"%s%s_%c%c%c.dds"` (`010709f8`).
@@ -1412,13 +1410,9 @@ const DIM_ALPHA: u32 = 0x0101_e704;
 const ZERO_DOUBLE: u32 = 0x0101_2060;
 
 /// `ModelLoader::LoadFile(path, 0, 1, 0, 0, 0)` on the model loader.
-fn load_model(e: &mut Engine, path: u32) -> u32 {
+pub(super) fn load_model(e: &mut Engine, path: u32) -> u32 {
     let loader = e.global::<u32>(MODEL_LOADER);
-    e.call(
-        MODEL_LOAD_FILE,
-        &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
-    )
-    .u32()
+    typed_call!(crate::cell_refs::FAMILY, 0x0044_7080, crate::cell_refs::model_requests::model_loader_load_file(e, Ptr::new(loader), path, 0, 1, 0, 0, 0); words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32).addr()
 }
 
 // Typed from 00731d70
@@ -1611,7 +1605,7 @@ pub fn black_jack_menu_init_casino_data(e: &mut Engine, this: Ptr) -> bool {
                     engine_core::Ptr::new(0)
                 )
             );
-            e.call(SWAP_LANGUAGE_TEXTURE_PATH, &args![full, swapped, 0x104u32]);
+            { let arg0 = full; let arg1 = swapped; let arg2 = 0x104u32; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_7240, crate::forms::impact_records::swap_platform_language_texture_path(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) };
             let manager = e.global::<u32>(TEXTURE_MANAGER);
             engine_core::typed_call!(
                 crate::cell_refs::FAMILY,
@@ -1642,7 +1636,7 @@ pub fn black_jack_menu_init_casino_data(e: &mut Engine, this: Ptr) -> bool {
                         units as i8 as i32
                     ],
                 );
-                e.call(SWAP_LANGUAGE_TEXTURE_PATH, &args![full, swapped, 0x104u32]);
+                { let arg0 = full; let arg1 = swapped; let arg2 = 0x104u32; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_7240, crate::forms::impact_records::swap_platform_language_texture_path(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) };
                 let manager = e.global::<u32>(TEXTURE_MANAGER);
                 engine_core::typed_call!(
                     crate::cell_refs::FAMILY,
@@ -2056,10 +2050,6 @@ const DECK_OBJECT_NAME: u32 = 0x0107_0a3c;
 const CONTROLLER_RTTI: u32 = 0x011f_36ac;
 const SEQUENCE: u32 = 0x0047_a520;
 const START_ANIMATIONS: u32 = 0x00a6_d2d0;
-/// The camera maker `007c2180` (`thiscall`), `NiAVObject::GetWorldBound` (`0043d450`)
-/// and the bound's radius (`0084d030`, `ST0`), `3.0` (`double`, `01021928`) and
-/// `ShadowSceneNode::AddAllLightsFromNode_Recurse` (`00b5ca70`, `RET 8`).
-const MAKE_CAMERA: u32 = 0x007c_2180;
 const THREE: u32 = 0x0102_1928;
 
 /// One model's animation sequences: the model's offset, where its controller is kept,
@@ -2313,7 +2303,7 @@ pub fn black_jack_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
         update_table_model_at(e, ebp - 0x1c);
     });
     if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, CAMERA_HOLDER)) == 0 {
-        let camera = e.call(MAKE_CAMERA, &args![this]).u32();
+        let camera = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007c_2180, crate::interface::character_menus::create_slot_camera(e, crate::word_as(this)); words this)).u32();
         engine_core::typed_call!(
             crate::scene::FAMILY,
             0x0066_b0d0,
@@ -3371,11 +3361,6 @@ const LOSS_ICON: u32 = 0x0102_08a0;
 const GAIN_ICON: u32 = 0x0103_a830;
 const LOSS_FORMAT: u32 = 0x0101_c178;
 const GAIN_FORMAT: u32 = 0x0107_0d8c;
-/// `TESContainer::TESContainer` (`00481610`), its item add (`004818e0`, `RET 0xc`),
-/// its transfer to a reference (`004821a0`, `RET 8`) and its destructor (`00481680`);
-/// the casino's quest (`00504e40`) and `0060c9c0` (`RET 4`) on it.
-const CONTAINER_ADD: u32 = 0x0048_18e0;
-const CONTAINER_GIVE: u32 = 0x0048_21a0;
 const ROUNDING_0_51: u32 = 0x0107_0d18;
 const HALF_DOUBLE: u32 = 0x0101_1588;
 const QUARTER_DOUBLE: u32 = 0x0102_90b0;
@@ -4652,15 +4637,15 @@ fn idle_close(e: &mut Engine, this: Ptr, ebp: u32) {
             0x0073_16d0,
             crate::interface::interface_ranges::fn_007316d0(e, crate::word_as(casino))
         );
-        e.call(CONTAINER_ADD, &args![container, chip, change, 0u32]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(container), crate::word_as(chip), crate::word_as(change), crate::word_as(0u32)); registers container, chip, change, 0u32);
         let casino = e.global::<u32>(CASINO);
         let cap = typed_call!(super::FAMILY, 0x00737e30, fn_00737e30(e, Ptr::new(casino))) as i32;
         let record = e.global::<u32>(BET_DATA);
         let player = e.global::<u32>(PLAYER);
         if e.mem.i32(record + 4) < cap {
-            e.call(CONTAINER_GIVE, &args![container, player, 0u32]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(container), crate::word_as(player), crate::word_as(0u32)); registers container, player, 0u32);
         } else {
-            e.call(CONTAINER_GIVE, &args![container, player, 1u32]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(container), crate::word_as(player), crate::word_as(1u32)); registers container, player, 1u32);
             let text = ebp - 0x38;
             engine_core::typed_call!(
                 crate::magic::FAMILY,

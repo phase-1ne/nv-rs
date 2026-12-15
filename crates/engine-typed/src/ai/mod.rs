@@ -242,6 +242,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, typed_call, AbiFn, Engine};
 
+pub mod active_process;
 pub mod actor_alert;
 pub mod actor_ammo;
 pub mod actor_core;
@@ -282,6 +283,8 @@ pub mod actor_update;
 pub mod base_process;
 pub mod character;
 pub mod combat_behavior;
+pub mod combat_coordination;
+pub mod combat_decisions;
 pub mod combat_groups;
 pub mod combat_procedures;
 pub mod combat_roster;
@@ -289,6 +292,7 @@ pub mod combat_threat_map;
 pub mod combat_utilities;
 pub mod components;
 pub mod destroy;
+pub mod detailed_paths;
 pub mod fields;
 pub mod lifecycle;
 pub mod low_process;
@@ -2495,6 +2499,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x009c_6330, projectile::projectile_set_projectile_orientation(Ptr<projectile::Projectile>, u32)),
         entry!(0x009c_6440, projectile::fn_009c6440(Ptr, u32, u32) -> Ptr),
     ];
+    all.extend(active_process::funcs());
+    all.extend(combat_coordination::funcs());
+    all.extend(combat_decisions::funcs());
     all.extend(combat_groups::funcs());
     all.extend(combat_procedures::funcs());
     all.extend(combat_behavior::funcs());
@@ -2502,6 +2509,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(combat_roster::funcs());
     all.extend(combat_utilities::funcs());
     all.extend(destroy::funcs());
+    all.extend(detailed_paths::funcs());
     all.extend(fields::funcs());
     all.extend(lifecycle::funcs());
     all.extend(methods::funcs());

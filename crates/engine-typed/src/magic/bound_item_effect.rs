@@ -72,10 +72,6 @@ const BOUND_ITEM_EFFECT_TYPE: u32 = 0x011a_0ed8;
 /// The `ModelLoader` pointer (`011c3b3c`).
 const MODEL_LOADER_POINTER: u32 = 0x011c_3b3c;
 /// `ModelLoader::ReleaseModel` (`00445300`, thiscall: three words).
-/// `ModelLoader::LoadFile` (`00447080`, thiscall: six words).
-const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
-/// `MagicItem::GetAVEffect` (`0040a300`, thiscall: one word).
-const MAGIC_ITEM_GET_AV_EFFECT: u32 = 0x0040_a300;
 /// `EffectItemList::GetCostliestEffect` (`004064d0`, thiscall: two words).
 const EFFECT_ITEM_LIST_GET_COSTLIEST_EFFECT: u32 = 0x0040_64d0;
 /// `0059bb30` (thiscall): the effect's target (+0x24).
@@ -85,8 +81,6 @@ const TES_BIPED_MODEL_FORM_GET_BIPED_MODEL: u32 = 0x0048_11e0;
 /// `TESBipedModelForm::FillsBipedSlot` (`00480af0`, thiscall: three words).
 const TES_BIPED_MODEL_FORM_FILLS_BIPED_SLOT: u32 = 0x0048_0af0;
 /// `ItemChange::ItemChange_ov3` (`0076b630`, thiscall: no words).
-/// `ItemChange::LoadGame` (`004be930`).
-const ITEM_CHANGE_LOAD_GAME: u32 = 0x004b_e930;
 /// `ExtraDataList::GetContainerChanges` (`00418520`).
 const EXTRA_DATA_LIST_GET_CONTAINER_CHANGES: u32 = 0x0041_8520;
 /// `InventoryChanges::WearingObject` (`004bfda0`, thiscall: form, flag).
@@ -184,11 +178,7 @@ fn queue_model(e: &mut Engine, model: u32) {
 /// `ModelLoader::LoadFile(model, 0, 1, 0, 0, 0)`.
 fn load_model_file(e: &mut Engine, model: u32) -> u32 {
     let loader = model_loader(e);
-    e.call(
-        MODEL_LOADER_LOAD_FILE,
-        &args![loader, model, 0u32, 1u32, 0u32, 0u32, 0u32],
-    )
-    .u32()
+    typed_call!(crate::cell_refs::FAMILY, 0x0044_7080, crate::cell_refs::model_requests::model_loader_load_file(e, Ptr::new(loader), model, 0, 1, 0, 0, 0); words loader, model, 0u32, 1u32, 0u32, 0u32, 0u32).addr()
 }
 
 /// The actor's sex as these functions find it: `TESActorBase::GetSex` of its base form as
@@ -278,7 +268,7 @@ fn copy_item_change(e: &mut Engine, change: u32) -> u32 {
 /// (`GetCostliestEffect` of the spell's list with the effect item's +0xc word and 0).
 fn setting_and_costliest(e: &mut Engine, this: Ptr<BoundItemEffect>) -> (u32, u32) {
     let spell = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, this));
-    let setting = e.call(MAGIC_ITEM_GET_AV_EFFECT, &args![spell, 0u32]).u32();
+    let setting = engine_core::typed_call!(crate::magic::FAMILY, 0x0040a300, crate::magic::effect_updates::magic_item_get_av_effect(e, crate::word_as(spell), crate::word_as(0u32)); registers spell, 0u32).u32();
     let item = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, this));
     let item_setting = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, item));
     let spell = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, this));
@@ -1649,7 +1639,7 @@ pub fn bound_item_effect_load_game(e: &mut Engine, this: Ptr<BoundItemEffect>, a
             let change = new_item_change(e);
             e.set(this, BoundItemEffect::pDisplacedWeapon, change);
             let change = e.get(this, BoundItemEffect::pDisplacedWeapon);
-            e.call(ITEM_CHANGE_LOAD_GAME, &args![change]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x004b_e930, crate::forms::actor_inventory::item_change_load_game(e, crate::word_as(change)); registers change);
         }
         for index in 0..DISPLACED_ITEM_COUNT {
             load_bytes(e, present, 1);
@@ -1659,7 +1649,7 @@ pub fn bound_item_effect_load_game(e: &mut Engine, this: Ptr<BoundItemEffect>, a
             let change = new_item_change(e);
             e.mem.set_u32(displaced_item(this, index), change);
             let change = e.mem.u32(displaced_item(this, index));
-            e.call(ITEM_CHANGE_LOAD_GAME, &args![change]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x004b_e930, crate::forms::actor_inventory::item_change_load_game(e, crate::word_as(change)); registers change);
             let change = e.mem.u32(displaced_item(this, index));
             if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, change)) == 0 {
                 let change = e.mem.u32(displaced_item(this, index));

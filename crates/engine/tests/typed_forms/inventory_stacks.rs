@@ -3421,6 +3421,7 @@ fn inventory_armor_rating() {
         0x004b_df90,
         inventory_stacks::armor_rating(Ptr<ItemChange>, u32) -> f32
     ))
+    .goes_by_address(&[0x0047_6b20])
     .goes_by_address(INVENTORY_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -3441,6 +3442,7 @@ fn inventory_damage_threshold() {
         0x004b_e0b0,
         inventory_stacks::damage_threshold(Ptr<ItemChange>, u32) -> f32
     ))
+    .goes_by_address(&[0x0047_6b20])
     .goes_by_address(INVENTORY_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -3659,6 +3661,7 @@ fn inventory_inventory_changes_remove_all_objects_worn() {
             u32,
         )
     ))
+    .goes_by_address(&[0x004c_0cf0])
     .goes_by_address(INVENTORY_CALLS)
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(4096)
@@ -3698,8 +3701,9 @@ fn inventory_remove_form_type() {
         0x004c_6d40,
         inventory_stacks::remove_form_type(Ptr<InventoryChanges>, u32, u8, i32)
     ))
+    .goes_by_address(&[0x004c_37d0])
     .goes_by_address(INVENTORY_CALLS)
-    .translation_calls_plainly(&[0x004b_fba0, 0x004b_ffb0, 0x004c_37d0])
+    .translation_calls_plainly(&[0x004b_fba0, 0x004b_ffb0])
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(4096)
@@ -3727,6 +3731,7 @@ fn inventory_inventory_changes_drop_item_into_world() {
             u32,
         ) -> u32
     ))
+    .goes_by_address(&[0x0046_98a0])
     .goes_by_address(INVENTORY_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1])])
@@ -3859,8 +3864,8 @@ fn inventory_inventory_changes_remove_stolen_items() {
             u32,
         )
     ))
+    .goes_by_address(&[0x004c_37d0])
     .goes_by_address(INVENTORY_CALLS)
-    .translation_calls_plainly(&[0x004c_37d0])
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
@@ -3895,8 +3900,9 @@ fn inventory_inventory_changes_duplicate_all_items() {
         0x004c_d9c0,
         inventory_stacks::inventory_changes_duplicate_all_items(Ptr<InventoryChanges>, u32, u32)
     ))
+    .goes_by_address(&[0x004c_3380, 0x0046_03b0, 0x0046_5110])
     .goes_by_address(INVENTORY_CALLS)
-    .translation_calls_plainly(&[0x004b_fba0, 0x004b_ffb0, 0x004c_3380])
+    .translation_calls_plainly(&[0x004b_fba0, 0x004b_ffb0])
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .max_calls(4096)
@@ -4050,6 +4056,7 @@ fn inventory_collect_leveled_objects() {
         0x004d_1440,
         inventory_stacks::collect_leveled_objects(Ptr<InventoryChanges>)
     ))
+    .goes_by_address(&[0x0048_2770])
     .goes_by_address(INVENTORY_CALLS)
     .translation_calls_plainly(&[0x004b_ffb0])
     .control_words(ROUNDING_BY_THREAD)
@@ -4066,8 +4073,9 @@ fn inventory_convert_container_objects() {
         0x004d_1610,
         inventory_stacks::convert_container_objects(Ptr<InventoryChanges>)
     ))
+    .goes_by_address(&[0x004c_3380])
     .goes_by_address(INVENTORY_CALLS)
-    .translation_calls_plainly(&[0x004b_ffb0, 0x004c_3380])
+    .translation_calls_plainly(&[0x004b_ffb0])
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
@@ -4096,8 +4104,9 @@ fn inventory_collect_scripted_stacks() {
         0x004d_1960,
         inventory_stacks::collect_scripted_stacks(Ptr<InventoryChanges>)
     ))
+    .goes_by_address(&[0x004c_3380])
     .goes_by_address(INVENTORY_CALLS)
-    .translation_calls_plainly(&[0x004b_fba0, 0x004b_ffb0, 0x004c_3380])
+    .translation_calls_plainly(&[0x004b_fba0, 0x004b_ffb0])
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(4096)

@@ -303,7 +303,7 @@ pub fn set_factions_that_care_about_crime(e: &mut Engine, this: Ptr, other: Ptr,
                     0x0047_eb90,
                     crate::forms::actor_data_factions::set_flag_10(e, crate::word_as(faction), 1u8)
                 );
-                e.call(0x009e_bae0, &args![third, faction]);
+                engine_core::typed_call!(crate::ai::FAMILY, 0x009e_bae0, crate::ai::combat_coordination::ensure_enemy_faction_list(e, crate::word_as(third), crate::word_as(faction)); registers third, faction);
                 any = 1;
             }
         }
@@ -364,11 +364,37 @@ pub fn set_faction_rank(e: &mut Engine, this: Ptr, faction: u32, rank: u8) {
         let signed = i32::from(rank as i8) as u32;
         let known = (0..count).any(|index| entry_at(e, buffer, index) == faction);
         if !known {
-            e.call(0x0043_6f80, &args![changes, faction, signed]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0043_6f80,
+                crate::cell_refs::scene_effects::set_or_add_faction_rank(
+                    e,
+                    crate::word_as(changes),
+                    crate::word_as(faction),
+                    crate::word_as(signed)
+                ); words changes, faction, signed
+            );
         } else if rank as i8 == -1 {
-            e.call(0x0043_6e10, &args![changes, faction]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0043_6e10,
+                crate::cell_refs::scene_effects::expel_from_faction(
+                    e,
+                    crate::word_as(changes),
+                    crate::word_as(faction)
+                )
+            );
         } else {
-            e.call(0x0043_6f20, &args![changes, faction, signed]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0043_6f20,
+                crate::cell_refs::scene_effects::update_faction_rank(
+                    e,
+                    crate::word_as(changes),
+                    crate::word_as(faction),
+                    crate::word_as(signed)
+                ); words changes, faction, signed
+            );
         }
     });
 }
@@ -640,6 +666,15 @@ pub fn add_faction_change(e: &mut Engine, this: Ptr, faction: u32, rank: u32) {
     let changes = faction_changes(e, this.addr());
     let changes = changes_made(e, this, changes);
     if changes != 0 {
-        e.call(0x0043_6f80, &args![changes, faction, rank]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0043_6f80,
+            crate::cell_refs::scene_effects::set_or_add_faction_rank(
+                e,
+                crate::word_as(changes),
+                crate::word_as(faction),
+                crate::word_as(rank)
+            ); words changes, faction, rank
+        );
     }
 }

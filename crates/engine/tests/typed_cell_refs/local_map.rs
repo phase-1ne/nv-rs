@@ -23,7 +23,7 @@
 //! update run as their translations: the `NiNode` vtable's place in `.rdata` holds the world's
 //! vtable.
 
-use super::{ret, Draw, VT_FN};
+use super::{ret, terrain_fixture, Draw, VT_FN};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
@@ -56,9 +56,8 @@ const CELL_REFERENCES: u32 = 0xac;
 const RESTORE_ANSWER: u32 = MAP + 0x28;
 const NO_CAMERA: u32 = MAP + 0x2c;
 const NO_ACCUMULATOR: u32 = MAP + 0x30;
-/// The camera the constructor made last, and the buffer the land answers elsewhere.
+/// The camera the constructor made last.
 const CAMERA_MADE: u32 = MAP + 0x34;
-const ELSEWHERE: u32 = MAP + 0x40;
 const NO_NODE: u32 = MAP + 0x48;
 /// The Euler angles the camera's rotation was made from.
 const EULER_ANGLES: u32 = MAP + 0x50;
@@ -155,11 +154,10 @@ const SCENE_DRAW: u32 = 0x00b6_c0d0;
 const IMAGE_SPACE_RENDER: u32 = 0x00b8_c830;
 const MATRIX_FROM_EULER: u32 = 0x00a5_9540;
 const MATRIX_FROM_ANGLE: u32 = 0x004a_0c90;
-const LAND_MIN_MAX_HEIGHT: u32 = 0x0053_f440;
+
 /// The cell's extra list (+0x28, `004610d0`), which the north rotation's lookup asks first.
 const CELL_EXTRA_LIST: u32 = 0x0046_10d0;
 const CELL_EXTRA: u32 = 0x28;
-const CELL_TREE_WALK: u32 = 0x0055_70d0;
 const TREES_RESTORE_CAMERA: u32 = 0x0052_4c90;
 /// The other families' functions where the pictures run: `NiCamera`'s constructor (the culling
 /// family's) stands in, since it gives the camera the exe's vtable in `.rdata` and its world data;
@@ -469,6 +467,7 @@ fn matrix(e: &mut Engine, at: u32, words: [u32; 9]) {
 /// The stand-ins of every picture test; with `parents`, those of the scene and culling families'
 /// functions that only the pictures' callers reach.
 fn stand_ins(e: &mut Engine, parents: bool) {
+    crate::locks::install(e);
     e.map(MAP, 0x1000);
     for page in PAGES {
         e.map(page, 0x1000);
@@ -554,24 +553,17 @@ fn stand_ins(e: &mut Engine, parents: bool) {
     });
     // The land's two points, into the out argument or into a buffer of its own: the address of the
     // two floats answered.
-    e.register(LAND_MIN_MAX_HEIGHT, |e, a| {
-        let at = if e.mem.u32(HEIGHTS_ELSEWHERE) != 0 {
-            ELSEWHERE
-        } else {
-            a[1]
-        };
-        let (lowest, highest) = (e.mem.u32(LOWEST), e.mem.u32(HIGHEST));
-        e.mem.set_u32(at, lowest);
-        e.mem.set_u32(at + 4, highest);
-        ret(at)
-    });
+
     // `AdjustCoordForNorthRotation` (`00555b10`) runs: the cell's extra list holds no rotation, so
     // the position is copied.
     e.register(CELL_EXTRA_LIST, |e, a| {
         count::<ADJUSTED>(e, a);
         ret(a[0] + CELL_EXTRA)
     });
-    e.register(CELL_TREE_WALK, count::<TREE_WALK>);
+    e.register(VT_FN + 0x1d0, |e, a| {
+        count::<TREE_WALK>(e, a);
+        ret(0)
+    });
     e.register(TREES_RESTORE_CAMERA, answer::<RESTORE_ANSWER>);
     if parents {
         e.register(CULLING_BASE_NEW, |e, a| {
@@ -725,12 +717,21 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
     e.mem
         .set_u32(renderer + RENDER_PASS, u32::from(p.main_pass & 0xff == 0));
 
-    e.mem.set_u32(LAND_ANSWER, 0x071a_0000);
     e.mem.set_u32(HEIGHTS_ELSEWHERE, u32::from(p.elsewhere));
     let (lowest, highest) = HEIGHTS[p.heights];
+    let land = terrain_fixture::land(e, f32::from_bits(lowest), 0, 0, 0);
+    let data = e.mem.u32(land + 0x28);
+    e.mem.set_u32(data + 0x18, lowest);
+    e.mem.set_u32(data + 0x1c, highest);
+    e.mem.set_u32(LAND_ANSWER, land);
     e.mem.set_u32(LOWEST, lowest);
     e.mem.set_u32(HIGHEST, highest);
-    e.mem.set_u32(NORTH_FORM, 0x071b_0000);
+    // The north marker's base form, a static object (type 0x20) the trees' walk passes over.
+    const FORM_TYPE: u32 = 4;
+    const STATIC: u8 = 0x20;
+    let north_form = e.mem.alloc(8);
+    e.mem.set_u8(north_form + FORM_TYPE, STATIC);
+    e.mem.set_u32(NORTH_FORM, north_form);
     let north = if p.north == 0 {
         0
     } else {
@@ -763,9 +764,28 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
     const CELL_LOCK: u32 = 0x80;
     e.mem.set_u32(cell + CELL_LOCK, 0);
     e.mem.set_u32(cell + CELL_LOCK + 4, 0);
-    e.mem.set_u32(cell + CELL_REFERENCES, north);
-    e.mem.set_u32(cell + CELL_REFERENCES + 4, 0);
     e.mem.set_u8(cell + 0x24, 0x6a | u8::from(p.interior));
+    // The cell's references: a tree (base form type 0x25) for the trees' walk, after the north
+    // marker's reference when there is one.
+    let tree = e.mem.alloc(0x30);
+    let base = e.mem.alloc(8);
+    let tree_vtable = e.mem.alloc(0x1d4);
+    e.mem.set_u32(tree_vtable + 0x1d0, VT_FN + 0x1d0);
+    e.mem.set_u32(tree, tree_vtable);
+    e.mem.set_u32(tree + 0x20, base);
+    e.mem.set_u8(base + 4, 0x25);
+    const NEXT: u32 = 4;
+    const NODE_BYTES: u32 = 8;
+    let tree_node = if north == 0 {
+        cell + CELL_REFERENCES
+    } else {
+        e.mem.set_u32(cell + CELL_REFERENCES, north);
+        let node = e.mem.alloc(NODE_BYTES);
+        e.mem.set_u32(cell + CELL_REFERENCES + NEXT, node);
+        node
+    };
+    e.mem.set_u32(tree_node, tree);
+    e.mem.set_u32(tree_node + NEXT, 0);
     // The extra list's presence bits, all clear: no extra data, so no lookup takes its lock.
     const EXTRA_PRESENT: u32 = 8;
     const EXTRA_PRESENT_LEN: u32 = 0x15;
@@ -835,6 +855,7 @@ impl PictureCase for Diff {
     fn picture_families(self) -> Diff {
         self.family(&CELL_REFS)
             .family(&leaf::LEAVES)
+            .goes_by_address(&[0x0056_51e0])
             // The game update family's cell grid reads the cell's exterior data in place where its
             // translation asks `005445d0`.
             .ignore_calls(&[0x0054_45d0])

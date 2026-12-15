@@ -470,7 +470,7 @@ pub fn fn_00576d50(e: &mut Engine, _unused_0: Ptr, node: Ptr) {
         let count = child_count(e, children);
         for index in 0..count {
             let child = child_at(e, children, index);
-            fn_00576d50(e, _unused_0, Ptr::new(child));
+            e.call(0x0057_6d50, &args![_unused_0, Ptr::<()>::new(child)]);
         }
     }
 }
@@ -763,7 +763,7 @@ fn position_changed(e: &mut Engine, node: Ptr, node_owner: u32, refr: u32, scrat
             if e.mem.f32(position + 8) < water {
                 e.call(0x0048_4a70, &args![refr, 1u32]);
                 let model = e.vcall(refr, SLOT_GET_3D, &args![]).u32();
-                tes_object_refr_remove_addon_nodes(e, model);
+                e.call(0x0057_8300, &args![model]).bool();
                 e.call(0x0057_29e0, &args![refr, 0u32]);
             }
         }
@@ -1103,7 +1103,7 @@ pub fn tes_object_refr_add_addon_nodes(e: &mut Engine, node: u32) -> bool {
                 }
                 let tick = e.call(0x0048_7f50, &args![]).u32();
                 let seed = ((tick % 1000) as f64 / e.global::<f64>(RANDOM_DIVISOR)) as f32;
-                fn_005784f0(e, created, seed);
+                e.call(0x0057_84f0, &args![created, seed]);
                 e.vcall(node, 0xdc, &args![created, 1u32]);
                 added = true;
             }
@@ -1114,7 +1114,7 @@ pub fn tes_object_refr_add_addon_nodes(e: &mut Engine, node: u32) -> bool {
         let child = child_at(e, node, index);
         let child_as_node = child_node(e, child);
         if child_as_node != 0 {
-            added |= tes_object_refr_add_addon_nodes(e, child_as_node);
+            added |= e.call(0x0057_7e20, &args![child_as_node]).bool();
         }
         index += 1;
     }
@@ -1154,7 +1154,7 @@ pub fn tes_object_refr_add_master_particle_addon_nodes(e: &mut Engine, node: u32
         let child = child_at(e, node, index);
         let child_as_node = child_node(e, child);
         if child_as_node != 0 {
-            done |= tes_object_refr_add_master_particle_addon_nodes(e, child_as_node);
+            done |= e.call(0x0057_8060, &args![child_as_node]).bool();
         }
         index += 1;
     }
@@ -1182,7 +1182,7 @@ pub fn tes_object_refr_remove_master_particle_addon_nodes(e: &mut Engine, node: 
         let child = child_at(e, node, index);
         let child_as_node = child_node(e, child);
         if child_as_node != 0 {
-            done |= tes_object_refr_remove_master_particle_addon_nodes(e, child_as_node);
+            done |= e.call(0x0057_8170, &args![child_as_node]).bool();
         }
         index += 1;
     }
@@ -1208,7 +1208,7 @@ pub fn fn_00578250(e: &mut Engine, node: u32) -> bool {
         let child = child_at(e, node, index);
         let child_as_node = child_node(e, child);
         if child_as_node != 0 {
-            fn_00578250(e, child_as_node);
+            e.call(0x0057_8250, &args![child_as_node]).bool();
         }
         index += 1;
     }
@@ -1243,7 +1243,7 @@ pub fn tes_object_refr_remove_addon_nodes(e: &mut Engine, node: u32) -> bool {
         let child = child_at(e, node, index);
         let child_as_node = child_node(e, child);
         if child_as_node != 0 {
-            tes_object_refr_remove_addon_nodes(e, child_as_node);
+            e.call(0x0057_8300, &args![child_as_node]).bool();
         }
         index += 1;
     }
@@ -1264,7 +1264,7 @@ pub fn tes_object_refr_has_addon_nodes(e: &mut Engine, node: u32) -> bool {
     while index < child_count(e, node) {
         let child = child_at(e, node, index);
         let child_as_node = child_node(e, child);
-        if child_as_node != 0 && tes_object_refr_has_addon_nodes(e, child_as_node) {
+        if child_as_node != 0 && e.call(0x0057_8400, &args![child_as_node]).bool() {
             return true;
         }
         index += 1;
@@ -1311,7 +1311,7 @@ pub fn fn_005784f0(e: &mut Engine, node: u32, value: f32) {
         let mut index = 0;
         while index < child_count(e, children) {
             let child = child_at(e, children, index);
-            fn_005784f0(e, child, value);
+            e.call(0x0057_84f0, &args![child, value]);
             index += 1;
         }
     }
@@ -1964,7 +1964,9 @@ pub fn fn_00579690(e: &mut Engine, this: Ptr) -> bool {
         let door = base_form_of(e, me);
         let player = e.global::<u32>(GLOBAL_PLAYER);
         let lock_applies = door != 0
-            && !tes_object_refr_is_an_owner(e, Ptr::new(me), player, true)
+            && !e
+                .call(0x0057_85e0, &args![Ptr::<()>::new(me), player, true])
+                .bool()
             && e.call(0x0056_7790, &args![me]).u32() != 0;
         if lock_applies {
             if e.call(0x0051_8f00, &args![me, player, 0u32, 0u32]).bool() {
@@ -1991,7 +1993,9 @@ pub fn fn_00579690(e: &mut Engine, this: Ptr) -> bool {
         let player = e.global::<u32>(GLOBAL_PLAYER);
         result = e.call(0x0050_9420, &args![furniture]).bool()
             && e.call(0x0056_7790, &args![me]).u32() != 0
-            && !tes_object_refr_is_an_owner(e, Ptr::new(me), player, true);
+            && !e
+                .call(0x0057_85e0, &args![Ptr::<()>::new(me), player, true])
+                .bool();
     } else {
         let player = e.global::<u32>(GLOBAL_PLAYER);
         if base_form_type(e, me) == 0x2a
@@ -2023,7 +2027,10 @@ pub fn fn_00579690(e: &mut Engine, this: Ptr) -> bool {
     }
     if !result && base_form_type(e, me) != 0x2b && e.call(0x0056_7790, &args![me]).u32() != 0 {
         let player = e.global::<u32>(GLOBAL_PLAYER);
-        if !tes_object_refr_is_an_owner(e, Ptr::new(me), player, true) {
+        if !e
+            .call(0x0057_85e0, &args![Ptr::<()>::new(me), player, true])
+            .bool()
+        {
             result = true;
         }
     }
@@ -2311,7 +2318,7 @@ pub fn fn_0057a410(e: &mut Engine, this: Ptr, node: u32, flag: u8) {
         while index < child_count(e, as_node) {
             let child = child_at(e, as_node, index);
             if child != 0 {
-                fn_0057a410(e, this, child, flag);
+                e.call(0x0057_a410, &args![this, child, flag]);
             }
             index += 1;
         }
@@ -3702,7 +3709,7 @@ pub fn fn_0057bd80(e: &mut Engine, this: Ptr, node: u32) -> bool {
         let mut index = 0u32;
         while index < e.call(0x0045_3470, &args![as_node]).u32() {
             let child = e.call(CHILD_AT, &args![as_node, index]).u32();
-            if fn_0057bd80(e, this, child) {
+            if e.call(0x0057_bd80, &args![this, child]).bool() {
                 return true;
             }
             index += 1;

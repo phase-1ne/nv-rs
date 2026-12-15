@@ -348,7 +348,18 @@ pub fn could_be_following(e: &mut Engine, this: Ptr, other: u32) -> bool {
 pub fn start_speech(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32, d: u8) {
     let object = e.vcall(this.addr(), 0x428, &[]).u32();
     if object != 0 {
-        e.call(0x0097_f820, &args![object, a, b, c, d]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0097_f820,
+            crate::ai::combat_decisions::send_combat_event(
+                e,
+                crate::word_as(object),
+                crate::word_as(a),
+                crate::word_as(b),
+                crate::word_as(c),
+                crate::word_as(d)
+            )
+        );
     }
 }
 
@@ -844,7 +855,11 @@ pub fn ragdoll_update(e: &mut Engine, this: Ptr, update: u8, _unused: u32) -> bo
     let playing = animating(e, actor);
     let enabled = e.vcall(actor, 0x214, &[]).u32() == 0
         && !playing
-        && !e.call(0x00c7_8090, &args![ragdoll]).bool()
+        && !typed_call!(
+            crate::havok::FAMILY,
+            0x00c7_8090,
+            crate::havok::ragdoll_motion::find_enabled_bone(e, Ptr::new(ragdoll))
+        )
         && !e.vcall(actor, 0x364, &[]).bool();
     let masked = flags & 0xf != 0;
     let forced = flags & 0x8500 != 0 || first_person_player(e, actor);
@@ -866,9 +881,17 @@ pub fn ragdoll_update(e: &mut Engine, this: Ptr, update: u8, _unused: u32) -> bo
         leaf::word_at_8(e, 0x011f_2250u32)
     );
     if mode == 4 {
-        e.call(0x00c7_5910, &args![ragdoll]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c7_5910,
+            crate::havok::ragdoll_motion::scale_drive(e, Ptr::new(ragdoll))
+        );
     } else {
-        e.call(0x00c7_59f0, &args![ragdoll]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c7_59f0,
+            crate::havok::ragdoll_motion::copy_scaled_drive(e, Ptr::new(ragdoll))
+        );
     }
     let face = typed_call!(
         FAMILY,
@@ -924,7 +947,7 @@ pub fn ragdoll_update(e: &mut Engine, this: Ptr, update: u8, _unused: u32) -> bo
                 actor_p3::fn_0089d690(e, Ptr::new(ragdoll))
             ) != 0
             {
-                e.call(0x00c7_b6a0, &args![ragdoll, 0u32]);
+                typed_call!(crate::havok::FAMILY, 0x00c7_b6a0, crate::havok::ragdoll_motion::set_ragdoll_feedback_active(e, Ptr::new(ragdoll), 0u8); words ragdoll, 0u32);
             }
             if typed_call!(
                 FAMILY,
@@ -932,7 +955,7 @@ pub fn ragdoll_update(e: &mut Engine, this: Ptr, update: u8, _unused: u32) -> bo
                 actor_p2_frame::ragdoll_byte_b3(e, Ptr::new(ragdoll))
             ) != 0
             {
-                e.call(0x00c7_5580, &args![ragdoll, 0u32]);
+                typed_call!(crate::havok::FAMILY, 0x00c7_5580, crate::havok::ragdoll_motion::enable_target(e, Ptr::new(ragdoll), 0u8); words ragdoll, 0u32);
             }
         }
     }
@@ -1255,9 +1278,19 @@ fn yellow(e: &mut Engine, colour: u32) {
 /// The debug line from `from` to `to` in `colour` (`004b3890`) added to `TES` for the seconds at
 /// `01017b78`.
 fn debug_line(e: &mut Engine, colour: u32, from: u32, to: u32) {
-    let line = e
-        .call(0x004b_3890, &args![from, colour, to, colour, 1u32])
-        .u32();
+    let line = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x004b_3890,
+        crate::forms::impact_records::build_segment(
+            e,
+            crate::word_as(from),
+            crate::word_as(colour),
+            crate::word_as(to),
+            crate::word_as(colour),
+            crate::word_as(1u32)
+        )
+    ; words from, colour, to, colour, 1u32))
+    .u32();
     let seconds = e.mem.f32(0x0101_7b78);
     let tes = e.mem.u32(0x011d_ea10);
     typed_call!(

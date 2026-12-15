@@ -93,36 +93,24 @@ const WATER_WITHOUT_MULTIBOUND_FORMAT: u32 = 0x0103_00b0;
 const WATER_LOG: u32 = 0x0101_9f08;
 
 const WORLD_OBJECT: u32 = 0x0059_bb30;
-const CREATE_LOADED_DATA: u32 = 0x0057_c180;
 const LOADED_FLAG_PRIMITIVE: u32 = 4;
 const LOADED_FLAG_ADDON: u32 = 2;
-const DESTRUCTION_DATA: u32 = 0x0047_5400;
-const NODE_HAVOK_TEST: u32 = 0x0047_7560;
 const TEXTURE_SWAP_APPLY: u32 = 0x0048_afe0;
-const BASE_NODE_STEP: u32 = 0x004b_7660;
 const CREATURE_NODE_FLAG: u32 = 0x008d_4ab0;
 const ADDON_STEP_FALSE: u32 = 0x0057_7e20;
 const ADDON_STEP_TRUE: u32 = 0x0057_8300;
-const ADDON_SET_VALUE: u32 = 0x0057_84f0;
-const NODE_TYPE_28_STEP: u32 = 0x004b_5b20;
 const NODE_SET_BYTE: u32 = 0x00ba_9120;
 const ORIENTATION_OF: u32 = 0x0056_fa00;
-const NODE_STEP_1: u32 = 0x00c6_bd00;
 const NODE_SHADER_STEP: u32 = 0x00b5_5b80;
-const NPC_BASE_STEP: u32 = 0x0060_56f0;
 const CREATURE_STEP: u32 = 0x008d_4b60;
 const ANIMATION_GROUP_TEST: u32 = 0x0049_4710;
 const ROTATION_ABOUT_Z: u32 = 0x004a_0c90;
-const RAGDOLL_SET_STATE: u32 = 0x00c7_c150;
 const NAVMESH_OBSTACLE_TEST: u32 = 0x0062_c3c0;
 const AFTER_ANIMATION: u32 = 0x0056_a4a0;
-const AFTER_ALL: u32 = 0x0057_6d50;
 const SET_FLAG_RECURSE: u32 = 0x00ba_91a0;
 const SOUND_TEST: u32 = 0x00ad_8ce0;
 const SOUND_SET_NODE: u32 = 0x00ad_8f20;
 const LIGHT_SET_ADD: u32 = 0x004e_d8c0;
-const ROOM_HAS_MULTIBOUND: u32 = 0x0057_c6a0;
-const MULTIBOUND_DATA_TEST: u32 = 0x0057_bd80;
 const FORMAT: u32 = 0x0040_6d00;
 /// Overridable: called by address.
 const LOG: u32 = 0x005b_5e40;
@@ -229,7 +217,14 @@ pub fn load_3d(e: &mut Engine, this: u32, flag: u8) -> u32 {
     if base_form_is(e, this, u32::from(FORM_TYPE_23)) {
         touch_water(e, this);
     }
-    e.call(CREATE_LOADED_DATA, &args![this]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_c180,
+        crate::cell_refs::scene_effects::tes_object_refr_create_loaded_data(
+            e,
+            crate::word_as(this)
+        )
+    );
     let model = typed_call!(
         dispatch::FAMILY,
         0x0043_fcd0,
@@ -510,7 +505,10 @@ fn load_body(e: &mut Engine, this: u32, flag: u8, loading: bool, frame: Ptr, ent
         let base = base_form(e, this);
         if e.vcall(base, SLOT_BASE_NODE_TEST, &args![]).bool() {
             let node = held(e, slot);
-            e.call(BASE_NODE_STEP, &args![node]);
+            {
+                let arg0 = node;
+                engine_core::typed_call!(crate::forms::FAMILY, 0x004b_7660, crate::forms::impact_records::swap_platform_language_textures(e, crate::word_as(arg0)); registers arg0)
+            };
         }
     }
     if held(e, slot) != 0 {
@@ -548,7 +546,7 @@ fn set_up_destruction(e: &mut Engine, this: u32, slot: u32) {
     if f64::from(health) != e.global::<f64>(HEALTH_LEFT_ALONE) {
         let form = base_form(e, this);
         let base = base_form(e, this);
-        let destruction = e.call(DESTRUCTION_DATA, &args![base]).u32();
+        let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
         engine_core::typed_call!(
             crate::forms::FAMILY,
             0x0047_7780,
@@ -565,7 +563,7 @@ fn set_up_destruction(e: &mut Engine, this: u32, slot: u32) {
         crate::forms::fields::test_bit_13_at_8(e, crate::word_as(this))
     ) {
         let node = held(e, slot);
-        if e.call(NODE_HAVOK_TEST, &args![node]).bool() {
+        if { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_7560, crate::forms::impact_records::bgs_destructible_object_form_hide_small_debris(e, crate::word_as(arg0)); registers arg0) }.bool() {
             let list = extra_list(e, this);
             typed_call!(
                 extra_data::FAMILY,
@@ -575,7 +573,7 @@ fn set_up_destruction(e: &mut Engine, this: u32, slot: u32) {
         }
     }
     let base = base_form(e, this);
-    let destruction = e.call(DESTRUCTION_DATA, &args![base]).u32();
+    let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
     if engine_core::typed_call!(
         crate::forms::FAMILY,
         0x0047_6f50,
@@ -629,11 +627,22 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
         ));
         let node = held(e, slot);
         let node = as_node(e, node);
-        e.call(ADDON_SET_VALUE, &args![node, time]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_84f0,
+            crate::cell_refs::scene_effects::randomize_addons(
+                e,
+                crate::word_as(node),
+                crate::word_as(time)
+            )
+        );
     }
     if form_type(e, entry_base) == FORM_TYPE_28 {
         let node = held(e, slot);
-        e.call(NODE_TYPE_28_STEP, &args![node]);
+        {
+            let arg0 = node;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5b20, crate::forms::impact_records::remove_scabard(e, crate::word_as(arg0)); registers arg0)
+        };
     }
     let motion = e.vcall(this, SLOT_BYTE_FOR_NODE, &args![]).u8();
     let node = held(e, slot);
@@ -661,7 +670,11 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
         move_to_bound(e, this, frame);
     }
     let node = held(e, slot);
-    e.call(NODE_STEP_1, &args![node, 1u32]);
+    typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_bd00,
+        crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(e, Ptr::new(node), 1)
+    );
     let node = held(e, slot);
     let fade = as_node(e, node);
     if fade != 0 && e.vcall(fade, SLOT_IS_FADE_NODE, &args![]).u32() != 0 {
@@ -759,7 +772,7 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
             e.vcall(package, SLOT_PACKAGE_STEP, &args![u32::from(test), 1u32]);
         }
         let base = e.mem.u32(this + BASE_FORM);
-        e.call(NPC_BASE_STEP, &args![base, this]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0060_56f0, crate::forms::actor_inventory::rebuild_head(e, crate::word_as(base), crate::word_as(this)); registers base, this);
     }
     let node = held(e, slot);
     typed_call!(
@@ -790,7 +803,15 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
     );
     e.call(AFTER_ANIMATION, &args![this, 0u32]);
     let node = held(e, slot);
-    e.call(AFTER_ALL, &args![this, node]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_6d50,
+        crate::cell_refs::scene_effects::set_node_direction(
+            e,
+            crate::word_as(this),
+            crate::word_as(node)
+        )
+    );
 }
 
 /// `NiAVObject::SetLocalTranslate` (`00440460`).
@@ -1063,7 +1084,7 @@ fn knock_down(e: &mut Engine, actor: u32, frame: Ptr) {
     }
     if e.mem.u32(actor + RAGDOLL) != 0 {
         let ragdoll = e.mem.u32(actor + RAGDOLL);
-        e.call(RAGDOLL_SET_STATE, &args![ragdoll, 1u32]);
+        typed_call!(crate::havok::FAMILY, 0x00c7_c150, crate::havok::ragdoll_motion::disable_ragdoll_anim(e, Ptr::new(ragdoll), 1u8); words ragdoll, 1u32);
     }
     let node = held(e, local(frame, ROOT));
     typed_call!(
@@ -1337,9 +1358,17 @@ fn join_room(e: &mut Engine, this: u32, frame: Ptr) {
         crate::cell_refs::tes_p2::fn_0045c650(e, crate::word_as(room))
     )
     .addr();
-    let missing = e
-        .call(ROOM_HAS_MULTIBOUND, &args![room, pointer, 0u32])
-        .u32()
+    let missing = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_c6a0,
+        crate::cell_refs::scene_effects::next_matching_word(
+            e,
+            crate::word_as(room),
+            crate::word_as(pointer),
+            crate::word_as(0u32)
+        )
+    ))
+    .u32()
         == 0;
     typed_call!(
         dispatch::FAMILY,
@@ -1376,7 +1405,16 @@ fn join_room(e: &mut Engine, this: u32, frame: Ptr) {
 fn check_water_multibound(e: &mut Engine, this: u32, frame: Ptr) {
     let slot = local(frame, ROOT);
     let node = held(e, slot);
-    let found = e.call(MULTIBOUND_DATA_TEST, &args![this, node]).u8();
+    let found = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_bd80,
+        crate::cell_refs::scene_effects::transformed_node_position(
+            e,
+            crate::word_as(this),
+            crate::word_as(node)
+        )
+    ))
+    .u8();
     let node = held(e, slot);
     e.vcall(node, SLOT_NODE_AFTER_TEST, &args![]);
     if found != 0 {

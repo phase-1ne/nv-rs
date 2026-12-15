@@ -63,7 +63,6 @@ const FORM_SLOT_94: u32 = 0x94;
 const REFERENCE_SLOT_22C: u32 = 0x22c;
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const MAP_CLEAR: u32 = 0x0043_8af0;
-const CONTAINER_CAN_HOLD_TYPE: u32 = 0x0048_1f30;
 const NEXT_INVENTORY_ITEM: u32 = 0x004d_4830;
 const CONTAINER_CAN_ACTIVATE: u32 = 0x0051_6cd0;
 
@@ -356,7 +355,7 @@ pub fn collection_add(e: &mut Engine, this: u32, reference: u32) {
             0x0040_1170,
             crate::dispatch::form_words::byte_at_4(e, crate::word_as(form))
         ));
-        if e.call(CONTAINER_CAN_HOLD_TYPE, &args![form_type & 0xff])
+        if engine_core::typed_call!(crate::forms::FAMILY, 0x0048_1f30, crate::forms::actor_inventory::can_hold_type(e, crate::word_as(form_type & 0xff)); registers form_type & 0xff)
             .bool()
         {
             typed_call!(
@@ -446,7 +445,7 @@ pub fn collection_remove(e: &mut Engine, this: u32, reference: u32) {
         0x0040_1170,
         crate::dispatch::form_words::byte_at_4(e, crate::word_as(form))
     ));
-    if e.call(CONTAINER_CAN_HOLD_TYPE, &args![form_type & 0xff])
+    if engine_core::typed_call!(crate::forms::FAMILY, 0x0048_1f30, crate::forms::actor_inventory::can_hold_type(e, crate::word_as(form_type & 0xff)); registers form_type & 0xff)
         .bool()
     {
         typed_call!(

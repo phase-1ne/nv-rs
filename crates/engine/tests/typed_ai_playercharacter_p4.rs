@@ -340,12 +340,10 @@ const CALLEES: &[u32] = &[
     0x0086_7950,
     0x0086_7ea0,
     0x008a_8170,
-    0x009e_b660,
     0x0095_0a60,
     0x0096_afc0,
     0x0098_39b0,
     0x0098_67d0,
-    0x0099_2b00,
     0x00aa_1070,
     0x00aa_10f0,
     0x00ec_62c0,
@@ -1373,6 +1371,14 @@ fn pc_p4_combat_clean_up() {
         e.mem.set_u32(buffer, other);
         e.mem.set_u32(manager + 4, buffer);
         e.mem.set_u16(manager + 0xa, 1);
+        // Its actor map (+0x10, read at 00992b22): slot 4 answers bucket 0 and the bucket table
+        // (+8, read at 00993a20) is empty, so no actor's group flags change (00993a2c).
+        const ACTOR_MAP: u32 = 0x10;
+        const HASH_TABLE: u32 = 8;
+        let actor_map = object(e, 0x10);
+        let buckets = e.mem.alloc(4);
+        e.mem.set_u32(actor_map + HASH_TABLE, buckets);
+        e.mem.set_u32(manager + ACTOR_MAP, actor_map);
         e.mem.set_u32(0x011f_1958, manager);
         // The list of entries, one entry naming the actor.
         let entry = e.mem.alloc(0x20);

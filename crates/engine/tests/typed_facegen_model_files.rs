@@ -814,6 +814,7 @@ fn facegen_model_files_clear_body_textures() {
             });
             vec![case.word(0)]
         })
+        .goes_by_address(&[0x0061_47e0])
         .run()
         .assert_same();
 }
@@ -933,6 +934,7 @@ fn facegen_model_files_queue_face() {
             0x0048_e660,
             0x0048_e6c0,
         ])
+        .goes_by_address(&[0x0044_36c0, 0x0044_7bf0, 0x0044_8080])
         // The model loader's queue (`00443d30`), stood in; the cell references' tests run it.
         .goes_by_address(&[0x0044_3d30])
         .inputs(&[
@@ -1021,6 +1023,7 @@ fn facegen_model_files_queue_face() {
             vec![npc, 0x0700_0002, 0x0700_0003]
         })
         .max_cases(200)
+        .goes_by_address(&[0x0061_41f0])
         .run()
         .assert_same();
 }

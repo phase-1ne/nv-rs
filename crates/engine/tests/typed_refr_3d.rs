@@ -1120,6 +1120,7 @@ fn collision_primitive_uses_the_world_and_layer() {
     const OTHER_LAYER: u32 = 7;
     Diff::new(entry!(0x0056_eab0, collision::fn_0056eab0(Ptr)))
         .in_world()
+        .goes_by_address(&[0x00c6_b980])
         .goes_by_address(&[0x00c8_5c10])
         .goes_by_address(&[
             0x0051_9230,
@@ -1145,6 +1146,7 @@ fn collision_wrapper_builds_the_companion_and_adds_the_body() {
     const WRAPPER_BYTES: u32 = 0x1c;
     Diff::new(entry!(0x0056_f140, collision::fn_0056f140(Ptr)))
         .in_world()
+        .goes_by_address(&[0x00c6_b980])
         .goes_by_address(&[0x00c8_5c10, 0x00c9_d990, 0x00c9_ddb0])
         .goes_by_address(&[0x0051_9230, 0x0056_d610, 0x0056_d730, 0x00c8_f510])
         .inputs(&[Input::Of(&[0, BOX_BYTES, COMPANION_BYTES, WRAPPER_BYTES])])
@@ -1390,6 +1392,7 @@ fn collision_tes_object_refr_get_bound_max() {
 #[test]
 fn detach_fn_0056fcb0() {
     Diff::new(entry!(0x0056_fcb0, detach::fn_0056fcb0(Ptr)))
+        .goes_by_address(&[0x0057_b520])
         .in_world()
         .inputs(&[Input::Of(SEEDS)])
         .setup(|e, case| vec![world(e, case.word(0))])
@@ -1406,6 +1409,13 @@ fn set_3d_tes_object_refr_set_3d() {
         set_3d::tes_object_refr_set_3d(Ptr, u32, bool)
     ))
     .in_world()
+    .goes_by_address(&[
+        0x00c6_bd00,
+        0x0057_9ac0,
+        0x0057_b520,
+        0x0057_c180,
+        0x0057_c300,
+    ])
     .goes_by_address(&[0x0045_23e0])
     .goes_by_address(&[0x0057_84b0])
     .goes_by_address(&[0x0057_a3c0])
@@ -1482,6 +1492,7 @@ fn set_3d_fn_00570f60() {
 #[test]
 fn set_3d_fn_00570f70() {
     Diff::new(entry!(0x0057_0f70, set_3d::fn_00570f70(Ptr, u32)))
+        .goes_by_address(&[0x0057_c180, 0x0057_c300])
         .in_world()
         .inputs(&[Input::Of(SEEDS), Input::Of(&[0, 1, 2])])
         .setup(|e, case| vec![world(e, case.word(0)), case.word(1)])
@@ -1495,6 +1506,7 @@ fn set_3d_tes_object_refr_set_3d_very_simple() {
         0x0057_1080,
         set_3d::tes_object_refr_set_3d_very_simple(Ptr, u32)
     ))
+    .goes_by_address(&[0x0057_c180])
     .in_world()
     .inputs(&[Input::Of(SEEDS)])
     .setup(|e, case| {
@@ -2139,7 +2151,7 @@ fn creature_model_attachments_walk_the_package_and_select_a_parent() {
         .in_world()
         .family(&engine_typed::crt::CRT)
         .family(&engine_typed::ai_queries::AI_QUERIES)
-        .goes_by_address(&[0x0043_8170, 0x005f_a0a0])
+        .goes_by_address(&[0x0043_8170, 0x005f_a0a0, 0x0044_7080, 0x004b_5bf0])
         .goes_by_address(&[0x0043_81b0, 0x004a_d050, 0x004a_d270])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Of(&[0, CONTROL])])
         .setup(|e, case| vec![creature_models(e, case.word(0), case.word(1))])
@@ -2153,6 +2165,7 @@ fn worn_models_require_an_npc_biped() {
     const UPDATE_MODELS: u32 = 0x0060_5d70;
     Diff::new(entry!(0x0057_10c0, set_3d::fn_005710c0(Ptr) -> bool))
         .in_world()
+        .goes_by_address(&[UPDATE_MODELS])
         .inputs(&[Input::Of(&[0, CONTROL]), Input::Of(&[0, CONTROL])])
         .setup(|e, case| {
             let r = actor(e, 0);

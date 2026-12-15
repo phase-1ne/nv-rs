@@ -79,9 +79,6 @@ const GET_IMPACT_DATA_SET: u32 = 0x0051_6bf0;
 const PRINT_MESSAGE: u32 = 0x005b_5e40;
 /// `TESModel::LoadModelChunk`.
 const MODEL_LOAD_MODEL_CHUNK: u32 = 0x0048_92d0;
-const FILE_GET_CHUNK_BYTES: u32 = 0x0047_2890;
-/// `ModelLoader::LoadFile`.
-const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
 /// The impact data set's entry.
 const IMPACT_DATA_SET_GET: u32 = 0x0058_e9d0;
 /// `TESBoundObject::Clone3D`.
@@ -568,7 +565,7 @@ pub fn load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                     )
                 );
                 let buffer = e.mem.alloc(size.max(1));
-                e.call(FILE_GET_CHUNK_BYTES, &args![file, buffer, 0x200u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0x200u32)); registers file, buffer, 0x200u32);
                 e.vcall(object, FORM_SET_EDITOR_ID_SLOT, &args![buffer]);
                 e.mem.free(buffer);
             }
@@ -1035,12 +1032,21 @@ pub fn clone3d(e: &mut Engine, this: Ptr, reference: u32, flag: u8) -> u32 {
     let shared = e.global::<u32>(SHARED_MODEL_FORM);
     let path = e.vcall(shared + MODEL, MODEL_GET_PATH_SLOT, &args![]).u32();
     let loader = e.global::<u32>(MODEL_LOADER);
-    let model = e
-        .call(
-            MODEL_LOADER_LOAD_FILE,
-            &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+    let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7080,
+        crate::cell_refs::model_requests::model_loader_load_file(
+            e,
+            crate::word_as(loader),
+            crate::word_as(path),
+            crate::word_as(0u32),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
         )
-        .u32();
+    ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+    .u32();
     e.with_stack(CLONING_PROCESS_SIZE, |e, process| {
         typed_call!(
             crate::cell_refs::FAMILY,

@@ -62,7 +62,6 @@ const CAMERA_IN_SOUND: u32 = 0x0103_2998;
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const TES_FORM_DESCRIPTOR: u32 = 0x0118_3028;
 const CAMERA_SHOT_DESCRIPTOR: u32 = 0x0118_6334;
-const FILE_CHUNK_DATA_SIZED: u32 = 0x0047_2890;
 
 const CHUNK_EDID: u32 = 0x4449_4445;
 const CHUNK_OBND: u32 = 0x444e_424f;
@@ -216,7 +215,7 @@ pub fn load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         0x0040_3d30,
                         crt::mem::memset_wrapper(e, Ptr::new(base + DATA), 0, DATA_SIZE)
                     );
-                    e.call(FILE_CHUNK_DATA_SIZED, &args![file, base + DATA, DATA_SIZE]);
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(base + DATA), crate::word_as(DATA_SIZE)); registers file, base + DATA, DATA_SIZE);
                     if (typed_call!(
                         crate::forms::FAMILY,
                         0x0040_1680,
@@ -240,7 +239,7 @@ pub fn load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                     )
                 );
                 e.with_stack((size.wrapping_add(15) & !15).max(16), |e, text| {
-                    e.call(FILE_CHUNK_DATA_SIZED, &args![file, text, 0x200u32]);
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(text), crate::word_as(0x200u32)); registers file, text, 0x200u32);
                     e.vcall(base, 0x134, &args![text]);
                 });
             }
@@ -718,7 +717,6 @@ pub fn shot_point(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 
 /// `ModelLoader::LoadFile` on the loader at `011c3b3c`.
 const MODEL_LOADER: u32 = 0x011c_3b3c;
-const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
 const CAMERA_RTTI: u32 = 0x011f_4a18;
 /// `"DEFAULT: VATS Camera '%s' doesn't have an NiCamera as the first child. ..."`.
 const NO_CAMERA_FORMAT: u32 = 0x0103_2a48;
@@ -780,12 +778,21 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
     {
         let name = e.vcall(base + MODEL, 0x14, &args![]).u32();
         let loader = e.global::<u32>(MODEL_LOADER);
-        let node = e
-            .call(
-                MODEL_LOADER_LOAD_FILE,
-                &args![loader, name, 0u32, 1u32, 1u32, 0u32, 0u32],
+        let node = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_7080,
+            crate::cell_refs::model_requests::model_loader_load_file(
+                e,
+                crate::word_as(loader),
+                crate::word_as(name),
+                crate::word_as(0u32),
+                crate::word_as(1u32),
+                crate::word_as(1u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ; words loader, name, 0u32, 1u32, 1u32, 0u32, 0u32))
+        .u32();
         typed_call!(
             crate::scene::FAMILY,
             0x0066_b0d0,
@@ -867,7 +874,7 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
                     0x0055_9450,
                     leaf::word_at_0(e, base + CAMERA_NODE)
                 );
-                e.call(0x004b_70f0, &args![node, negated]);
+                { let arg0 = node; let arg1 = negated; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_70f0, crate::forms::impact_records::set_item_values(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) };
             }
             let node = typed_call!(
                 leaf::FAMILY,

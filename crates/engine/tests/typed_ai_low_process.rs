@@ -138,6 +138,11 @@ const FORM: u32 = OBJECT + 6;
 const RECORD: u32 = OBJECT + 7;
 const LOCATION: u32 = OBJECT + 8;
 const COUNT: usize = 10;
+/// A word that stands for the actor's combat controller (`CombatController`, 0x188 bytes).
+const CONTROLLER: u32 = OBJECT + 0x100;
+const COMBAT_CONTROLLER_SIZE: u32 = 0x188;
+/// `CombatController::pAttacker`.
+const CONTROLLER_ATTACKER: u32 = 0xbc;
 /// The bytes of an object the world seeds.
 const OBJECT_BYTES: u32 = 0x400;
 /// The player's perceived list (`0093deec`: `mov ecx,[eax+0xd48]`), and the bytes an object needs
@@ -313,6 +318,45 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
 ];
 /// The object list's remove.
 const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
+/// What `ModifierList`'s code (the family's) reaches outside the families this file names, run by
+/// their own tests: the list's head removal (`0063f7b0`), the modifier's second float
+/// (`006b9130`) and the float setter (`004f5d90`).
+const MODIFIER_LIST_OTHERS: &[u32] = &[0x0063_f7b0, 0x006b_9130, 0x004f_5d90];
+/// The actor value's info (`0066e920`, which `00937380` asks at `009373a1`): none, so a modifier
+/// goes into the list (`005ae3d0`) and not into the fast slots.
+const ACTOR_VALUE_INFO: u32 = 0x0066_e920;
+
+/// The number of fast modifier slots (`00937f6f` compares with it).
+const FAST_SLOT_COUNT: u32 = 0x011e_0750;
+
+/// A `ModifierList` at `list` as `009370b0` walks it: one modifier as its head item when `shape`
+/// has bit 0 (`009370c1` reads it, `0063f7b0` removes it), and a fast collection at +0xc when it
+/// has bit 1, whose word names the slots `00937f40` frees.
+fn modifier_list(e: &mut Engine, list: u32, shape: u32) {
+    let modifier = |e: &mut Engine| {
+        let m = e.mem.alloc(8);
+        e.mem.set_u8(m, 5);
+        e.mem.set_f32(m + 4, 2.0);
+        m
+    };
+    let head = if shape & 1 != 0 { modifier(e) } else { 0 };
+    e.mem.set_u32(list, head);
+    e.mem.set_u32(list + 4, 0);
+    let fast = if shape & 2 != 0 {
+        e.map(FAST_SLOT_COUNT & !0xfff, 0x1000);
+        e.mem.set_u32(FAST_SLOT_COUNT, 2);
+        let slots = e.mem.alloc(8);
+        let first = modifier(e);
+        e.mem.set_u32(slots, first);
+        e.mem.set_u32(slots + 4, 0);
+        let collection = e.mem.alloc(4);
+        e.mem.set_u32(collection, slots);
+        collection
+    } else {
+        0
+    };
+    e.mem.set_u32(list + 0xc, fast);
+}
 /// `PathingRequest`'s constructor, and its destination's flags byte (the location at +0x34, its
 /// flags at +0x26).
 const REQUEST_CONSTRUCT: u32 = 0x006e_2420;
@@ -492,8 +536,11 @@ const ACTOR_VALUE_OWNER: u32 = 0xa8;
 /// (0xfc, yes), a request's first slot (0xc), the mover's move flags (0x20, none), the request's
 /// can't-open-doors test (0x21c, no), the actor value owner's aggression (0x30, 1) and walk and run
 /// speeds (0x38 and 0x3c, 1.0), the actor's (0x458 and 0x45c, 1.0), the escorted item's target
-/// object test (0xe4, no), `EndInterruptPackage`'s actor slot 0x4c and process slot 0x714, and
-/// the door procedure's process test (0x1bc, no).
+/// object test (0xe4, no), `EndInterruptPackage`'s actor slot 0x4c and process slot 0x714, the
+/// door procedure's process test (0x1bc, no), and under `CombatController::UpdatePackageData`
+/// the base form's combat style (0x188, none), which the actor's combat style asks last
+/// (`008a7ffd`), and the process slots it calls (0x94, 0xa4 and 0x128 at `00980c74`, `00980c94`
+/// and `00980cbe`; 0x9c, 0xa0 and 0x98 at `00980e77`, `00980ed7` and `00980f04`; none or 0).
 const QUIET_SLOTS: &[(u32, u32)] = &[
     (0x350, 0),
     (0x254, 0),
@@ -512,6 +559,13 @@ const QUIET_SLOTS: &[(u32, u32)] = &[
     (0x4c, 0),
     (0x714, 0),
     (0x1bc, 0),
+    (0x188, 0),
+    (0x94, 0),
+    (0xa4, 0),
+    (0x128, 0),
+    (0x9c, 0),
+    (0xa0, 0),
+    (0x98, 0),
 ];
 
 /// `MemoryManager::Allocate` (`00aa13e0`, the CRT family's) runs as itself in the Diffs, so the
@@ -1354,6 +1408,12 @@ impl World {
         w.seed_part_2(e);
         w.seed_part_3(e);
         w.seed_part_4(e);
+        e.register_double(ACTOR_VALUE_INFO, |_, _| ret(0));
+        // The process's and the copy source's damage modifier lists (the family's `ModifierList`
+        // code runs on them), shaped from the seed so the streams stay.
+        for (k, o) in [w.objects[0], w.objects[5]].into_iter().enumerate() {
+            modifier_list(e, o + DAMAGE_MODIFIERS, seed >> (2 * k));
+        }
         w.end_object_lists(e);
         for (k, &(addr, answer)) in STEP_DOUBLES
             .iter()
@@ -1720,6 +1780,12 @@ impl World {
                 ret(e.mem.u32(vt + ANSWERS + slot))
             });
         }
+        // `CombatController::UpdatePackageData` (`00980ae0`, the family's) runs on the actor's
+        // controller (slot 0x428, `009077f4`): zeroed, so its pointers name the null object, but
+        // for its attacker, the actor, whose combat style `0097f40e` asks (`0097f408`).
+        let controller = e.mem.alloc(COMBAT_CONTROLLER_SIZE);
+        e.mem
+            .set_u32(controller + CONTROLLER_ATTACKER, self.objects[1]);
         for i in 0..=COUNT {
             if (WITH_VTABLE..COUNT).contains(&i) {
                 continue;
@@ -1731,12 +1797,16 @@ impl World {
                 let answers: &[u32] = match slot {
                     0x1f4 => &[ACTOR, TARGET, FORM],
                     0x214 => &[0, 0, 1],
-                    0x428 => &[0, FORM],
+                    0x428 => &[0, CONTROLLER],
                     0x5a4 => BOOLS,
                     _ => UNREAD,
                 };
                 let answer = self.pick2(answers);
-                let answer = self.resolve(answer);
+                let answer = if answer == CONTROLLER {
+                    controller
+                } else {
+                    self.resolve(answer)
+                };
                 e.mem.set_u32(vt + ANSWERS + slot, answer);
             }
             for &(slot, body) in REAL_SLOTS_2 {
@@ -1751,6 +1821,9 @@ impl World {
         e.map(0x0101_6000, 0x1000);
         e.map(0x011c_a000, 0x1000);
         e.map(0x011c_d000, 0x1000);
+        // The combat target distance settings (0.0) `CombatController::UpdatePackageData` reads
+        // (`011ce630`, `011ced7c`, `011cf0d8`; each value at +4).
+        e.map(0x011c_e000, 0x2000);
         for code in 0..0x30 {
             let count = self.pick2(&[0, 1, 2, 3, 5, 0xff]);
             e.mem.set_u8(PROCEDURE_COUNTS + code, count as u8);
@@ -1926,7 +1999,12 @@ impl World {
                     e.mem.set_u32(vt + slot, body);
                 }
             }
+            // The sandbox's start (`009f3af0`, an AI member that runs as itself) asks the actor's
+            // process for its location reference (slot 0x514): none. No draw, so the stream's
+            // other words stay where they were.
+            e.mem.set_u32(vt + 0x514, VT_FN + 0x514);
         }
+        e.register_double(VT_FN + 0x514, |_, _| ret(0));
         // The globals: the pursue distance, the sandbox's least time, the hours of a day, the
         // changed forms (none) and the data handler (none).
         e.map(0x0101_7000, 0x1000);
@@ -2981,6 +3059,10 @@ impl InWorld for Diff {
             .family(&CRT)
             .ignore_calls(IN_PLACE)
             .goes_by_address(BY_ADDRESS)
+            .goes_by_address(MODIFIER_LIST_OTHERS)
+            // The translation of `ModifierList::SaveGame` calls `00937870` plainly (`0093792b`,
+            // `00937991`).
+            .translation_calls_plainly(&[0x0093_7870])
             .inputs(&[Input::Of(seeds)])
             .setup(move |e, case| {
                 let mut w = World::new(e, case.word(0));
@@ -3336,12 +3418,14 @@ fn doors() {
     Diff::new(entry!(0x0090_d570, low_process::unlock_door(Ptr, Ptr) -> bool))
         .in_world(&MOST, |w| w.door_actor())
         .goes_by_address(&[0x0056_9140])
+        .goes_by_address(&[0x0040_1170, 0x0041_8660])
         .goes_by_address(&[0x0041_8460])
         .run()
         .assert_same();
     Diff::new(entry!(0x0090_d480, low_process::lock_door(Ptr, Ptr) -> bool))
         .in_world(&MOST, |w| w.door_actor())
         .goes_by_address(&[0x0056_9140])
+        .goes_by_address(&[0x0040_1170, 0x0041_8660])
         .goes_by_address(&[0x0041_8460])
         .run()
         .assert_same();
@@ -3350,6 +3434,7 @@ fn doors() {
 #[test]
 fn targets_greetings_and_schedules() {
     Diff::new(entry!(0x0090_a070, low_process::reset_target(Ptr)))
+        .goes_by_address(&[0x0097_ede0])
         .in_world(&MOST, |w| w.process_and(0))
         .run()
         .assert_same();
@@ -3358,7 +3443,7 @@ fn targets_greetings_and_schedules() {
         low_process::package_done(Ptr, Ptr, Ptr)
     ))
     .in_world(&MANY, |w| w.process_actor_package())
-    .goes_by_address(&[0x0061_b320])
+    .goes_by_address(&[0x0061_b320, 0x0097_ede0])
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -3375,7 +3460,7 @@ fn targets_greetings_and_schedules() {
         words.push(say_to);
         words
     })
-    .goes_by_address(&[0x004b_c4a0])
+    .goes_by_address(&[0x004b_c4a0, 0x0097_ede0])
     .goes_by_address(&[
         0x0040_fba0,
         0x0040_fbf0,
@@ -3390,6 +3475,7 @@ fn targets_greetings_and_schedules() {
         0x0091_19b0,
         low_process::add_to_procedure_index_running(Ptr, Ptr, u32)
     ))
+    .goes_by_address(&[0x0097_ede0])
     .in_world(&MOST, |w| {
         let mut words = w.process_actor();
         let delta = w.pick(&[0, 1, 2, 0xffff_ffff, 0x8000_0000]);
@@ -3403,6 +3489,19 @@ fn targets_greetings_and_schedules() {
         low_process::set_current_package_from_schedule(Ptr, Ptr) -> bool
     ))
     .in_world(&MOST, |w| w.process_actor())
+    // `CombatController::UpdatePackageData`'s callees in the forms, extra data, multibound and
+    // pathing families, which their own tests run.
+    .goes_by_address(&[
+        0x0067_a700,
+        0x0067_a720,
+        0x0042_ea20,
+        0x0067_33e0,
+        0x0044_1110,
+        0x0067_8ca0,
+        0x0068_0020,
+        0x0042_5fd0,
+        0x0097_ede0,
+    ])
     .goes_by_address(&[0x0042_5fd0])
     .run()
     .assert_same();
@@ -3410,6 +3509,7 @@ fn targets_greetings_and_schedules() {
         0x0090_c360,
         low_process::update_buffer(Ptr, Ptr, f32)
     ))
+    .goes_by_address(&[0x0097_ede0])
     .in_world(&MANY_TURNS, |w| {
         let actor = w.one_of(&[0, ACTOR, TARGET]);
         let time = w.pick(&[
@@ -3434,7 +3534,7 @@ fn patrols_copies_and_clears() {
     ))
     .in_world(&MANY, |w| w.process_and(1))
     .goes_by_address(NATIVES_BY_ADDRESS)
-    .goes_by_address(&[0x007b_3fa0])
+    .goes_by_address(&[0x007b_3fa0, 0x0066_e920])
     .run()
     .assert_same();
     // The waits' differences of two floats: SSE keeps the first NaN's payload, x87 the larger one's.
@@ -3449,6 +3549,7 @@ fn patrols_copies_and_clears() {
             0x0072_6bf0,
             0x0076_1540,
             0x0076_b610,
+            0x0066_e920,
         ])
         .goes_by_address(&[0x0084_54f0])
         .goes_by_address(&[0x0041_e410, 0x0042_5fd0])
@@ -3468,7 +3569,7 @@ fn patrols_copies_and_clears() {
     .ignore_calls(&[NI_POINTER_GET])
     .allow_nan_payloads()
     .stack_bytes(REQUEST_BYTES)
-    .goes_by_address(&[0x0076_b610])
+    .goes_by_address(&[0x0076_b610, 0x0066_e920])
     .goes_by_address(&[0x0042_5fd0])
     .run()
     .assert_same();
@@ -3483,11 +3584,12 @@ fn patrols_copies_and_clears() {
     })
     .ignore_calls(&[NI_POINTER_GET])
     .stack_bytes(REQUEST_BYTES)
-    .goes_by_address(&[0x0076_b610])
+    .goes_by_address(&[0x0076_b610, 0x0066_e920])
     .goes_by_address(&[0x0042_5fd0])
     .run()
     .assert_same();
     Diff::new(entry!(0x0090_7510, low_process::copy_level(Ptr, Ptr)))
+        .goes_by_address(&[0x0066_e920])
         .in_world(&MANY, |w| vec![w.process(), w.objects[5]])
         .run()
         .assert_same();
@@ -3495,6 +3597,7 @@ fn patrols_copies_and_clears() {
         0x0090_e600,
         low_process::objects_to_acquire_construct(Ptr) -> Ptr
     ))
+    .goes_by_address(&[0x0066_e920])
     .in_world(&FEW, |w| vec![w.objects[9]])
     .run()
     .assert_same();
@@ -3573,6 +3676,7 @@ fn acquire_lists_procedures_and_loads() {
     Diff::new(entry!(0x0091_1f00, low_process::process_sandbox(Ptr, Ptr)))
         .in_world(&MOST, |w| w.process_actor())
         .ignore_calls(&[NI_POINTER_GET])
+        .goes_by_address(&[0x0041_e410])
         .run()
         .assert_same();
     Diff::new(entry!(

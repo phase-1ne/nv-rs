@@ -739,7 +739,9 @@ pub fn bhk_shape_calc_mass(e: &mut Engine, this: Ptr, properties: Ptr) -> bool {
         return true;
     }
     let volume = engine_core::x87::x87_quiet(e.mem.f32(properties.addr() + FIELD_4));
-    e.call(0x00cf_0690, &args![object, volume.to_bits(), properties]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cf_0690,
+        crate::havok::mesh_geometry::hkp_inertia_tensor_computer_compute_shape_volume_mass_properties(
+            e, Ptr::new(object), volume, properties));
     false
 }
 
@@ -1356,7 +1358,11 @@ pub fn bhk_entity_remove(e: &mut Engine, this: Ptr) -> u8 {
     };
     if world != 0 {
         let entity = Ptr::<()>::new(e.mem.u32(this.byte_add(PHK_OBJECT).addr()));
-        e.call(0x00c6_8bf0, &args![world, entity]).u8()
+        u8::from(engine_core::typed_call!(
+            super::FAMILY,
+            0x00c6_8bf0,
+            super::world_queries::bhk_world_remove(e, crate::word_as(world), entity)
+        ))
     } else {
         0
     }
@@ -1548,7 +1554,11 @@ pub fn bhk_phantom_remove(e: &mut Engine, this: Ptr) -> u8 {
     };
     if world != 0 {
         let phantom = Ptr::<()>::new(e.mem.u32(this.byte_add(PHK_OBJECT).addr()));
-        e.call(0x00c6_8cb0, &args![world, phantom]).u8()
+        u8::from(engine_core::typed_call!(
+            super::FAMILY,
+            0x00c6_8cb0,
+            super::world_queries::bhk_world_remove_ov2(e, crate::word_as(world), phantom)
+        ))
     } else {
         0
     }
@@ -2000,7 +2010,15 @@ pub fn hkp_world_operation_util_remove_entity_si(e: &mut Engine, world: Ptr, ent
         && (e.mem.u32(island + ISLAND_ENTITY_COUNT) == 0))
         && ((e.mem.u8(world.addr() + WORLD_WANT_ISLANDS)) != 0)
     {
-        e.call(0x00cb_4000, &args![world.addr(), island]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00cb4000,
+            crate::havok::world_simulation::remove_island_slot(
+                e,
+                crate::word_as(world.addr()),
+                crate::word_as(island)
+            )
+        );
         e.vcall(island, SLOT, &args![1u32]);
     }
 }
@@ -2804,7 +2822,11 @@ pub fn bhk_extended_mesh_shape_q_sub_material(e: &mut Engine, this: Ptr, index: 
     if index == u32::MAX {
         return VALUE;
     }
-    let record = e.call(0x00d5_5530, &args![shape, index]).u32();
+    let record = engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00d5_5530,
+        crate::havok::mesh_geometry::get_mesh_material(e, Ptr::new(shape), index)
+    );
     e.mem.u32(record + FIELD_4)
 }
 
@@ -2815,7 +2837,11 @@ pub fn bhk_extended_mesh_shape_scalar_deleting_destructor(
     flags: u32,
 ) -> Ptr {
     const ARGUMENT: u32 = 0x18;
-    e.call(0x00cc_bc00, &args![this]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cc_bc00,
+        crate::havok::shape_resources::bhk_extended_mesh_shape_destruct(e, this)
+    );
     if (flags & 1) != 0 {
         engine_core::typed_call!(
             crate::crt::FAMILY,
@@ -3548,7 +3574,16 @@ pub fn entity_removed_callback(e: &mut Engine, this: Ptr, entity: Ptr) {
     const FIELD_8: u32 = 8;
     if (e.mem.u32(this.addr() + FIELD_8)) != 0 {
         let world = e.mem.u32(entity.addr() + FIELD_8);
-        e.call(0x00cb_3dd0, &args![world, this, 1u32]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00cb3dd0,
+            crate::havok::world_simulation::remove_constraint_immediately(
+                e,
+                crate::word_as(world),
+                crate::word_as(this),
+                crate::word_as(1u32)
+            )
+        );
     }
 }
 
@@ -4923,7 +4958,16 @@ pub fn hkp_entity_entity_broad_phase_listener_remove_collision_pair(
     let second = second_handle.wrapping_add(u32::from_ne_bytes(
         i32::from(e.mem.i8(second_handle + FIELD_5)).to_ne_bytes(),
     ));
-    let agent = e.call(0x00cf_dd70, &args![first, second]).u32();
+    let agent = engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cf_dd70,
+        super::collision_manifolds::hk_agent_nn_machine_find_agent(
+            e,
+            Ptr::new(first),
+            Ptr::new(second)
+        )
+    )
+    .addr();
     if agent != 0 {
         e.call(0x00cc_10b0, &args![agent]);
     }
@@ -12598,7 +12642,11 @@ pub fn hka_wavelet_compressed_animation_finish_loaded_object(
     }
     e.mem.set_u32(object.addr(), RECORD);
     if flag != 0 {
-        e.call(0x00e2_fc10, &args![object]);
+        engine_core::typed_call!(
+            super::FAMILY,
+            0x00e2_fc10,
+            super::animation_tracks::swap_spline_endian(e, object)
+        );
     }
 }
 
@@ -12696,7 +12744,11 @@ pub fn hka_delta_compressed_animation_destruct(e: &mut Engine, object: Ptr, flag
     }
     e.mem.set_u32(object.addr(), RECORD);
     if flag != 0 {
-        e.call(0x00e3_5050, &args![object]);
+        engine_core::typed_call!(
+            super::FAMILY,
+            0x00e3_5050,
+            super::animation_tracks::swap_animation_endian(e, object)
+        );
     }
 }
 
@@ -15910,7 +15962,16 @@ pub fn invoke_find_agent(e: &mut Engine, _this: Ptr, entity: u32) {
     }
     let second = e.mem.u32(entity.wrapping_add(STEP_2)).wrapping_add(STEP_3);
     let first = e.mem.u32(entity.wrapping_add(STEP_4)).wrapping_add(STEP_3);
-    let agent = e.call(0x00cf_dd70, &args![first, second]).u32();
+    let agent = engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cf_dd70,
+        super::collision_manifolds::hk_agent_nn_machine_find_agent(
+            e,
+            Ptr::new(first),
+            Ptr::new(second)
+        )
+    )
+    .addr();
     if agent != 0 {
         engine_core::typed_call!(
             crate::havok::FAMILY,

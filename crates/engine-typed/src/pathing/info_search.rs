@@ -74,9 +74,7 @@ const ARRAY_RELEASE: u32 = 0x0084_54f0;
 const SCRAP_HEAP_INIT: u32 = 0x00aa_5410;
 const CURRENT_THREAD_HEAP_HOLDER: u32 = 0x0040_1020;
 const GET_THREAD_SCRAP_HEAP: u32 = 0x00aa_42e0;
-const MAP_BUCKET_INDEX: u32 = 0x0099_6840;
 const TASKLET_SLOT: u32 = 0xc;
-const BUILD_PATH: u32 = 0x0099_6ae0;
 const CLAMP: u32 = 0x0053_30e0;
 const DOOR_LOCK_CAN_UNLOCK: u32 = 0x0050_2450;
 const INFO_TEST: u32 = 0x0068_f320;
@@ -205,9 +203,16 @@ pub fn queue_insert(e: &mut Engine, this: Ptr, node: Ptr) {
 /// node (`006b9420`) takes the key and cost, goes first in the bucket, and 0 is answered.
 pub fn node_for_key(e: &mut Engine, this: Ptr, key: u32, cost: f32, out: Ptr) -> u32 {
     let base = this.addr();
-    let index = e
-        .call(MAP_BUCKET_INDEX, &args![base.wrapping_add(NODE_MAP), key])
-        .u32();
+    let index = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0099_6840,
+        crate::ai::combat_coordination::clear_plan_hash(
+            e,
+            crate::word_as(base.wrapping_add(NODE_MAP)),
+            crate::word_as(key)
+        )
+    ))
+    .u32();
     let bucket = base
         .wrapping_add(index.wrapping_mul(4))
         .wrapping_add(NODE_MAP);
@@ -525,7 +530,7 @@ pub fn run(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best: u8) -> 
         (false, 0)
     };
     if node != 0 {
-        e.call(BUILD_PATH, &args![this, node, first, second]);
+        engine_core::typed_call!(crate::ai::FAMILY, 0x0099_6ae0, crate::ai::combat_coordination::unpack_node_chain(e, crate::word_as(this), crate::word_as(node), crate::word_as(first), crate::word_as(second)); registers this, node, first, second);
     }
     result
 }

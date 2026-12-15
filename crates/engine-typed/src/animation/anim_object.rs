@@ -60,7 +60,6 @@ const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 const STRRCHR: u32 = 0x00ec_6e30;
 const STRICMP: u32 = 0x0040_4dc0;
 const MODEL_LOADER: u32 = 0x011c_3b3c;
-const MODEL_LOADER_REMOVE: u32 = 0x0044_5370;
 const SUFFIX_KIND_5: u32 = 0x0101_d92c;
 const SUFFIX_KIND_6: u32 = 0x0101_d924;
 
@@ -166,7 +165,7 @@ pub fn single_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 // Typed from 0048eff0
 /// Unloads the model named `name` from the `ModelLoader` `loader` (`00445370(name, 1)`).
 pub fn unload_model(e: &mut Engine, loader: u32, name: u32) {
-    e.call(MODEL_LOADER_REMOVE, &args![loader, name, 1u32]);
+    typed_call!(crate::cell_refs::FAMILY, 0x0044_5370, crate::cell_refs::model_requests::release_keyframe(e, Ptr::new(loader), name, 1); words loader, name, 1u32);
 }
 
 // Typed from 0048f010
@@ -1195,7 +1194,6 @@ const MANAGER_MORPH_FADE: u32 = 0x00a2_e1b0;
 const MANAGER_CROSS_FADE: u32 = 0x00a2_e280;
 const MANAGER_BLEND_IN: u32 = 0x00a2_f800;
 const TES_GLOBAL: u32 = 0x011d_ea10;
-const RAGDOLL_REFRESH: u32 = 0x00c7_5b40;
 const VATS_OBJECT: u32 = 0x011f_2250;
 const SETTING_BLEND_TIME: u32 = 0x011c_56fc;
 const SETTING_BLEND_TIME_MENU: u32 = 0x011c_5740;
@@ -2073,7 +2071,14 @@ pub fn start_group_ov2(e: &mut Engine, this: Ptr, sequence: Ptr, group: u16, slo
                     let ragdoll = e.mem.u32(reference_object + 0xac);
                     if typed_call!(FAMILY, 0x0049_55a0, ragdoll_byte(e, Ptr::new(ragdoll))) != 0 {
                         let ragdoll = e.mem.u32(reference_object + 0xac);
-                        e.call(RAGDOLL_REFRESH, &args![ragdoll]);
+                        typed_call!(
+                            crate::havok::FAMILY,
+                            0x00c7_5b40,
+                            crate::havok::ragdoll_motion::convert_bone_transforms(
+                                e,
+                                Ptr::new(ragdoll)
+                            )
+                        );
                     }
                 }
                 let manager = ni_pointer_get(e, a + Animation::sp_manager.off);
@@ -2676,7 +2681,6 @@ pub fn reset_accum_root(e: &mut Engine, this: Ptr) {
 
 // ---- Model queue, cloning check and skinned-node search ----------------------------
 
-const MODEL_LOADER_LOAD_KF: u32 = 0x0044_71c0;
 const SOURCE_FILE: u32 = 0x0101_d930;
 const SPRINTF_S: u32 = 0x0040_6d00;
 const SPECIAL_ANIMS_FORMAT: u32 = 0x0101_7f74;
@@ -3087,7 +3091,16 @@ pub fn add_special_animations(e: &mut Engine, this: Ptr, list: Ptr, directory: u
                 ],
             );
             let loader = model_loader(e);
-            let kf = e.call(MODEL_LOADER_LOAD_KF, &args![loader, path]).u32();
+            let kf = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_71c0,
+                crate::cell_refs::model_requests::model_loader_load_kf(
+                    e,
+                    Ptr::new(loader),
+                    path.addr()
+                )
+            )
+            .addr();
             let queue_cloning = engine_core::typed_call!(
                 crate::animation::FAMILY,
                 0x0049_0e60,
@@ -3128,7 +3141,12 @@ pub fn add_animations_from_list(e: &mut Engine, this: Ptr, list: Ptr) {
             let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
             let name = e.mem.u32(item);
             let loader = model_loader(e);
-            let kf = e.call(MODEL_LOADER_LOAD_KF, &args![loader, name]).u32();
+            let kf = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_71c0,
+                crate::cell_refs::model_requests::model_loader_load_kf(e, Ptr::new(loader), name)
+            )
+            .addr();
             typed_call!(
                 crate::animation::FAMILY,
                 0x0049_0500,
@@ -4009,7 +4027,16 @@ pub fn animation_setup(
                 let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
                 let name = e.mem.u32(item);
                 let loader = model_loader(e);
-                let kf = e.call(MODEL_LOADER_LOAD_KF, &args![loader, name]).u32();
+                let kf = typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0044_71c0,
+                    crate::cell_refs::model_requests::model_loader_load_kf(
+                        e,
+                        Ptr::new(loader),
+                        name
+                    )
+                )
+                .addr();
                 if kf != 0
                     && typed_call!(
                         crate::scene::FAMILY,

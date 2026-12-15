@@ -602,9 +602,7 @@ pub fn levelupmenu_query_offset(e: &mut Engine, this: Ptr) -> u32 {
     while (node != 0) && (component_node_item(e, node) != 0) {
         let item = component_node_item(e, node);
         let tile = e.mem.u32(item);
-        if e.inline_helper()
-            .call(0x0078_77a0, &args![this, tile])
-            .bool()
+        if engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x0078_77a0, crate::interface::menu_selection::is_perk_selected(e, crate::word_as(this), crate::word_as(tile)); inline)).bool()
         {
             count = count.wrapping_add(1);
         }
@@ -876,7 +874,7 @@ pub fn racesexmenu_invoke_option_list_clear(e: &mut Engine, this: Ptr) {
         }
         node = component_word_at_four(e, node);
     }
-    e.inline_helper().call(0x007a_f6b0, &args![this]);
+    engine_core::typed_call!(crate::interface::FAMILY, 0x007a_f6b0, crate::interface::character_menus::race_sex_menu_update_scroll_arrows(e, crate::word_as(this)); inline);
     loop {
         if selected == 0 {
             break;
@@ -1204,9 +1202,9 @@ pub fn special_book_menu_create_ov2(e: &mut Engine, points: u32) {
     e.mem
         .set_u32(e.mem.u32(SPECIAL_BOOK_MENU) + AVAILABLE_POINTS, points);
     let book_menu = Ptr::<()>::new(e.mem.u32(SPECIAL_BOOK_MENU));
-    e.inline_helper().call(0x007c_6ce0, &args![book_menu]);
+    engine_core::typed_call!(crate::interface::FAMILY, 0x007c_6ce0, crate::interface::character_menus::special_book_menu_init_book(e, crate::word_as(book_menu)); inline);
     let book_menu = Ptr::<()>::new(e.mem.u32(SPECIAL_BOOK_MENU));
-    let camera = e.inline_helper().call(0x007c_99c0, &args![book_menu]).u32();
+    let camera = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007c_99c0, crate::interface::character_menus::special_book_menu_init_camera(e, crate::word_as(book_menu)); inline)).u32();
     engine_core::typed_call!(
         crate::scene::FAMILY,
         0x0066_b0d0,
@@ -1245,7 +1243,7 @@ pub fn startmenu_read_global(e: &mut Engine) {
         0x0040_3df0,
         crate::game_update::readers::setting_string(e, crate::word_as(SETTING_DOWNLOADS))
     );
-    e.call(0x0076_4430, &args![downloads, u32::MAX, text, 0u32, 0u32]);
+    engine_core::typed_call!(crate::interface::FAMILY, 0x0076_4430, crate::interface::inventory_dialog::list_box_int_add_item(e, crate::word_as(downloads), crate::word_as(u32::MAX), crate::word_as(text), crate::word_as(0u32), crate::word_as(0u32)); registers downloads, u32::MAX, text, 0u32, 0u32);
     while node != 0 {
         let slot = component_node_item_3(e, node);
         let module = e.mem.u32(slot.addr());
@@ -1264,7 +1262,7 @@ pub fn startmenu_read_global(e: &mut Engine) {
                 0x0055_9450,
                 engine_core::typed::leaf::word_at_0(e, name_slot)
             );
-            e.call(0x0076_4430, &args![downloads, 0u32, name, 0u32, 0u32]);
+            engine_core::typed_call!(crate::interface::FAMILY, 0x0076_4430, crate::interface::inventory_dialog::list_box_int_add_item(e, crate::word_as(downloads), crate::word_as(0u32), crate::word_as(name), crate::word_as(0u32), crate::word_as(0u32)); registers downloads, 0u32, name, 0u32, 0u32);
         }
         node = engine_core::typed_call!(
             engine_core::typed::leaf::FAMILY,

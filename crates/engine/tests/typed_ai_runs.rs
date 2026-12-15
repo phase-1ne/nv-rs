@@ -1164,6 +1164,7 @@ fn the_three_sequences_call_their_steps_in_order() {
     for jip in [false, true] {
         Diff::new(entry!(0x008c_7bd0, run_008c7790::sequence_1()))
             .goes_by_address(&[0x008c_80d0, 0x0099_1500, 0x0099_1dc0])
+            .goes_by_address(&[0x0047_72f0])
             .goes_by_address(&[
                 0x0040_8d60,
                 0x0040_fba0,
@@ -1197,10 +1198,12 @@ fn the_three_sequences_call_their_steps_in_order() {
                 vec![]
             })
             .max_cases(4)
+            .goes_by_address(&[0x0047_72f0])
             .run()
             .assert_same();
         Diff::new(entry!(0x008c_7da0, run_008c7790::sequence_2()))
             .goes_by_address(&[0x008c_80d0, 0x0099_1500, 0x0099_1dc0])
+            .goes_by_address(&[0x0047_72f0])
             .goes_by_address(&[
                 0x0040_8d60,
                 0x0045_37b0,
@@ -1230,6 +1233,7 @@ fn the_three_sequences_call_their_steps_in_order() {
             .assert_same();
         Diff::new(entry!(0x008c_7f50, run_008c7790::sequence_3()))
             .goes_by_address(&[0x008c_80d0, 0x0099_1500, 0x0099_1dc0])
+            .goes_by_address(&[0x0047_72f0])
             .goes_by_address(&[
                 0x0045_3550,
                 0x0045_37b0,
@@ -1371,6 +1375,7 @@ fn contact_reset_walks_the_entry_list() {
         0x0080_7770,
         0x008c_71b0,
         0x00c7_fa90,
+        0x0055_32a0,
     ])
     .goes_by_address(&[0x004b_59f0])
     .inputs(&[Input::Of(&[0, 1])])
@@ -1575,6 +1580,7 @@ fn contact_hit_checks_the_owner_and_dispatches() {
     .setup(|e, case| contact_world(e, case.word(0)))
     .max_cases(16)
     .goes_by_address(&[0x004a_3970])
+    .goes_by_address(&[0x0052_5340])
     .run()
     .assert_same();
 }
@@ -1621,6 +1627,7 @@ fn arrow_contact_passes_a_flying_arrows_contact() {
         })
         .max_cases(16)
         .goes_by_address(&[0x004a_3970])
+        .goes_by_address(&[0x0052_5340])
         .run()
         .assert_same();
 }
@@ -1762,6 +1769,7 @@ fn push_scales_the_speed_and_marks_the_arrow() {
         0x0048_3710,
         0x004a_3e00,
         0x004a_e750,
+        0x005d_bf20,
         0x0062_7920,
         0x0081_f1e0,
     ])
@@ -2266,6 +2274,7 @@ fn arrow_destructor_releases_the_list_force_and_record() {
             e.register(0x0040_1030, |_, _| Ret::default());
             vec![this]
         })
+        .goes_by_address(&[0x004b_5260])
         .run()
         .assert_same();
 }
@@ -2571,6 +2580,7 @@ fn hit_reference_sticks_into_a_reference() {
         e.register(OTHER_SLOTS + 0xf0, |_, _| Ret::default());
         vec![this, body]
     })
+    .goes_by_address(&[0x004b_5260])
     .goes_by_address(&[0x00c6_a350])
     .run()
     .assert_same();
@@ -2682,6 +2692,7 @@ fn apply_collision_dispatches_by_type() {
         });
         vec![this]
     })
+    .goes_by_address(&[0x004b_5260])
     .run()
     .assert_same();
 }
@@ -2796,6 +2807,7 @@ fn hit_bounce_sends_the_bounce_off() {
         let body = slots_object(e, 0x20, OTHER_SLOTS);
         vec![this, body]
     })
+    .goes_by_address(&[0x004b_5260, 0x0052_5340])
     .goes_by_address(&[0x00c6_a350])
     .run()
     .assert_same();
@@ -2974,6 +2986,7 @@ fn place_controller_builds_or_places_the_controller() {
         0x00c6_da50,
         0x00c6_de10,
         0x00c7_0c90,
+        0x0064_6660,
     ])
     .goes_by_address(&[0x0052_5420])
     .goes_by_address(&[0x0085_7230])
@@ -3362,6 +3375,7 @@ fn hit_ground_record_records_and_casts() {
         vec![this, point, normal]
     })
     .max_cases(16)
+    .goes_by_address(&[0x0052_5340])
     .run()
     .assert_same();
 }
@@ -3654,6 +3668,7 @@ fn hit_target_records_lodges_or_drops_the_arrow() {
     })
     .goes_by_address(&[0x00c8_06b0, 0x0052_4c40, 0x00c6_a350])
     .goes_by_address(&[0x0043_9f50, 0x0064_66e0])
+    .goes_by_address(&[0x004b_5260, 0x0052_4ac0, 0x0052_5340])
     .run()
     .assert_same();
 }

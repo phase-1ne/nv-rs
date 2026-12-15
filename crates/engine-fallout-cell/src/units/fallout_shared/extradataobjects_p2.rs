@@ -1422,7 +1422,10 @@ pub fn fn_00436780(e: &mut Engine, _unused_this: Ptr, base_object: Ptr, source: 
     e.call(SET_OBJECT_REFERENCE, &args![object, base_object]);
     let persists = e.call(GET_REF_PERSISTS, &args![source]).u32() & 0xff;
     e.call(SET_REF_PERSISTS, &args![object, persists]);
-    let position = fn_00436aa0(e, source);
+    let position = e
+        .inline_helper()
+        .call(0x0043_6aa0, &args![source])
+        .ptr::<()>();
     e.call(SET_LOCATION_ON_REFERENCE, &args![object, position]);
     let rotation = e.call(0x0043_0830, &args![source]).u32();
     let words = [
@@ -2109,7 +2112,18 @@ pub fn fn_00437510(
     this: Ptr<ExtraSayTopicInfoOnceADay>,
     item: u32,
 ) -> Ptr<ExtraSayTopicInfoOnceADay> {
-    fn_00437440(e, this);
+    construct_base(
+        e,
+        this.cast(),
+        TYPE_SAY_TOPIC_INFO_ONCE_A_DAY,
+        EXTRA_SAY_TOPIC_INFO_ONCE_A_DAY_VTABLE,
+    );
+    let list = new_object(e, 8, SIMPLE_LIST_CONSTRUCT);
+    e.set(
+        this,
+        ExtraSayTopicInfoOnceADay::pListofSaidOnceTopicInfos,
+        Ptr::new(list),
+    );
     let list = e.get(this, ExtraSayTopicInfoOnceADay::pListofSaidOnceTopicInfos);
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), item);

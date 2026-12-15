@@ -210,7 +210,15 @@ pub fn add_faction_change(e: &mut Engine, this: Ptr, argument: u32) {
         );
     }
     if changes != 0 {
-        e.call(0x0043_6e10, &args![changes, argument]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0043_6e10,
+            crate::cell_refs::scene_effects::expel_from_faction(
+                e,
+                crate::word_as(changes),
+                crate::word_as(argument)
+            )
+        );
     }
 }
 
@@ -403,7 +411,7 @@ pub fn condition_modified(
     let zero = double_at(e, ZERO_DOUBLE);
     let limb = (0x19..=0x1e).contains(&index);
     if e.vcall(actor, 0x360, &[]).u8() != 0 && limb && actor == e.mem.u32(PLAYER) {
-        e.call(0x007e_5810, &args![index]);
+        engine_core::typed_call!(crate::interface::FAMILY, 0x007e_5810, crate::interface::character_menus::surgery_menu_reset_limb(e, crate::word_as(index)); words index);
     }
     let falls = f64::from(change) < zero;
     let crippled = f64::from(value) <= zero && f64::from(previous) > zero;

@@ -38,8 +38,6 @@ const PRECIP_ACCUMULATOR: u32 = 0x011a_e5d0;
 /// find and after-load calls (`004472a0`, `0045a5e0`), and the `NiPointer` assignment
 /// from another pointer (`006e5cc0`).
 const MODEL_LOADER: u32 = 0x011c_3b3c;
-const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
-const MODEL_LOADER_FIND_MODEL: u32 = 0x0044_72a0;
 const STRING_COMPARE: u32 = 0x0040_4dc0;
 const SNOW_MODEL_PATH: u32 = 0x0104_ed9c;
 /// A model's virtual slot +0x14 (its path), the model's virtual slot +0xa4 (the local),
@@ -456,12 +454,21 @@ pub fn precipitation_load_ov2(e: &mut Engine, this: Ptr<Precipitation>, path: Pt
         return;
     }
     let loader = e.global::<u32>(MODEL_LOADER);
-    let model = e
-        .call(
-            MODEL_LOADER_LOAD_FILE,
-            &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+    let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7080,
+        crate::cell_refs::model_requests::model_loader_load_file(
+            e,
+            crate::word_as(loader),
+            crate::word_as(path),
+            crate::word_as(0u32),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
         )
-        .u32();
+    ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+    .u32();
     if model == 0 {
         return;
     }
@@ -818,10 +825,16 @@ pub fn precipitation_update(e: &mut Engine, this: Ptr<Precipitation>, elapsed: f
                             animation::queued::pointer_init(e, local, Ptr::new(0))
                         );
                         let loader = e.global::<u32>(MODEL_LOADER);
-                        if e.call(MODEL_LOADER_FIND_MODEL, &args![loader, path, local.addr()])
-                            .u8()
-                            != 0
-                        {
+                        if typed_call!(
+                            crate::cell_refs::FAMILY,
+                            0x0044_72a0,
+                            crate::cell_refs::model_requests::model_loader_find_model(
+                                e,
+                                Ptr::new(loader),
+                                path,
+                                local
+                            )
+                        ) {
                             e.set(this, Precipitation::pQueuedModel, 0);
                             typed_call!(
                                 FAMILY,

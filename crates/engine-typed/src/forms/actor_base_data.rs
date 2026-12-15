@@ -46,7 +46,6 @@ const FLOATS_NEAR: u32 = 0x0040_eb10;
 const MESSAGE_LOG: u32 = 0x005b_5e40;
 const EXTRA_LIST_CLEAR_A: u32 = 0x0041_aeb0;
 const EXTRA_LIST_CLEAR_B: u32 = 0x0041_af50;
-const CREATE_FORM_OF_TYPE: u32 = 0x0046_5110;
 const TES_CONTAINER_SIZE: u32 = 0x0c;
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const ATEXIT: u32 = 0x00ec_658f;
@@ -689,7 +688,7 @@ pub fn create_template_actor_base(e: &mut Engine, source: u32, template: u32) ->
         )
     );
     let form_type = form_type(e, source);
-    let form = e.call(CREATE_FORM_OF_TYPE, &args![form_type]).u32();
+    let form = engine_core::typed_call!(crate::forms::FAMILY, 0x0046_5110, crate::forms::plugin_loading::create_form_of_type(e, crate::word_as(form_type)); registers form_type).u32();
     e.vcall(form, 0x108, &args![source]);
     e.vcall(form.wrapping_add(0x30), 0x10, &args![template]);
     let handler = e.mem.u32(BGS_SAVE_LOAD_GAME);

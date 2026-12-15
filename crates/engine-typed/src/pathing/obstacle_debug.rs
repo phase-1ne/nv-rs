@@ -22,7 +22,6 @@ const UPDATE_PROPERTIES: u32 = 0x00a5_a040;
 const UPDATE_DATA_CONSTRUCT: u32 = 0x0043_d410;
 const NODE_UPDATE: u32 = 0x00a5_9c60;
 const NODE_REMOVE_PROPERTIES: u32 = 0x004d_ef90;
-const MAKE_QUAD_BOX: u32 = 0x004b_2eb0;
 const SHAPE_SET_CENTER: u32 = 0x0044_0460;
 const COLOR_CONSTRUCT: u32 = 0x0041_4430;
 const TASKLET_CTOR: u32 = 0x006c_5e40;
@@ -377,23 +376,24 @@ pub fn create_bounding_box3d_node(e: &mut Engine, _this: Ptr, obstacle: u32, nod
             );
         }
         let shape_slot = at(0x80);
-        let shape = e
-            .call(
-                MAKE_QUAD_BOX,
-                &args![
-                    at(0x7c),
-                    at(0x64),
-                    at(0x70),
-                    at(0x18),
-                    at(0x30),
-                    at(0x4c),
-                    at(0x8c),
-                    at(0x24),
-                    at(0x40),
-                    1u32
-                ],
+        let shape = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::forms::FAMILY,
+            0x004b_2eb0,
+            crate::forms::impact_records::make_quad_box(
+                e,
+                crate::word_as(at(0x7c)),
+                crate::word_as(at(0x64)),
+                crate::word_as(at(0x70)),
+                crate::word_as(at(0x18)),
+                crate::word_as(at(0x30)),
+                crate::word_as(at(0x4c)),
+                crate::word_as(at(0x8c)),
+                crate::word_as(at(0x24)),
+                crate::word_as(at(0x40)),
+                crate::word_as(1u32)
             )
-            .u32();
+        ; words at(0x7c), at(0x64), at(0x70), at(0x18), at(0x30), at(0x4c), at(0x8c), at(0x24), at(0x40), 1u32))
+        .u32();
         pointer_init(e, shape_slot, shape);
         let data = pointer_get(e, obstacle);
         let center = data + CENTER;

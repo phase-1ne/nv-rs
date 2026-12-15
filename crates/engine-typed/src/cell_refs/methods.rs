@@ -1,6 +1,6 @@
 //! Field tests, component operations, and calls through object slots.
 
-use engine_core::{args, entry, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 // Typed from 00408da0
 pub fn mapmarkerdata_get_offset(e: &mut Engine, this: Ptr) -> u32 {
@@ -245,7 +245,15 @@ pub fn door_teleport_data_get_teleport_cell_map_name(e: &mut Engine, this: Ptr, 
             )
         );
     } else {
-        e.call(0x0057_8870, &args![door, name]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8870,
+            crate::cell_refs::scene_effects::reference_location_name(
+                e,
+                crate::word_as(door),
+                crate::word_as(name)
+            )
+        );
     }
 }
 
@@ -1864,7 +1872,10 @@ pub fn biped_anim_run_biped_3d_detach(e: &mut Engine, node: Ptr) {
     if node.is_null() {
         return;
     }
-    e.call(0x004b_6ce0, &args![node]);
+    {
+        let arg0 = node;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x004b_6ce0, crate::forms::impact_records::notify_first_match(e, crate::word_as(arg0)); registers arg0)
+    };
     let shadow = engine_core::typed_call!(
         crate::multibound::FAMILY,
         0x0045_0b80,
@@ -2041,7 +2052,14 @@ pub fn bipedanim_add_addon_nodes(
             crate::cell_refs::operations::modelloader_test_argument(e, crate::word_as(extra))
         )
     {
-        e.call(0x0057_7e20, &args![node]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_7e20,
+            crate::cell_refs::scene_effects::tes_object_refr_add_addon_nodes(
+                e,
+                crate::word_as(node)
+            )
+        ));
     }
 }
 
@@ -3054,7 +3072,17 @@ pub fn tes_object_cell_get_land_height(e: &mut Engine, this: Ptr, position: Ptr,
         e.mem.set_f32(out.addr(), 0.0);
         0
     } else {
-        e.call(0x0053_f180, &args![land, position, out]).u8()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_f180,
+            crate::cell_refs::world_terrain::get_land_height(
+                e,
+                crate::word_as(land),
+                crate::word_as(position),
+                crate::word_as(out)
+            )
+        ))
+        .u8()
     }
 }
 
@@ -3501,7 +3529,7 @@ pub fn tes_object_refr_debug_display_callback(e: &mut Engine, node: Ptr) {
     } else {
         0u32
     };
-    e.call(0x0044_1130, &args![object, ARGUMENT_2, 1u32]);
+    typed_call!(super::FAMILY, 0x0044_1130, super::model_requests::bs_shader_property_set_flag(e, Ptr::new(object), ARGUMENT_2, 1); words object, ARGUMENT_2, 1u32);
     engine_core::typed_call!(
         crate::cell_refs::FAMILY,
         0x0043_9410,
@@ -3564,7 +3592,11 @@ pub fn tes_object_refr_has_addon_flags(e: &mut Engine, object: u32) -> bool {
 pub fn tesobjectrefr_invoke_slot_2(e: &mut Engine, this: Ptr, flag: u8) {
     const SLOT: u32 = 0x1d0;
     let model = e.vcall(this.addr(), SLOT, &args![]).u32();
-    e.call(0x00c6_bd00, &args![model, flag]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_bd00,
+        crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(e, Ptr::new(model), flag)
+    );
 }
 
 // Typed from 00578950
@@ -3788,7 +3820,15 @@ pub fn tes_world_space_remove_persistent_ref(e: &mut Engine, this: Ptr, referenc
         crate::ai::movement::word_at_34(e, crate::word_as(this))
     );
     if cell != 0 {
-        e.call(0x0054_ca90, &args![cell, reference]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ca90,
+            crate::cell_refs::scene_effects::tes_object_cell_remove_reference(
+                e,
+                crate::word_as(cell),
+                crate::word_as(reference)
+            )
+        );
     }
 }
 
@@ -3806,7 +3846,7 @@ pub fn tes_world_space_create_persistent_cell(e: &mut Engine, this: Ptr) -> Ptr 
         let cell = if block == 0 {
             0u32
         } else {
-            e.call(0x0054_15b0, &args![block]).u32()
+            engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005415b0, crate::cell_refs::cell_state::tes_object_cell_tes_object_cell(e, crate::word_as(block)); registers block).u32()
         };
         e.mem.set_u32(
             this.byte_add(P_PERSISTENT_CELL).addr(),
@@ -3815,7 +3855,7 @@ pub fn tes_world_space_create_persistent_cell(e: &mut Engine, this: Ptr) -> Ptr 
         let cell = Ptr::<()>::new(e.mem.u32(this.byte_add(P_PERSISTENT_CELL).addr()));
         engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0055_16f0, crate::cell_refs::cell_members::set_persistent_cell(e, crate::word_as(cell), 1u8); words cell, 1u32);
         let cell = Ptr::<()>::new(e.mem.u32(this.byte_add(P_PERSISTENT_CELL).addr()));
-        e.call(0x0054_4630, &args![cell]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00544630, crate::cell_refs::cell_state::tes_object_cell_create_cell_data(e, crate::word_as(cell)); registers cell);
     }
     Ptr::<()>::new(e.mem.u32(this.byte_add(P_PERSISTENT_CELL).addr()))
 }
@@ -3828,7 +3868,7 @@ pub fn tesworldspace_invoke_get_persistent_cell(e: &mut Engine, this: Ptr) {
         crate::ai::movement::word_at_34(e, crate::word_as(this))
     );
     if cell != 0 {
-        e.call(0x0054_c8c0, &args![cell, this]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0054_c8c0, crate::cell_refs::scene_effects::tes_object_cell_assign_persistent_refs_to_cells_in_world(e, crate::word_as(cell), crate::word_as(this)));
     }
 }
 

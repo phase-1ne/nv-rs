@@ -184,7 +184,7 @@ pub fn ray_hit_value(
             0x0043_9ef0,
             pathing::point::subtract(e, Ptr::new(second), Ptr::new(direction), Ptr::new(first))
         );
-        e.call(0x0052_5340, &args![direction]);
+        { let arg0 = direction; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let segment = x87_quiet_bits(e.mem.u32(RAY_LENGTH));
         e.mem.set_u32(length, segment);
         let product = typed_call!(
@@ -412,12 +412,21 @@ pub fn spawn_part_model(
     let path_owner = e.call(0x005d_8a70, &args![part]).u32();
     let path = e.vcall(path_owner, 0x14, &[]).u32();
     let loader = e.mem.u32(MODEL_LOADER);
-    let model = e
-        .call(
-            0x0044_7080,
-            &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+    let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7080,
+        crate::cell_refs::model_requests::model_loader_load_file(
+            e,
+            crate::word_as(loader),
+            crate::word_as(path),
+            crate::word_as(0u32),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
         )
-        .u32();
+    ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+    .u32();
     let mut clone = 0;
     if model != 0 {
         clone = e.with_stack(0x100, |e, block| {

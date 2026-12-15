@@ -995,7 +995,11 @@ pub fn actor_value_register_actor_values(e: &mut Engine) {
 /// The section of an actor value: 0 when `005d1260` says so, 1 for 0xc to 0x1f, 2 when
 /// `0047f060` says so, 3 for 0 to 4, otherwise 5.
 pub fn fn_0066fd20(e: &mut Engine, index: u32) -> u32 {
-    if e.call(0x005d_1260, &args![index]).bool() {
+    if typed_call!(
+        crate::scripts::FAMILY,
+        0x005d_1260,
+        crate::scripts::quest_commands::change_attribute(e, index as i32)
+    ) {
         0
     } else if typed_call!(FAMILY, 0x0066_fd90, fn_0066fd90(e, index)) {
         1
@@ -1242,7 +1246,7 @@ pub fn actor_value_info_load(e: &mut Engine, this: u32, file: u32) -> bool {
                 let size = super::form_components::chunk_size(e, file);
                 // `__alloca_probe_16` (`00ec5ec0`): the buffer on the stack.
                 e.with_stack((size.wrapping_add(15) & !15).max(16), |e, text| {
-                    e.call(0x0047_2890, &args![file, text, 0x200u32]);
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(text), crate::word_as(0x200u32)); registers file, text, 0x200u32);
                     e.vcall(base, 0x134, &args![text]);
                 });
             }
@@ -1253,7 +1257,7 @@ pub fn actor_value_info_load(e: &mut Engine, this: u32, file: u32) -> bool {
                 if super::form_components::chunk_size(e, file) != 0 {
                     let size = super::form_components::chunk_size(e, file);
                     e.with_stack((size.wrapping_add(15) & !15).max(16), |e, text| {
-                        e.call(0x0047_2890, &args![file, text, 0u32]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(text), crate::word_as(0u32)); registers file, text, 0u32);
                         typed_call!(
                             crate::extra_data::FAMILY,
                             0x0043_8390,

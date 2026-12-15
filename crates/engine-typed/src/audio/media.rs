@@ -533,7 +533,11 @@ pub fn fam_thread_thread_proc(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr() + 0x3c, state | 2);
     while e.mem.u32(this.addr() + 0x3c) & 1 != 0 {
         typed_call!(FAMILY, 0x0082_f790, fam_thread_wait(e, this));
-        e.call(0x00c8_0130, &args![this.addr() + 0x40]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00c8_0130,
+            crate::havok::world_queries::do_thread_setup(e, crate::word_as(this.addr() + 0x40))
+        );
         if e.mem.u32(this.addr() + 0x3c) & 1 != 0 {
             typed_call!(
                 crate::audio::FAMILY,
@@ -775,7 +779,12 @@ pub fn fn_0082fb70(e: &mut Engine) {
     let in_combat = if combat_manager == 0 {
         0u8
     } else {
-        e.call(0x0099_2d90, &args![combat_manager]).u8()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0099_2d90,
+            crate::ai::combat_decisions::search_combat_state(e, crate::word_as(combat_manager))
+        ))
+        .u8()
     };
     if (typed_call!(
         crate::interface::FAMILY,

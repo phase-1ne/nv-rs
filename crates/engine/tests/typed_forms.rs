@@ -123,9 +123,9 @@ const COMPONENT_TYPES: [u32; 8] = [
     0x0118_6c74,
     0x0118_68d4,
 ];
-const SLOTS: [u32; 25] = [
+const SLOTS: [u32; 27] = [
     0, 8, 0x10, 0x14, 0x28, 0x2c, 0x48, 0x4c, 0x60, 0x64, 0x68, 0xc8, 0xdc, 0xf0, 0xf8, 0xfc,
-    0x100, 0x108, 0x128, 0x130, 0x134, 0x1a4, 0x1cc, 0x1f8, 0x244,
+    0x100, 0x108, 0x110, 0x114, 0x128, 0x130, 0x134, 0x1a4, 0x1cc, 0x1f8, 0x244,
 ];
 
 // The unit's globals.
@@ -136,6 +136,8 @@ const EDITOR_ID_MAP: u32 = 0x011c_54c8;
 const SAVE_BUFFER: u32 = 0x011c_54cc;
 const SAVE_BUFFER_SIZE: u32 = 0x011c_54d0;
 const BIG_ENDIAN: u32 = 0x011c_54ba;
+/// Set once `TESForm`'s constructor has checked the form type table (004833d8, set at 00483518).
+const FORM_TABLE_CHECKED: u32 = 0x011c_54b8;
 const DATA_HANDLER: u32 = 0x011c_3f2c;
 const SAVE_LOAD_GAME: u32 = 0x011d_e45c;
 const BGS_SAVE_LOAD_GAME: u32 = 0x011d_df38;
@@ -403,6 +405,11 @@ fn world(e: &mut Engine) {
     e.register(VT_FN + 0xc8, slot_answer::<0xc8>);
     e.register(VT_FN + 0xdc, slot_answer::<0xdc>);
     e.register(VT_FN + 0xf0, slot_answer::<0xf0>);
+    e.register(VT_FN + 0x110, slot_answer::<0x110>);
+    e.register_double(VT_FN + 0x114, |e, a| {
+        e.mem.set_u32(a[1], 0);
+        Ret::default()
+    });
     e.register(VT_FN + 0x130, slot_answer::<0x130>);
     e.register(VT_FN + 8, slot_answer::<8>);
     e.register(VT_FN + 0x60, slot_answer::<0x60>);
@@ -454,20 +461,15 @@ fn world(e: &mut Engine) {
         0x0084_a7c0,
         0x0084_a690,
         0x0084_a780,
-        0x0047_2e60,
-        0x0047_3110,
-        0x0047_36c0,
         0x0040_37f0,
         0x005b_5e40,
         0x0057_4900,
         0x0086_5e50,
         0x0040_4dc0,
-        0x0047_1a10,
         0x0084_aad0,
         0x00b4_6360,
         0x00b4_7370,
         0x004f_15a0,
-        0x0046_5110,
         0x0040_37d0,
         0x0040_6f60,
         0x00aa_10f0,
@@ -496,7 +498,7 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(a[0] + 0x10, left);
         ret(e.mem.u32(DEFLATE_STATUS))
     });
-    e.register(0x0047_2890, |e, a| {
+    chunks::read_data(e, |e, a| {
         for i in 0..a[2] {
             e.mem.set_u8(a[1] + i, (i * 13 + 5) as u8);
         }
@@ -772,14 +774,103 @@ fn form(e: &mut Engine, kind: u32, flags: u32, id: u32) -> u32 {
     f
 }
 
+/// TESNPC's size in `CreateFormOfType`'s table (00465110) and the vtables its constructor
+/// (00601170) stores, the object's own (at +0) first.
+const NPC_BYTES: u32 = 0x20c;
+const NPC_VTABLE: u32 = 0x0104_a2f4;
+const NPC_VTABLES: [u32; 15] = [
+    NPC_VTABLE,
+    0x0104_a284,
+    0x0104_a270,
+    0x0104_a25c,
+    0x0104_a23c,
+    0x0104_a21c,
+    0x0104_a204,
+    0x0104_a1f0,
+    0x0104_a1dc,
+    0x0104_a1c8,
+    0x0104_a1a4,
+    0x0104_a190,
+    0x0104_a160,
+    0x0104_a14c,
+    0x0104_a138,
+];
+const NPC_VTABLE_PAGE: u32 = 0x0104_a000;
+
+/// The NPC `CreateFormOfType` makes: operator new's heap (00aa3e40) hands out a fresh block of
+/// TESNPC's size and the constructor runs on it. Each vtable it stores holds the test vtable's
+/// stand-in slots up to the next one's RTTI word.
+fn npc_from_the_heap(e: &mut Engine) -> u32 {
+    e.map(NPC_VTABLE_PAGE, 0x1000);
+    let mut bases = NPC_VTABLES;
+    bases.sort_unstable();
+    for (index, &base) in bases.iter().enumerate() {
+        let end = bases
+            .get(index + 1)
+            .map_or(base + VTABLE_SPAN, |next| next - WORD);
+        for at in (base..end).step_by(WORD as usize) {
+            let slot = e.mem.u32(VTABLE + (at - base));
+            e.mem.set_u32(at, slot);
+        }
+    }
+    // A running game has built forms before: the type table check is behind it.
+    e.mem.set_u8(FORM_TABLE_CHECKED, 1);
+    // `TESNPC::InitializeData` copies the face-gen manager's default coordinates (its instance at
+    // 011d59e8, the coordinates at +8): here all four matrices are empty.
+    const FACE_GEN_MANAGER: u32 = 0x011d_59e8;
+    const FACE_GEN_MANAGER_BYTES: u32 = 0x1200;
+    e.map(FACE_GEN_MANAGER & !0xfff, 0x1000);
+    let manager = e.mem.alloc(FACE_GEN_MANAGER_BYTES);
+    e.mem.set_u32(FACE_GEN_MANAGER, manager);
+    // The constructor gives the NPC its form type (0x2a, 006012ea) through the type setter, which
+    // stores the byte at +4 (004f15ad) where the world's double only answers.
+    const SET_FORM_TYPE: u32 = 0x004f_15a0;
+    const FORM_TYPE: u32 = 4;
+    e.register_double(SET_FORM_TYPE, |e, a| {
+        e.mem.set_u8(a[0] + FORM_TYPE, a[1] as u8);
+        Ret::default()
+    });
+    let created = heap_block(e, NPC_BYTES);
+    e.mem.set_u32(created, VTABLE);
+    e.register_double(ALLOCATE, move |e, a| {
+        if a[1] == NPC_BYTES {
+            ret(created)
+        } else if e.mem.u32(NEW_FAILS) != 0 {
+            ret(0)
+        } else {
+            ret(heap_block(e, a[1]))
+        }
+    });
+    created
+}
+
 /// A file `TESFile::GetMaster` accepts (`master`: bit 0 of its flags) or not, with no next file, an
 /// empty master list, compile index 0 and no chunk.
 fn file(e: &mut Engine, master: bool) -> u32 {
     const STREAM: u32 = 0x10;
     let f = e.mem.alloc(0x410);
-    let stream = e.mem.alloc(4);
-    e.mem.set_u32(stream, VTABLE);
-    e.mem.set_u32(f + STREAM, stream);
+    chunks::record(e, f, 0, vec![], 0);
+    let stream = e.mem.u32(f + STREAM);
+    const TELL: u32 = 0x18;
+    let table = e.mem.alloc(TELL + WORD);
+    let seek = table + WORD;
+    const STREAM_TELL: u32 = VT_FN + TELL;
+    e.mem.set_u32(stream, table);
+    e.mem.set_u32(table + 0x14, seek);
+    e.mem.set_u32(table + TELL, STREAM_TELL);
+    e.register_double(seek, |e, a| {
+        const TRUE_POSITION: u32 = 0x150;
+        e.mem.set_u32(a[0] + TRUE_POSITION, a[1]);
+        Ret::default()
+    });
+    e.register_double(STREAM_TELL, |_, _| ret(0));
+    e.register_double(0x0044_e120, |e, a| {
+        ret(if e.mem.u32(answer_at(FILE_WRITE)) == 0 {
+            a[2]
+        } else {
+            0
+        })
+    });
     e.mem.set_u32(f + FILE_FLAGS, 0x40 | u32::from(master));
     f
 }
@@ -883,6 +974,11 @@ fn data(e: &mut Engine, size: u32) -> u32 {
 /// every thread).
 fn forms_cases(d: Diff) -> Diff {
     d.family(&FORMS)
+        .local_at(VT_FN + 0x114, 1, 0x18)
+        .goes_by_address(&[chunks::READ_DATA, 0x0044_e120, 0x0041_41e0, 0x0047_26f0])
+        .goes_by_address(&[0x0040_4eb0, 0x0040_4ee0])
+        .goes_by_address(&[0x0040_1170])
+        .goes_by_address(&[0x0051_d770, 0x0060_1170, 0x005f_7230])
         .family(&leaf::LEAVES)
         .family(&CRT)
         .goes_by_address(&[
@@ -1142,11 +1238,13 @@ fn remove_from_data_structures() {
 #[test]
 fn save() {
     Diff::new(entry!(0x0048_3d20, tesform::save(u32, u32) -> bool))
+        .goes_by_address(&[0x0044_0e30])
         .goes_by_address(LOCKFREE_HELPERS)
         .forms()
         .inputs(&[Input::Of(TEMPORARY), Input::Of(&[0, 1, 0x100])])
         .setup(|e, case| {
             world(e);
+            crt_thread(e);
             set_answer(e, FILE_WRITE, case.word(1));
             let f = form(e, 0x20, case.word(0), 0x14);
             vec![f, file(e, true)]
@@ -1158,6 +1256,7 @@ fn save() {
 #[test]
 fn write_to_file() {
     Diff::new(entry!(0x0048_3fc0, tesform::write_to_file(u32, u32) -> u8))
+        .goes_by_address(&[0x0044_0e30])
         .goes_by_address(LOCKFREE_HELPERS)
         .forms()
         .inputs(&[
@@ -2398,7 +2497,7 @@ fn construct() {
         .setup(|e, case| {
             world(e);
             match case.word(0) {
-                0 => e.mem.set_u8(0x011c_54b8, 1),
+                0 => e.mem.set_u8(FORM_TABLE_CHECKED, 1),
                 table => fresh_form_table(e, table - 1),
             }
             let f = e.mem.alloc(0x40);
@@ -2556,6 +2655,8 @@ fn load_data() {
             }
             // The file's current chunk: its size and whether it is byte-swapped.
             let file = file(e, false);
+            e.mem
+                .set_u32(file + chunks::TAG, u32::from_le_bytes(*b"DATA"));
             e.mem.set_u32(file + FILE_CHUNK_SIZE_AT, case.word(0));
             e.mem.set_u8(file + FILE_SWAPPED_AT, case.word(3) as u8);
             let destination = e.mem.alloc(0x40);
@@ -2602,7 +2703,10 @@ fn components_data_size() {
 fn copy_form() {
     Diff::new(entry!(0x0048_67a0, tesform::copy_form(u32, u32, u32) -> u32))
         .goes_by_address(LOCKFREE_HELPERS)
-        .forms()
+        .family(&leaf::LEAVES)
+        .family(&CRT)
+        .ignore_calls(IN_PLACE)
+        .goes_by_address(&[0x0046_5110, 0x0084_4700])
         // The name local's text after the copy: the string's (the double keeps the pointer) or none.
         .goes_by_address(&[0x0040_37d0, 0x0040_c0e0])
         .inputs(&[Input::Flag, Input::Flag, Input::Flag])
@@ -2613,7 +2717,7 @@ fn copy_form() {
             } else {
                 0
             };
-            set_answer(e, 0x0046_5110, created);
+            e.register_double(0x0051_d770, move |_, _| ret(created));
             e.mem.set_u32(STRING_EMPTY, case.word(1));
             let map = if case.word(2) != 0 {
                 form(e, 0x7f, 0, 0)
@@ -2843,6 +2947,31 @@ const ABD_IN_PLACE: &[u32] = &[
     0x004f_d3c0, // and load entry
     0x008d_f040, // its version byte
     0x0042_cde0, // the inventory changes' empty-list test
+];
+/// The bodies the new NPC's native constructors do in place (see `object`'s, `ai_form`'s,
+/// `form_components`' and `word_vector`'s module comments): left out of the translation's calls in the tests that make
+/// an NPC.
+const NPC_IN_PLACE: &[u32] = &[
+    0x0050_e9c0, // the box's constructor
+    0x0068_0890, // the AI form's package list constructor
+    0x0048_7220, // the health form's InitializeDataComponent
+    0x0044_9fd0, // a word vector's constructor, its allocator's (006815c0) in place
+];
+/// The new NPC's constructors' callees in other families, which their own tests run.
+const NPC_COMPONENTS_BY_ADDRESS: &[u32] = &[
+    0x00aa_1070,
+    0x0040_2d00,
+    0x0040_37b0,
+    0x0063_3c90,
+    0x0047_c850,
+    0x0066_b0d0,
+    0x006e_5cc0,
+    0x0065_21e0,
+    0x0065_29a0,
+    0x0066_2820,
+    0x0096_11e0,
+    0x006e_cd40,
+    0x008c_6060,
 ];
 /// The pages of the settings, the karma tables and the constants the component reads.
 const ACTOR_PAGES: [u32; 6] = [
@@ -3417,6 +3546,9 @@ fn abd_apply_template() {
     ))
     .goes_by_address(LOCKFREE_HELPERS)
     .actor()
+    .ignore_calls(NPC_IN_PLACE)
+    // The new NPC's components in other families.
+    .goes_by_address(NPC_COMPONENTS_BY_ADDRESS)
     .translation_calls_plainly(&[0x00ed_4563, 0x004b_ffb0])
     .goes_by_address(&[0x0042_14f0, 0x0042_1c30, 0x0043_d4d0, 0x008d_6f30])
     .goes_by_address(&[0x004b_ffb0, 0x00ec_7d40])
@@ -3425,6 +3557,7 @@ fn abd_apply_template() {
     .goes_by_address(&[0x0048_3710, 0x0096_a2d0])
     .goes_by_address(&[0x0040_1170])
     .goes_by_address(&[0x0040_1030, 0x0046_ffb0])
+    .goes_by_address(&[0x0063_f7b0])
     .goes_by_address(&[RANDOM_NUMBER])
     // The path manager's request clear, the pathing family's.
     .goes_by_address(&[0x006e_bd10])
@@ -3458,10 +3591,9 @@ fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
     if matches!(words[0], 0x2c | 0x2d) {
         leveled_template(e, c);
     }
-    let created = actor_data(e, 8) - 0x30;
     // `CreateFormOfType` makes a form of the base's type (0x2a, a `TESNPC`), whose container (+0x64)
     // the inventory passes reach: an empty one.
-    e.mem.set_u8(created + 4, 0x2a);
+    let created = npc_from_the_heap(e);
     let actor = match words[1] {
         0 => 0,
         kind => {
@@ -3499,9 +3631,10 @@ fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
             let base = form(e, 0x2a, 0, 0x501);
             e.mem.set_u32(a + 0x20, base);
             // SetObjectReference installs the newly created base before InitScript casts it.
-            give_casts(
+            give_casts_at(
                 e,
                 created,
+                NPC_VTABLE,
                 &[TYPE_TES_FORM],
                 &[(TYPE_SCRIPTABLE_FORM, scriptable)],
             );
@@ -3530,7 +3663,6 @@ fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
         set_answer(e, 0x0041_21b0, flag);
         e.mem.set_u32(0x011c_5290, 0x55);
     }
-    set_answer(e, 0x0046_5110, created);
     vec![c, actor]
 }
 
@@ -3651,6 +3783,10 @@ fn abd_create_template_actor_base() {
     ))
     .goes_by_address(LOCKFREE_HELPERS)
     .actor()
+    .ignore_calls(NPC_IN_PLACE)
+    // The new NPC's components in other families.
+    .goes_by_address(NPC_COMPONENTS_BY_ADDRESS)
+    .goes_by_address(&[0x0096_a2d0, 0x0048_3710])
     .inputs(&[Input::Of(&[0, 1, 0x101])])
     .setup(|e, case| {
         actor_world(e);
@@ -3658,8 +3794,7 @@ fn abd_create_template_actor_base() {
         const TLS_LOADER_FLAG: u32 = 0x294;
         let flag = e.tls() + TLS_LOADER_FLAG;
         e.mem.set_u32(flag, case.word(0));
-        let created = actor_data(e, 8) - 0x30;
-        set_answer(e, 0x0046_5110, created);
+        npc_from_the_heap(e);
         vec![form(e, 0x2a, 0, 0x600), 0x4321]
     })
     .goes_by_address(&[0x0046_2480])
@@ -4483,8 +4618,7 @@ const AB_IN_PLACE: &[u32] = &[
 ];
 /// The floats the combat formulas answer (`ST0`), a double each.
 const FLOAT_ANSWERS: u32 = 0x0300_5000;
-const FLOAT_CALLEES: [u32; 2] = [
-    0x0064_4ce0, // CalcWeaponDamage
+const FLOAT_CALLEES: [u32; 1] = [
     0x0064_6360, // CalcArmorRating
 ];
 /// A text the full name holds (`Abc`).
@@ -4525,13 +4659,10 @@ fn ab_world(e: &mut Engine) {
         register_answer(e, address);
     }
     e.register(FLOAT_CALLEES[0], float_answer::<0>);
-    e.register(FLOAT_CALLEES[1], float_answer::<1>);
     // Adding a value just above 2^-21
     // to the armour's 11 rounds up at 24 bits, but down after a 53-bit sum.
     let rating = f64::from_bits(0x3ea0_0000_0002_0000);
-    for (i, v) in [7.25f64, rating].into_iter().enumerate() {
-        e.mem.set_f64(FLOAT_ANSWERS + 8 * i as u32, v);
-    }
+    e.mem.set_f64(FLOAT_ANSWERS, rating);
     // LoadString: two characters and a zero into the buffer it is given.
     e.register(0x0086_49a0, |e, a| {
         for (i, b) in [b'N', b'm', 0].into_iter().enumerate() {
@@ -5160,6 +5291,8 @@ fn ab_get_desirability() {
     Diff::new(entry!(0x005f_0d60, actor_base::get_desirability(u32, u32) -> f32))
         .goes_by_address(LOCKFREE_HELPERS)
         .ab()
+        .goes_by_address(impact_records::RECORDS_CALLS)
+        .goes_by_address(&[0x0040_6d70])
         .inputs(&[
             Input::Of(&[0x29, 0x28, 0x1a, 0x18, 0x1e, 0x2a, 0xff]),
             Input::Flag,
@@ -5168,11 +5301,29 @@ fn ab_get_desirability() {
         ])
         .setup(|e, case| {
             ab_world(e);
+            impact_records::formula_engine(e);
             let a = actor_base_form(e, 0x2a, 0, 0x0100_0001, 0, false);
             const ARMOR_EXTRA: u32 = 0x17c;
             const ARMOR_RATING: u32 = 0x178;
             const HUNDRED: u32 = 0x0101_7a40;
-            let item = e.mem.alloc(ARMOR_EXTRA + 4);
+            const WEAPON_SIZE: u32 = 0x388;
+            const ACTOR_VALUE_OWNER: u32 = 0x100;
+            const TYPE_ACTOR_VALUE_OWNER: u32 = 0x0119_9c1c;
+            Rtti::name_types(e, &[TYPE_ACTOR_VALUE_OWNER]);
+            let owner = a + ACTOR_VALUE_OWNER;
+            e.mem.set_u32(owner, VTABLE);
+            give_casts(e, owner, &[TYPE_ACTOR_VALUE_OWNER], &[]);
+            let owner_table = e.mem.u32(owner);
+            e.mem.set_u32(owner_table + 0xc, VT_FN + 0xc);
+            e.register_double(VT_FN + 0xc, |_, _| 80.0f32.into_ret());
+            e.set_global(0x011c_e2c0, 2.0f32);
+            e.set_global(0x011c_fcb0, 0.25f32);
+            e.set_global(0x011c_faec, 0.75f32);
+            e.register_double(0x0040_6d70, |_, _| ret(0));
+            e.register_double(0x0052_5a90, |_, _| ret(0));
+            e.register_double(0x0064_6d00, |_, _| 1.0f32.into_ret());
+            let item = e.mem.alloc(WEAPON_SIZE);
+            e.mem.set_u32(item + 0x9c, VTABLE);
             e.mem.set_f32(item + ARMOR_EXTRA, 11.0);
             e.mem.set_u16(item + ARMOR_RATING, 30_075);
             e.mem.set_f64(HUNDRED, 100.0);
@@ -5828,7 +5979,7 @@ const AI_OWN_IN_PLACE: &[u32] = &[
 fn ai_world(e: &mut Engine) {
     package_world(e);
     e.register(VT_FN + 4, slot_answer::<4>);
-    e.register(0x0047_2890, |e, a| {
+    chunks::read_data(e, |e, a| {
         let size = e.mem.u32(AI_CHUNK_SIZE);
         copy_bytes(e, a[1], AI_CHUNK, size);
         ret(1)
@@ -6946,7 +7097,7 @@ const OB_SCALE_AT: u32 = 0x40;
 
 /// The callees answered by a word of their own. `00693ef0`, which sets the reference's flag 0x10,
 /// is a pathing native and runs as it is.
-const OB_ANSWERED: [u32; 37] = [
+const OB_ANSWERED: [u32; 36] = [
     0x0064_df10, // the string's deallocate
     0x0051_0130, // the parent list's removal
     0x0057_15d0, // the reference's
@@ -6957,7 +7108,6 @@ const OB_ANSWERED: [u32; 37] = [
     0x0060_3bb0, // the type 0x2a form's call
     0x0044_4ed0, // the reference's 3D test
     0x0050_d4a0, // the form's test
-    0x004b_5bf0, // the deep copy test
     0x0045_bc00, // the node's child count test (multibound's: by address here)
     0x0043_b4a0, // the node's child (dispatch's: by address here)
     0x0043_b230, // an object's controllers (dispatch's: by address here)
@@ -7152,7 +7302,6 @@ fn ob_world(e: &mut Engine) {
         0x00a5_9c60,
         0x0044_4ed0,
         0x0050_d4a0,
-        0x004b_5bf0,
         0x0045_bc00,
         0x0043_b4a0,
         0x0043_b230,
@@ -7293,7 +7442,7 @@ fn ob_dying(e: &mut Engine, flags: u32, count: u32, save_games: bool) -> u32 {
 
 /// A form to construct over: `TESForm`'s constructor with its table packed and no handler.
 fn ob_fresh(e: &mut Engine) -> u32 {
-    e.mem.set_u8(0x011c_54b8, 1);
+    e.mem.set_u8(FORM_TABLE_CHECKED, 1);
     ob_garbage(e, 0x40)
 }
 
@@ -8050,8 +8199,9 @@ fn ob_clone_3d() {
     Diff::new(entry!(0x0050_ee50, object::bound_object_clone_3d(u32, u32, u8) -> u32))
         .goes_by_address(LOCKFREE_HELPERS)
         .ob()
+        .goes_by_address(&[0x00a5_c570, 0x0043_b480])
         .goes_by_address(&[0x0045_7ba0, 0x0057_15d0])
-        .goes_by_address(&[0x0044_31f0, 0x0044_8a80, 0x009c_dae0])
+        .goes_by_address(&[0x0044_31f0, 0x0044_72a0, 0x0044_8a80, 0x009c_dae0])
         .goes_by_address(&[0x0044_4ed0, 0x0044_aed0])
         .goes_by_address(&[
             0x0040_c110,
@@ -8158,6 +8308,27 @@ fn ob_clone_3d() {
                     let model = ob_object(e, VTABLE);
                     e.mem.set_u32(model + SWAPS, present * model);
                     give_casts(e, this, &[TYPE_TES_FORM], &[(TYPE_TEXTURE_SWAP, model)]);
+                } else if callee == 0x004b_5bf0 {
+                    if source != 0 {
+                        const CONTROLLERS: u32 = 0xc;
+                        const GET_RTTI: u32 = 8;
+                        const MORPHER_RTTI: u32 = 0x011f_3728;
+                        let table = e.mem.alloc(0x400);
+                        for slot in (0..0x400).step_by(4) {
+                            e.mem.set_u32(table + slot, e.mem.u32(VTABLE + slot));
+                        }
+                        e.mem.set_u32(table + 0xc, 0x0bad_001c);
+                        e.register_double(0x0bad_001c, |_, _| ret(0));
+                        e.mem.set_u32(source, table);
+                        if present != 0 {
+                            let controller = e.mem.alloc(0x34);
+                            let table = e.mem.alloc(0xc);
+                            e.mem.set_u32(table + GET_RTTI, 0x0bad_0008);
+                            e.register_double(0x0bad_0008, |_, _| ret(MORPHER_RTTI));
+                            e.mem.set_u32(controller, table);
+                            e.mem.set_u32(source + CONTROLLERS, controller);
+                        }
+                    }
                 } else {
                     set_ob_answer(e, callee, present);
                 }
@@ -8623,7 +8794,7 @@ fn ob_register_form_model() {
         .goes_by_address(LOCKFREE_HELPERS)
         .ob()
         .goes_by_address(&[0x0045_a5e0, 0x0057_15d0])
-        .goes_by_address(&[0x0066_b0d0])
+        .goes_by_address(&[0x0066_b0d0, 0x0044_72a0])
         .goes_by_address(&[0x0040_c110])
         .inputs(&[
             // The form: one of the special forms; of type 0x2a; another.
@@ -11622,7 +11793,7 @@ fn pf_construct() {
             ob_world(e);
             pf_doubles(e);
             e.mem.set_u32(FORM_COUNT, case.word(0));
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             vec![ob_garbage(e, 0x80)]
         })
         .goes_by_address(&[0x00aa_1070])
@@ -11676,7 +11847,7 @@ fn pf_create_package() {
             ob_world(e);
             pf_doubles(e);
             e.mem.set_u32(FORM_COUNT, 5);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.mem.set_u32(NEW_FAILS, case.word(1));
             // JIP LN installed (1: its H16 seam answers nothing, 2: the 0x18c size it patches in).
             if case.word(2) != 0 {
@@ -13358,7 +13529,7 @@ fn pl_follow_target() {
     Diff::new(entry!(0x0067_80e0, package_place::follow_target(u32, u32, u8) -> u32))
         .goes_by_address(LOCKFREE_HELPERS)
         .pl_caller()
-        .goes_by_address(&[0x0042_5fd0, 0x0054_1ac0, 0x0054_1ae0])
+        .goes_by_address(&[0x0042_5fd0, 0x0054_1ac0, 0x0054_1ae0, 0x005f_36f0])
         // references_in_range takes the address of the embedded list directly.
         .ignore_calls(&[0x0096_04f0])
         .max_cases(4096)
@@ -15369,7 +15540,7 @@ fn av_callees(e: &mut Engine) {
     }
     e.mem.write(ACTOR_VALUE_FORMAT, b"AV%s\0");
     // The form-type table, checked already (the world has its packed words).
-    e.mem.set_u8(0x011c_54b8, 1);
+    e.mem.set_u8(FORM_TABLE_CHECKED, 1);
     for address in [
         0x0040_2d00,
         0x0040_37f0,
@@ -15961,7 +16132,7 @@ fn av_register_info() {
         actorvalue::register_actor_value_variadic as AbiFn,
     ))
     .forms()
-    .goes_by_address(&[0x0043_8390, 0x0040_37f0])
+    .goes_by_address(&[0x0043_8390, 0x0040_37f0, 0x005d_1260])
     .goes_by_address(&[0x0040_1290])
     .goes_by_address(&[0x0040_2c20, 0x0040_2d00, 0x0040_37b0])
     .inputs(&[
@@ -16046,7 +16217,7 @@ fn av_register_all() {
         actorvalue::actor_value_register_actor_values()
     ))
     .forms()
-    .goes_by_address(&[0x0043_8390, 0x0040_37f0])
+    .goes_by_address(&[0x0043_8390, 0x0040_37f0, 0x005d_1260])
     .goes_by_address(&[0x0040_1290])
     .goes_by_address(&[0x0040_2c20, 0x0040_2d00, 0x0040_37b0])
     .inputs(&[Input::Flag])
@@ -16066,6 +16237,7 @@ fn av_register_all() {
 #[test]
 fn av_section_of() {
     Diff::new(entry!(0x0066_fd20, actorvalue::fn_0066fd20(u32) -> u32))
+        .goes_by_address(&[0x005d_1260])
         .forms()
         .inputs(&[Input::Of(&[0x30, 0xc, 0x1f, 0x22, 4, 0x40, 0xffff_ffff])])
         .setup(|e, case| {
@@ -16106,6 +16278,7 @@ fn av_is_actor_value_range_2() {
 #[test]
 fn av_form_id() {
     Diff::new(entry!(0x0066_fdf0, actorvalue::fn_0066fdf0(u32) -> u32))
+        .goes_by_address(&[0x005d_1260])
         .forms()
         .inputs(&[Input::Of(&[
             0,
@@ -16136,7 +16309,7 @@ fn av_info_construct() {
         actorvalue::fn_0066fe40(u32, u32, u32) -> u32
     ))
     .forms()
-    .goes_by_address(&[0x0043_8390, 0x0040_37f0])
+    .goes_by_address(&[0x0043_8390, 0x0040_37f0, 0x005d_1260])
     .goes_by_address(&[0x0040_1290])
     .goes_by_address(&[0x0040_2c20, 0x0040_2d00, 0x0040_37b0])
     .inputs(&[
@@ -16564,7 +16737,7 @@ fn caravan_card_construct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             ob_world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             vec![caravan_card(e)]
         })
         .goes_by_address(&[0x00aa_1070])
@@ -16618,7 +16791,7 @@ fn caravan_card_destruct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             ob_world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             vec![caravan_card(e)]
         })
         .run()
@@ -16639,7 +16812,7 @@ fn caravan_card_scalar_deleting_destructor() {
     .inputs(&[Input::Of(&[0]), Input::Flag])
     .setup(|e, case| {
         ob_world(e);
-        e.mem.set_u8(0x011c_54b8, 1);
+        e.mem.set_u8(FORM_TABLE_CHECKED, 1);
         vec![caravan_card(e), case.word(1)]
     })
     .run()
@@ -16886,7 +17059,7 @@ fn caravan_thunk_to_the_deleting_destructor() {
     .inputs(&[Input::Of(&[0]), Input::Flag])
     .setup(|e, case| {
         ob_world(e);
-        e.mem.set_u8(0x011c_54b8, 1);
+        e.mem.set_u8(FORM_TABLE_CHECKED, 1);
         // The thunk is called on a base sub-object 0x3c into the card.
         let card = caravan_card(e);
         vec![card + 0x3c, case.word(1)]
@@ -17001,7 +17174,7 @@ fn globals_construct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.mem.set_u32(FORM_COUNT, 5);
             e.register(0x0040_37b0, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
@@ -17087,6 +17260,7 @@ fn globals_save() {
 #[test]
 fn globals_load() {
     Diff::new(entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[0x0047_2890])
         .ignore_calls(&[0x0040_1660])
         .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
         .local_at(0x0047_2890, 1, 8)
@@ -17098,7 +17272,7 @@ fn globals_load() {
             let tags = vec![0x444e_424f, 0x4d41_4e46, 0x5654_4c46, 0x0101_0101];
             let form_type = case.word(0);
 
-            e.register(0x0047_2890, |_, _| Ret::default());
+            chunks::read_data(e, |_, _| Ret::default());
             let f = form(e, 0x20, 0, 1);
             e.mem.set_u32(f, VTABLE);
             e.mem.set_u32(VTABLE + 0xe0, 0x0000_10e0);
@@ -17224,7 +17398,7 @@ fn media_controller_construct() {
         .setup(|e, _| {
             world(e);
             media_globals(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.register(0x0040_2d00, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
             e.register(0x0047_0470, |_, _| Ret::default());
@@ -17748,7 +17922,7 @@ fn media_media_set_construct() {
         .setup(|e, _| {
             world(e);
             media_globals(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.register(0x0040_2d00, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
             e.register(0x0040_37b0, |_, _| Ret::default());
@@ -17763,6 +17937,7 @@ fn media_media_set_construct() {
 #[test]
 fn media_controller_load() {
     Diff::new(entry!(0x0059_63d0, media::controller_load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[0x0047_2890])
         .ignore_calls(&[0x0040_1660])
         .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
         .local_at(0x0047_2890, 1, 0x10)
@@ -17793,7 +17968,7 @@ fn media_controller_load() {
                 0x4d41_4e47,
                 0x4d41_4e5a,
             ];
-            e.register(0x0047_2890, |e, a| {
+            chunks::read_data(e, |e, a| {
                 if a[2] == 4 {
                     e.mem.set_u32(a[1], e.mem.u32(a[0] + chunks::TAG));
                 }
@@ -18405,7 +18580,7 @@ fn media_ammo_effect_construct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.register(0x0040_2d00, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
             vec![e.mem.alloc(0x30)]
@@ -18450,6 +18625,7 @@ fn media_ammo_effect_destructors() {
 fn media_ammo_effect_load() {
     for (form_type, swap, chunks) in [(0x72u32, 1u32, true), (0x72, 0, true), (0x71, 0, false)] {
         Diff::new(entry!(0x0059_9d70, media::ammo_effect_load(Ptr, Ptr) -> bool))
+            .goes_by_address(&[0x0047_2890])
             .ignore_calls(&[0x0040_1660, 0x0040_1680])
             .goes_by_address(&[0x0048_5110, 0x0048_4ab0, 0x0048_61f0])
             .local_at(0x0047_2890, 1, 0x10)
@@ -18465,7 +18641,7 @@ fn media_ammo_effect_load() {
                     vec![]
                 };
 
-                e.register(0x0047_2890, |_, _| Ret::default());
+                chunks::read_data(e, |_, _| Ret::default());
                 e.register(0x005a_6b10, |_, _| Ret::default());
                 let this = e.mem.alloc(0x30);
                 e.mem.set_u32(this, VTABLE);
@@ -18678,7 +18854,7 @@ fn ls_load_screen_construct_and_destruct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.mem.set_u32(FORM_COUNT, 5);
             e.map(0x0102_3000, 0x1000);
             e.mem.set_u32(0x0102_3cd8, 0x7f80_0001);
@@ -18807,7 +18983,7 @@ fn ls_category_construct_destruct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.mem.set_u32(FORM_COUNT, 5);
             e.register(0x0040_2d00, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
@@ -18865,7 +19041,7 @@ fn ls_recipe_construct_destruct() {
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u8(FORM_TABLE_CHECKED, 1);
             e.mem.set_u32(FORM_COUNT, 5);
             e.register(0x0040_2d00, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
@@ -18943,7 +19119,7 @@ fn ls_category_load_save_copy_compare() {
             world(e);
             let tags = vec![0x4449_4445u32, 0x444e_424f, 0x4c4c_5546, 0x4154_4144];
             let form_type = case.word(0);
-            e.register(0x0047_2890, |_, _| Ret::default());
+            chunks::read_data(e, |_, _| Ret::default());
             let this = e.mem.alloc(0x28);
             e.mem.set_u32(this, VTABLE);
             e.mem.set_u32(VTABLE + 0xe0, 0x0000_10e0);
@@ -19036,7 +19212,7 @@ fn globals_load_jip_g52_seam() {
     use engine_core::extend::{jip_patches, Owner, SiteSlot};
     Diff::new(entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool))
         .goes_by_address(&[0x0048_5110])
-        .goes_by_address(&[0x0047_2660, 0x0047_26b0])
+        .goes_by_address(&[0x0047_2660, 0x0047_26b0, 0x0047_26f0])
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
@@ -19059,16 +19235,22 @@ fn globals_load_jip_g52_seam() {
 
 #[path = "typed_forms/actor_forms.rs"]
 mod actor_forms;
+#[path = "typed_forms/actor_inventory.rs"]
+mod actor_inventory;
 #[path = "typed_forms/component_queries.rs"]
 mod component_queries;
 #[path = "typed_forms/entry_conditions.rs"]
 mod entry_conditions;
 #[path = "typed_forms/file_records.rs"]
 mod file_records;
+#[path = "typed_forms/impact_records.rs"]
+mod impact_records;
 #[path = "typed_forms/inventory_stacks.rs"]
 mod inventory_stacks;
 #[path = "typed_forms/inventory_updates.rs"]
 mod inventory_updates;
+#[path = "typed_forms/plugin_loading.rs"]
+mod plugin_loading;
 #[path = "typed_forms/record_streams.rs"]
 mod record_streams;
 #[path = "typed_forms/record_values.rs"]

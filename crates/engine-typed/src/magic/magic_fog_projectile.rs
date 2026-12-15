@@ -67,7 +67,6 @@ const PLAYER: u32 = 0x011d_ea3c;
 /// `00810570`, `00810610`, `008105e0`, `00810640`, `00810660`.
 const RUNNING_TOTAL_ADD: u32 = 0x0080_fae0;
 const RUNNING_TOTAL_TAKE: u32 = 0x0080_fc90;
-const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 const CONTROLLER_WORLD: u32 = 0x0062_1ad0;
 const CONTROLLER_SET_POSITION: u32 = 0x0056_20e0;
 const CONTROLLER_FILTER: u32 = 0x0070_c440;
@@ -84,7 +83,6 @@ const SPAWNER_KIND: u32 = 0x0120_2540;
 /// Point helpers (`00416870`, `00439ef0`, `00457990`, `005532a0`), `004587d0` and the
 /// reference flag `00440d80`.
 const POINT_DIFFERENCE: u32 = 0x0043_9ef0;
-const VECTOR4_SET: u32 = 0x0055_32a0;
 const MAGIC_LIGHT_UPDATE: u32 = 0x0081_c320;
 const MAGIC_LIGHT_GET_FLOAT: u32 = 0x0062_1b00;
 const MAGIC_LIGHT_SET_FLOAT: u32 = 0x0062_1b20;
@@ -286,10 +284,7 @@ pub fn magic_fog_projectile_constructor(
     typed_call!(FAMILY, 0x0081_9ca0, fn_00819ca0(e, this));
     e.with_stack(0x10, |e, velocity| {
         let lowest = x87_store32(-x87_load32(e.mem.u32(FLOAT_MAX)));
-        e.call(
-            VECTOR4_SET,
-            &args![velocity, lowest, 0.0f32, 0.0f32, 0.0f32],
-        );
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005532a0, crate::cell_refs::cell_state::create_vector(e, crate::word_as(velocity), crate::word_as(lowest), crate::word_as(0.0f32), crate::word_as(0.0f32), crate::word_as(0.0f32)); registers velocity, lowest, 0.0f32, 0.0f32, 0.0f32);
         let controller = typed_call!(
             crate::ai::FAMILY,
             0x0093_06d0,
@@ -310,7 +305,16 @@ pub fn magic_fog_projectile_constructor(
         0x008d_6f30,
         crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
     );
-    e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     if has_flight_sound(e, this) {
         remake_flight_sound(e, this);
         e.call(
@@ -1576,7 +1580,16 @@ pub fn magic_fog_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u3
         0x008d_6f30,
         crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
     );
-    e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     if e.mem.u32(base.wrapping_add(0xb4)) != 1 && has_flight_sound(e, this) {
         remake_flight_sound(e, this);
     }

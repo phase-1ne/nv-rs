@@ -64,10 +64,6 @@ const RENDERED_MENU_SIZE: u32 = 0xf0;
 /// `InterfaceManager::EnterRenderedMenu` (Xbox PDB), on the manager.
 /// The object `00408d60` is called on.
 const RENDERED_MENUS_FLAG_OWNER: u32 = 0x011d_b620;
-/// `HackingMenu::Create` (Xbox PDB), `cdecl`: one word.
-const HACKING_MENU_CREATE: u32 = 0x0076_5b80;
-/// `ComputersMenu::Create` (Xbox PDB), `cdecl`: one word.
-const COMPUTERS_MENU_CREATE: u32 = 0x0075_7b70;
 /// `__RTDynamicCast` (`00ec43fb`): object, vfptr delta, source type,
 /// target type, is-reference.
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
@@ -78,8 +74,6 @@ const CAST_SOURCE_TYPE: u32 = 0x0119_f34c;
 const SPECIAL_BOOK_MENU_TYPE: u32 = 0x0119_f47c;
 /// Target type descriptor of the cast for menu id `0x432`.
 const MENU_432_TYPE: u32 = 0x0119_f45c;
-/// `SPECIALBookMenu::Close` (Xbox PDB), no arguments.
-const SPECIAL_BOOK_MENU_CLOSE: u32 = 0x007c_6120;
 /// `007917a0`, no arguments: the close function for menu id `0x432`.
 const MENU_432_CLOSE: u32 = 0x0079_17a0;
 /// Byte set to 1 while `CloseAllSupportMenus` runs.
@@ -413,7 +407,7 @@ pub fn interface_create_hacking_menu(e: &mut Engine, arg: u32) -> bool {
     if ready_manager(e).is_none() {
         return false;
     }
-    let menu = e.call(HACKING_MENU_CREATE, &args![arg]).u32();
+    let menu = engine_core::typed_call!(crate::interface::FAMILY, 0x00765b80, crate::interface::menu_selection::terminal_create(e, crate::word_as(arg)); registers arg).u32();
     if rendered_menus_in_use(e) {
         e.call(TILE_UPDATE_ALL, &args![0u32]);
         enter_rendered_menu(e, menu);
@@ -430,7 +424,7 @@ pub fn interface_create_computers_menu(e: &mut Engine, arg: u32) -> bool {
     if ready_manager(e).is_none() {
         return false;
     }
-    let menu = e.call(COMPUTERS_MENU_CREATE, &args![arg]).u32();
+    let menu = engine_core::typed_call!(crate::interface::FAMILY, 0x0075_7b70, crate::interface::inventory_dialog::computers_menu_create(e, crate::word_as(arg)); registers arg).u32();
     e.call(TILE_UPDATE_ALL, &args![0u32]);
     if rendered_menus_in_use(e) {
         enter_rendered_menu(e, menu);
@@ -459,7 +453,7 @@ pub fn fn_00706230(e: &mut Engine, a: u32, b: u32) {
 /// `LevelUpMenu::Create`.
 pub fn interface_create_level_up_menu(e: &mut Engine) {
     if ready_manager(e).is_some() {
-        e.call(0x0078_4c80, &[]);
+        engine_core::typed_call!(crate::interface::FAMILY, 0x00784c80, crate::interface::menu_selection::advancement_create(e); registers );
     }
 }
 
@@ -560,7 +554,11 @@ pub fn interface_close_all_support_menus(e: &mut Engine, _unused_0: u32) {
                 }
                 0x424 => {
                     if cast_tile_menu(e, tile, SPECIAL_BOOK_MENU_TYPE) != 0 {
-                        e.call(SPECIAL_BOOK_MENU_CLOSE, &[]);
+                        engine_core::typed_call!(
+                            crate::interface::FAMILY,
+                            0x007c_6120,
+                            crate::interface::character_menus::special_book_menu_close(e)
+                        );
                     }
                     remove_tile_and_delete(e, list, tile_slot);
                 }
@@ -1026,7 +1024,11 @@ pub fn interface_finish_load_game(e: &mut Engine) {
         0x007a_1490,
         super::map_menu_p2::map_menu_clear_map_memory(e)
     );
-    e.call(0x007e_5890, &[]);
+    engine_core::typed_call!(
+        crate::interface::FAMILY,
+        0x007e_5890,
+        crate::interface::character_menus::surgery_menu_reset_all_limbs(e)
+    );
 }
 
 // Typed from 00706ac0
@@ -1662,7 +1664,11 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
                 crate::cell_refs::operations::modelloader_read_global_5(e)
             )
             .addr();
-            setting = e.call(0x005e_02b0, &args![owner, buffer]).u32();
+            setting = typed_call!(
+                crate::scripts::FAMILY,
+                0x005e_02b0,
+                crate::scripts::command_queries::find_entry(e, crate::word_as(owner), buffer)
+            );
         }
         if setting == 0 {
             return false;
@@ -1762,12 +1768,21 @@ pub fn interface_load_model_file(e: &mut Engine, path: u32, loaded_by_loader: u3
     let loader = e.mem.u32(MODEL_LOADER);
     if loader != 0 && e.mem.u8(LOADER_DISABLED) == 0 {
         e.mem.set_u8(loaded_by_loader, 1);
-        return e
-            .call(
-                0x0044_7080,
-                &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+        return engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_7080,
+            crate::cell_refs::model_requests::model_loader_load_file(
+                e,
+                crate::word_as(loader),
+                crate::word_as(path),
+                crate::word_as(0u32),
+                crate::word_as(1u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+        .u32();
     }
     if typed_call!(
         game_update::FAMILY,
@@ -1863,7 +1878,7 @@ pub fn interface_copy_or_deep_copy_node(e: &mut Engine, node: u32) -> u32 {
                 1.0f32
             )
         );
-        let copy = if e.call(0x004b_5bf0, &args![node]).bool() {
+        let copy = if { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5bf0, crate::forms::impact_records::has_morpher_controller(e, crate::word_as(arg0)); registers arg0) }.bool() {
             let owner = e.mem.u32(DEEP_COPY_OWNER);
             typed_call!(
                 crate::cell_refs::FAMILY,
@@ -1926,8 +1941,6 @@ const MENU_SET_MENU_TILE: u32 = 0x00a1_dc70;
 const NAME_ENTRY_MENU_FINISH: u32 = 0x0040_9480;
 /// The tile name `HandleQueuedMenuOpen` gives queued menu kind 9.
 const NAME_ENTRY_MENU_NAME: u32 = 0x0106_ed28;
-/// `RaceSexMenu::Create` (Xbox PDB), `cdecl`: one word.
-const RACE_SEX_MENU_CREATE: u32 = 0x007a_c730;
 /// `StartMenu::Create` (Xbox PDB), `cdecl`: two words.
 const START_MENU_CREATE: u32 = 0x007c_b7d0;
 /// `HUDMainMenu::SetMenuMode` (Xbox PDB), `cdecl`: the mode.
@@ -1976,8 +1989,6 @@ const TILE_MEMBER_AT_2C_SECOND: u32 = 0x0066_b0d0;
 /// The `float` at `01016264`, returned by `00709ac0`.
 const RETURNED_SCALE: u32 = 0x0101_6264;
 /// Static menu functions `00709ae0` .. `00709b40` forward to.
-const SURGERY_MENU_FN: u32 = 0x007e_47a0;
-const SLOT_MACHINE_MENU_FN: u32 = 0x007c_19c0;
 const HUD_MAIN_MENU_FN: u32 = 0x0077_f0d0;
 
 /// Item stats display (`00707e30`): the exe's strings and constants, and the
@@ -2012,7 +2023,6 @@ const STRING_LENGTH_C: u32 = 0x0044_a670;
 /// else n) * divisor`.
 const ROUND_DIVIDE: u32 = 0x004b_d510;
 /// `00476b20` (`cdecl`): one `float` in, a `float` out (it calls `00404090`).
-const ROUND_FLOAT: u32 = 0x0047_6b20;
 /// `CombatFormulas::CalcArmorRating` (Xbox PDB), `cdecl`: integer, `float`.
 const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 /// Source and target type descriptors of the armor cast, and the three
@@ -2694,14 +2704,14 @@ fn populate_item_stats(e: &mut Engine, frame: u32, item: u32, display: u32) {
                 tile_set_text(e, cells[0], value_trait, armor_text);
             } else {
                 if rating_a != 0.0 {
-                    let rounded = e.call(ROUND_FLOAT, &args![rating_a]).f32();
+                    let rounded = { let arg0 = rating_a; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6b20, crate::forms::impact_records::round_health_up(e, crate::word_as(arg0)); registers arg0) }.f32();
                     let rounded = float_to_int(e, rounded);
                     format_word(e, armor_text, 0x80, FORMAT_INTEGER, super::bits(rounded));
                     tile_set_text(e, cells[0], value_trait, armor_text);
                     flags |= 1;
                 }
                 if rating_b != 0.0 {
-                    let rounded = e.call(ROUND_FLOAT, &args![rating_b]).f32();
+                    let rounded = { let arg0 = rating_b; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6b20, crate::forms::impact_records::round_health_up(e, crate::word_as(arg0)); registers arg0) }.f32();
                     let rounded = float_to_int(e, rounded);
                     format_word(e, armor_text, 0x80, FORMAT_INTEGER, super::bits(rounded));
                     tile_set_text(e, cells[12], value_trait, armor_text);
@@ -3307,7 +3317,7 @@ pub fn interface_handle_queued_menu_open(e: &mut Engine) {
                 }
                 5 => {
                     let race_sex = e.mem.u32(QUEUE_RACE_SEX);
-                    created = e.call(RACE_SEX_MENU_CREATE, &args![race_sex]).u32() != 0;
+                    created = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007a_c730, crate::interface::character_menus::race_sex_menu_create(e, crate::word_as(race_sex)); words race_sex)).u32() != 0;
                 }
                 6 => {
                     created = e.call(START_MENU_CREATE, &args![1u32, 0u32]).bool();
@@ -3550,7 +3560,11 @@ pub fn fn_00709ac0(e: &mut Engine) -> f32 {
 // Typed from 00709ae0
 /// Static wrapper: calls `007e47a0` (the surgery menu).
 pub fn fn_00709ae0(e: &mut Engine) {
-    e.call(SURGERY_MENU_FN, &[]);
+    engine_core::typed_call!(
+        crate::interface::FAMILY,
+        0x007e_47a0,
+        crate::interface::character_menus::render_surgery_skin(e)
+    );
 }
 
 // Typed from 00709af0
@@ -3566,7 +3580,11 @@ pub fn fn_00709af0(e: &mut Engine) {
 // Typed from 00709b00
 /// Static wrapper: calls `007c19c0` (the slot machine menu).
 pub fn fn_00709b00(e: &mut Engine) {
-    e.call(SLOT_MACHINE_MENU_FN, &[]);
+    engine_core::typed_call!(
+        crate::interface::FAMILY,
+        0x007c_19c0,
+        crate::interface::character_menus::render_slot_machine(e)
+    );
 }
 
 // Typed from 00709b10

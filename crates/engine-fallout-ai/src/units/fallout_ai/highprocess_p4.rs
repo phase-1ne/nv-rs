@@ -4728,7 +4728,7 @@ pub fn high_process_process_use_weapon(e: &mut Engine, this: Ptr, actor: Ptr) ->
         }
         if wants_aim || moving || (can_reload && in_attack_range) {
             if aim_target != 0 {
-                high_process_aim_at_target(e, this, Ptr::new(actor), Ptr::new(aim_target), 0);
+                e.call(0x008f_74c0, &args![this, actor, aim_target, 0u32]);
             }
             if aim_target != 0 {
                 e.vcall(
@@ -4869,7 +4869,9 @@ fn use_weapon_attack(
         }
     }
     if ready && aim_target != 0 && location != aim_target {
-        ready = high_process_aim_at_target(e, this, Ptr::new(actor), Ptr::new(aim_target), 0);
+        ready = e
+            .call(0x008f_74c0, &args![this, actor, aim_target, 0u32])
+            .bool();
     }
     if ready && e.call(0x0067_2dd0, &args![package]).u32() != 0 && aim_target != 0 {
         ready = if e.vcall(aim_target, REFERENCE_SLOT_0XFC, &args![]).bool() {
@@ -4907,7 +4909,7 @@ fn use_weapon_attack(
             &args![0u32],
         );
         if aim_target != 0 {
-            high_process_aim_at_target(e, this, Ptr::new(actor), Ptr::new(aim_target), 0);
+            e.call(0x008f_74c0, &args![this, actor, aim_target, 0u32]);
         }
         if !e
             .vcall(
@@ -6243,7 +6245,7 @@ pub fn fn_008ff350(
     {
         list_append(e, base + AGGRO_RADIUS_LIST, other);
     }
-    high_process_react_to_combat_situation(e, this, actor, other);
+    e.call(0x008f_fe50, &args![this, actor, other]);
 }
 
 // Translated from 008ffc30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -7762,8 +7764,12 @@ pub fn high_process_process_guard(e: &mut Engine, this: Ptr, actor: u32) {
         0 => {
             e.call(0x0090_2640, &engine_core::args![this, actor, state]);
         }
-        1 => fn_009026c0(e, this, actor, state, inside as u8),
-        2 => high_process_process_guard_wait_to_attack(e, this, actor, state),
+        1 => {
+            e.call(0x0090_26c0, &args![this, actor, state, inside as u8]);
+        }
+        2 => {
+            e.call(0x0090_2c80, &args![this, actor, state]);
+        }
         _ => {}
     }
 }
@@ -8053,7 +8059,7 @@ pub fn high_process_process_guard_wait_to_attack(
     let chosen = if in_range { target } else { guard };
     e.vcall(base, 0x628, &args![chosen]);
     if in_range {
-        high_process_aim_at_target(e, this, Ptr::new(actor), Ptr::new(target), 0);
+        e.call(0x008f_74c0, &args![this, actor, target, 0u32]);
     } else {
         e.call(0x008b_3d30, &args![actor]);
     }

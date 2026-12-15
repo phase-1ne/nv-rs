@@ -219,7 +219,6 @@ pub fn fn_004f8940(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 const FILE_GET_CHUNK_DATA: u32 = 0x0047_27f0;
-const FILE_GET_CHUNK_DATA_OV3: u32 = 0x0047_2890;
 /// The chunk type `DATA`.
 const CHUNK_DATA: u32 = 0x4154_4144;
 
@@ -256,9 +255,17 @@ pub fn game_setting_collection_read_setting(e: &mut Engine, this: Ptr, setting: 
                 crate::forms::records::get_tes_file_m_actual_chunk_size(e, crate::word_as(file))
             );
             e.with_stack(size, |e, buffer| {
-                let read = e
-                    .call(FILE_GET_CHUNK_DATA_OV3, &args![file, buffer, 0u32])
-                    .u8();
+                let read = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0047_2890,
+                    crate::forms::plugin_loading::read_sized_chunk(
+                        e,
+                        crate::word_as(file),
+                        crate::word_as(buffer),
+                        crate::word_as(0u32)
+                    )
+                ))
+                .u8();
                 engine_core::typed_call!(
                     crate::dispatch::FAMILY,
                     0x00c3_3170,
@@ -452,7 +459,6 @@ const SEEN_DISTANCE_SETTING: u32 = 0x011c_a094;
 /// The setting whose value is the number of seen pieces that makes a section fully seen.
 const SEEN_COUNT_SETTING: u32 = 0x011d_f198;
 /// `MakeRectangle` (cdecl: size float, colour, 1).
-const MAKE_RECTANGLE: u32 = 0x004b_3b90;
 /// Places the rectangle (x, y, z).
 const PLACE_RECTANGLE: u32 = 0x004b_c1f0;
 /// The `double` the square size is halved with.
@@ -794,7 +800,7 @@ pub fn seen_data_draw_seen_data(e: &mut Engine, this: Ptr, node: u32, origin: u3
                     crate::pathing::point::add_to(e, crate::word_as(point), crate::word_as(origin))
                 );
                 let size = x87_quiet_bits(e.global::<u32>(BIT_SQUARE_SIZE));
-                let rectangle = e.call(MAKE_RECTANGLE, &args![size, color, 1u32]).u32();
+                let rectangle = { let arg0 = size; let arg1 = color; let arg2 = 1u32; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3b90, crate::forms::impact_records::make_rectangle(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) }.u32();
                 e.vcall(node, 0xdc, &args![rectangle, 1u32]);
                 let z = x87_quiet_bits(e.mem.u32(point + 8));
                 let y = x87_store32(x87_add(x87_load32(e.mem.u32(point + 4)), x87_m32(half)));

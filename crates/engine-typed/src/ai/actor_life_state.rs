@@ -517,12 +517,20 @@ pub fn refresh_after_life_state(e: &mut Engine, this: Ptr) {
     match e.mem.u32(actor.wrapping_add(CRITICAL_STAGE)) {
         1 => {
             let node = e.vcall(actor, 0x1d0, &args![]).u32();
-            e.call(0x00c8_0700, &args![node]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c8_0700,
+                crate::havok::world_queries::enable_constraint(e, crate::word_as(node))
+            );
         }
         2 => {
             e.vcall(actor, 0x1c4, &args![]);
             let node = e.vcall(actor, 0x1d0, &args![]).u32();
-            e.call(0x00c8_0700, &args![node]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c8_0700,
+                crate::havok::world_queries::enable_constraint(e, crate::word_as(node))
+            );
             typed_call!(
                 scene::FAMILY,
                 0x0045_0f90,
@@ -708,7 +716,7 @@ pub fn play_collision_sound(
     let mut kind = kind;
     if index == 0 && hit != 0 && e.vcall(hit, 0x1d0, &args![]).u32() != 0 {
         let node = e.vcall(hit, 0x1d0, &args![]).u32();
-        let object = e.call(0x004b_5260, &args![node]).u32();
+        let object = { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
         if object != 0 {
             index = typed_call!(
                 distant_terrain::FAMILY,
@@ -764,19 +772,21 @@ pub fn play_collision_sound(
                 ))
                 .u32()
             };
-            e.call(
+            engine_core::typed_call!(
+                crate::main_unit::FAMILY,
                 0x0083_7520,
-                &args![
-                    actor,
-                    0.0f32,
-                    0.0f32,
-                    hit,
-                    value,
-                    0xffff_ffffu32,
-                    0xffff_ffffu32,
-                    0u32,
-                    0u32
-                ],
+                crate::main_unit::resource_management::enter_and_leave_table_scope(
+                    e,
+                    crate::word_as(actor),
+                    crate::word_as(0.0f32),
+                    crate::word_as(0.0f32),
+                    crate::word_as(hit),
+                    crate::word_as(value),
+                    crate::word_as(0xffff_ffffu32),
+                    crate::word_as(0xffff_ffffu32),
+                    crate::word_as(0u32),
+                    crate::word_as(0u32)
+                )
             );
             return;
         }
@@ -794,19 +804,21 @@ pub fn play_collision_sound(
                 ))
                 .u32()
             };
-            e.call(
+            engine_core::typed_call!(
+                crate::main_unit::FAMILY,
                 0x0083_7520,
-                &args![
-                    actor,
-                    0.0f32,
-                    0.0f32,
-                    actor,
-                    value,
-                    0xffff_ffffu32,
-                    0xffff_ffffu32,
-                    1u32,
-                    0u32
-                ],
+                crate::main_unit::resource_management::enter_and_leave_table_scope(
+                    e,
+                    crate::word_as(actor),
+                    crate::word_as(0.0f32),
+                    crate::word_as(0.0f32),
+                    crate::word_as(actor),
+                    crate::word_as(value),
+                    crate::word_as(0xffff_ffffu32),
+                    crate::word_as(0xffff_ffffu32),
+                    crate::word_as(1u32),
+                    crate::word_as(0u32)
+                )
             );
         }
         e.call(0x0083_7550, &args![at]);

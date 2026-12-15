@@ -17,6 +17,9 @@ enum Base {
     Socket,
     Contact,
     VersionPatchManager,
+    DataWorld,
+    ResourceHandle,
+    ResourceContainer,
     Statistics(u32),
     Listener,
     PairFilter,
@@ -37,6 +40,9 @@ impl DeletionDiff for Diff {
             | Base::Entity
             | Base::Native
             | Base::VersionPatchManager
+            | Base::DataWorld
+            | Base::ResourceHandle
+            | Base::ResourceContainer
             | Base::Socket
             | Base::Listener => self.family(&HAVOK),
             Base::Jump(target) | Base::Body(target) => self.goes_by_address(&[target, 0x00c8_5750]),
@@ -68,9 +74,26 @@ impl DeletionDiff for Diff {
                     | Base::Simulation
                     | Base::Socket
                     | Base::VersionPatchManager
+                    | Base::DataWorld
+                    | Base::ResourceHandle
+                    | Base::ResourceContainer
                     | Base::Statistics(_)
                     | Base::Listener
                     | Base::PairFilter => {
+                        if matches!(base, Base::DataWorld) {
+                            const CLASS_MAP: u32 = 0x10;
+                            const HASH_MOD: u32 = 8;
+                            e.mem.set_u32(this + CLASS_MAP + HASH_MOD, u32::MAX);
+                        }
+                        if matches!(base, Base::ResourceHandle | Base::ResourceContainer) {
+                            const ARRAY_CAPACITY: u32 = 0x18;
+                            const CHILD_CAPACITY: u32 = 0x24;
+                            const NOT_OWNED: u32 = 0x8000_0000;
+                            e.mem.set_u32(this + ARRAY_CAPACITY, NOT_OWNED);
+                            if matches!(base, Base::ResourceContainer) {
+                                e.mem.set_u32(this + CHILD_CAPACITY, NOT_OWNED);
+                            }
+                        }
                         if matches!(base, Base::Simulation) {
                             e.register(0x00fd_f058, |_, _| ret(0));
                             e.register(0x00cb_1a60, |_, _| ret(0));
@@ -88,11 +111,19 @@ impl DeletionDiff for Diff {
                         if matches!(base, Base::Contact) {
                             const CONTACT_ATOM: u32 = 0x3c;
                             const POINT_COUNT: u32 = 4;
-                            const REMOVE: u32 = 0x00cb_3dd0;
+                            const WORLD: u32 = 0xc;
+                            const OWNER: u32 = 0x4c;
+                            const WORLD_BYTES: u32 = 0x350;
+                            const ISLAND_BYTES: u32 = 0x80;
+                            const REMOVE: u32 = 0x00d2_7820;
 
                             let atom = e.mem.alloc(POINT_COUNT + 2);
                             e.mem.set_u32(this + CONTACT_ATOM, atom);
                             e.mem.set_u16(atom + POINT_COUNT, (c.word(0) & 1) as u16);
+                            let world = e.mem.alloc(WORLD_BYTES);
+                            let owner = e.mem.alloc(ISLAND_BYTES);
+                            e.mem.set_u32(this + WORLD, world);
+                            e.mem.set_u32(this + OWNER, owner);
                             e.register(REMOVE, |_, _| ret(0));
                         }
                         if matches!(base, Base::VersionPatchManager) {
@@ -588,8 +619,7 @@ fn deletion_from_00d67930() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00db_c640,deletion::hkdataobjectnative_deleting_destructor(Ptr,u8) -> Ptr))
-        .family(&HAVOK)
-        .with_delete(0, Base::Body(0x00db_b3f0))
+        .with_delete(0, Base::DataWorld)
         .run()
         .assert_same();
     Diff::new(
@@ -627,7 +657,6 @@ fn deletion_from_00dca720() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00dc_b960,deletion::hkdataobjectdict_deleting_destructor_4(Ptr,u8) -> Ptr))
-        .family(&HAVOK)
         .with_delete(0, Base::Body(0x00dc_b890))
         .run()
         .assert_same();
@@ -636,7 +665,6 @@ fn deletion_from_00dca720() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00dc_c100,deletion::hkdataobjectdict_deleting_destructor_6(Ptr,u8) -> Ptr))
-        .family(&HAVOK)
         .with_delete(0, Base::Body(0x00dc_bfc0))
         .run()
         .assert_same();
@@ -937,13 +965,11 @@ fn deletion_from_00e05970() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00e2_f210,deletion::hkresourcehandle_deleting_destructor_1(Ptr,u8) -> Ptr))
-        .family(&HAVOK)
-        .with_delete(0, Base::Body(0x00e2_ea40))
+        .with_delete(0, Base::ResourceHandle)
         .run()
         .assert_same();
     Diff::new(entry!(0x00e2_f240,deletion::hkresourcehandle_deleting_destructor_2(Ptr,u8) -> Ptr))
-        .family(&HAVOK)
-        .with_delete(0, Base::Body(0x00e2_ec00))
+        .with_delete(0, Base::ResourceContainer)
         .run()
         .assert_same();
     Diff::new(entry!(0x00e3_4920,deletion::hkplinearparametriccurveclass_deleting_destructor_10(Ptr,u8) -> Ptr)).family(&HAVOK)

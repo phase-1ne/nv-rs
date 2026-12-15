@@ -1479,9 +1479,6 @@ const RTTI_LOAD_TARGET: u32 = 0x0118_46e8;
 const SCRIPT_CONTEXT: u32 = 0x011d_df38;
 const SETTING_INTERIOR_CELL_BUFFER: u32 = 0x011c_3e38;
 const SETTING_EXTERIOR_CELL_BUFFER: u32 = 0x011c_3c90;
-const CELL_QUEUE_REFERENCES: u32 = 0x0055_71a0;
-const CELL_QUEUE_B: u32 = 0x0055_73e0;
-const WORLD_SPACE_GET_CELL: u32 = 0x0058_75a0;
 const DATA_HANDLER_PREPARE_INTERIORS: u32 = 0x0046_19b0;
 const DATA_HANDLER_INTERIOR_AT: u32 = 0x0046_1980;
 const DATA_HANDLER_FIRST_WORLD_SPACE: u32 = 0x0046_0140;
@@ -1500,7 +1497,6 @@ const LOADING_TEXT_5: u32 = 0x0101_7e78;
 const MILLISECONDS_PER_SECOND: u32 = 0x0101_7b70;
 const CELL_TEST_DELAY: u32 = 0x0101_7e70;
 const DATA_HANDLER_GET_ADDON_NODE: u32 = 0x0046_17e0;
-const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
 const ADDON_PARENT_CELL: u32 = 0x011d_ed58;
 const QUEUED_FILE_CTOR: u32 = 0x00c3_c590;
 const MODEL_LOADER: u32 = 0x011c_3b3c;
@@ -2095,7 +2091,7 @@ pub fn tes_create_furniture_list(e: &mut Engine, this: Ptr<TES>) {
 // Typed from 00459920
 pub fn fn_00459920(e: &mut Engine, this: Ptr<TES>) {
     for_each_ready_cell(e, this, |e, cell| {
-        e.call(CELL_QUEUE_REFERENCES, &args![cell, 0u32]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005571a0, crate::cell_refs::cell_state::tes_object_cell_queue_references(e, crate::word_as(cell), crate::word_as(0u32)); registers cell, 0u32);
     });
 }
 
@@ -2103,7 +2099,7 @@ pub fn fn_00459920(e: &mut Engine, this: Ptr<TES>) {
 /// Same walk as [`fn_00459920`], calling `005573e0` on each cell.
 pub fn fn_00459a00(e: &mut Engine, this: Ptr<TES>) {
     for_each_ready_cell(e, this, |e, cell| {
-        e.call(CELL_QUEUE_B, &args![cell]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005573e0, crate::cell_refs::cell_state::prepare_reference_models(e, crate::word_as(cell)); registers cell);
     });
 }
 
@@ -2169,9 +2165,17 @@ pub fn tes_run_cell_test(e: &mut Engine, this: Ptr<TES>, mode: u32) {
             while x < right {
                 let mut y = bottom;
                 while y < top {
-                    let mut cell = e
-                        .call(WORLD_SPACE_GET_CELL, &args![world_space, x, y])
-                        .u32();
+                    let mut cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0058_75a0,
+                        crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                            e,
+                            crate::word_as(world_space),
+                            crate::word_as(x),
+                            crate::word_as(y)
+                        )
+                    ))
+                    .u32();
                     if cell == 0 {
                         cell = e
                             .call(WORLD_SPACE_LOAD_CELL, &args![world_space, x, y])
@@ -2378,12 +2382,7 @@ pub fn tes_preload_addon_nodes(e: &mut Engine, this: Ptr<TES>) {
                 ) {
                     let name = e.vcall(node + 0x30, 0x14, &args![]).u32();
                     let model_loader: u32 = e.global(MODEL_LOADER);
-                    let model = e
-                        .call(
-                            MODEL_LOADER_LOAD_FILE,
-                            &args![model_loader, name, 0u32, 1u32, 0u32, 0u32, 0u32],
-                        )
-                        .u32();
+                    let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0044_7080, crate::cell_refs::model_requests::model_loader_load_file(e, crate::word_as(model_loader), crate::word_as(name), crate::word_as(0u32), crate::word_as(1u32), crate::word_as(0u32), crate::word_as(0u32), crate::word_as(0u32)); words model_loader, name, 0u32, 1u32, 0u32, 0u32, 0u32)).u32();
                     if model != 0 {
                         let first = typed_call!(
                             crate::magic::FAMILY,
@@ -2858,12 +2857,21 @@ pub fn tes_setup_temporary_particle_cache(e: &mut Engine, this: Ptr<TES>) {
             if e.mem.i8(text) != 0 {
                 let name = setting_text(e, setting);
                 let model_loader: u32 = e.global(MODEL_LOADER);
-                let model = e
-                    .call(
-                        MODEL_LOADER_LOAD_FILE,
-                        &args![model_loader, name, 0u32, 1u32, 0u32, 0u32, 0u32],
+                let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0044_7080,
+                    crate::cell_refs::model_requests::model_loader_load_file(
+                        e,
+                        crate::word_as(model_loader),
+                        crate::word_as(name),
+                        crate::word_as(0u32),
+                        crate::word_as(1u32),
+                        crate::word_as(0u32),
+                        crate::word_as(0u32),
+                        crate::word_as(0u32)
                     )
-                    .u32();
+                ; words model_loader, name, 0u32, 1u32, 0u32, 0u32, 0u32))
+                .u32();
                 typed_call!(
                     FAMILY,
                     0x0045_a9a0,
@@ -3209,9 +3217,6 @@ pub fn fn_0045b050(e: &mut Engine) {
 
 // The accessors and the two grid passes at the end of the batch.
 const FRUSTUM_PLANE_CONSTRUCT: u32 = 0x00a6_9940;
-const RANGED_NODE_SHOWN: u32 = 0x0057_8060;
-const RANGED_NODE_HIDDEN: u32 = 0x0057_8170;
-const SCENE_OBJECT_REFRESH: u32 = 0x0054_00e0;
 
 // Typed from 0045bc40
 /// `NiPointer` assignment to the cell at `this + 0x2C`.
@@ -3363,9 +3368,23 @@ pub fn fn_0045c650(_e: &mut Engine, this: Ptr) -> Ptr {
 // Typed from 0045c680
 pub fn tes_ranged_node_visibility_changed_cb(e: &mut Engine, node: u32, visible: u8) {
     if visible != 0 {
-        e.call(RANGED_NODE_SHOWN, &args![node]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8060,
+            crate::cell_refs::scene_effects::tes_object_refr_add_master_particle_addon_nodes(
+                e,
+                crate::word_as(node)
+            )
+        ));
     } else {
-        e.call(RANGED_NODE_HIDDEN, &args![node]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8170,
+            crate::cell_refs::scene_effects::tes_object_refr_remove_master_particle_addon_nodes(
+                e,
+                crate::word_as(node)
+            )
+        ));
     }
 }
 
@@ -3440,7 +3459,14 @@ pub fn tes_init_distant_texture_blending(e: &mut Engine, this: Ptr<TES>) {
                     )
                 )
                 .addr();
-                e.call(SCENE_OBJECT_REFRESH, &args![object]);
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0054_00e0,
+                    crate::cell_refs::world_terrain::init_distant_texture_blending(
+                        e,
+                        crate::word_as(object)
+                    )
+                );
             }
             y += 1;
         }

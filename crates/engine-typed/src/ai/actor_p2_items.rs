@@ -74,9 +74,6 @@ const OBJECT_TYPE_NO_DAMAGE_B: i32 = 0x10;
 /// The callees by address.
 const FLAG_WORD_SET_OR_CLEAR: u32 = 0x0062_0760;
 const FORM_WEIGHT: u32 = 0x0048_ebc0;
-const INVENTORY_QUERY_ITEM: u32 = 0x004c_7400;
-const INVENTORY_QUERY_BASE: u32 = 0x004c_6f60;
-const UPDATE_DAMAGE_STAGE_NODES: u32 = 0x0047_6ec0;
 const SHOW_MESSAGE: u32 = 0x0070_52f0;
 const WEAPON_AMMO_FOR_ACTOR: u32 = 0x0052_5a90;
 const HANDLE_ENTRY_POINT: u32 = 0x005e_58f0;
@@ -85,7 +82,6 @@ const ARMOR_LOCATION_NAME: u32 = 0x0040_8da0;
 const REFERENCE_FULL_NAME: u32 = 0x0055_d520;
 const MATRIX_TO_EULER_ZXY: u32 = 0x00a5_9400;
 const LAUNCH_PROJECTILE: u32 = 0x009a_c9c0;
-const COMBAT_CONTROLLER_STEP: u32 = 0x0097_f6d0;
 const TRIGGER_FOLLOWER_BARK: u32 = 0x008d_5cb0;
 
 /// The actor's slots: its 3D (0x1d0), the weight source test (0x21c), the player test (0x360), the
@@ -302,7 +298,11 @@ pub fn update_weapon_condition_effects(e: &mut Engine, this: Ptr, force: u8) {
             0x0043_b230,
             dispatch::scene::first_controller(e, Ptr::new(stage_object))
         );
-        e.call(UPDATE_DAMAGE_STAGE_NODES, &args![destructible, condition]);
+        {
+            let arg0 = destructible;
+            let arg1 = condition;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6ec0, crate::forms::impact_records::bgs_destructible_object_form_update_damage_stage_nodes(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+        };
     }
     let player = e.mem.u32(PLAYER);
     let root = if actor == player {
@@ -341,7 +341,11 @@ fn update_condition_nodes(e: &mut Engine, root: u32, condition: u32) {
     )
     .addr();
     if node != 0 {
-        e.call(UPDATE_DAMAGE_STAGE_NODES, &args![node, condition]);
+        {
+            let arg0 = node;
+            let arg1 = condition;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6ec0, crate::forms::impact_records::bgs_destructible_object_form_update_damage_stage_nodes(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+        };
     }
     let backpack = typed_call!(
         crate::dispatch::FAMILY,
@@ -354,7 +358,11 @@ fn update_condition_nodes(e: &mut Engine, root: u32, condition: u32) {
     )
     .addr();
     if backpack != 0 {
-        e.call(UPDATE_DAMAGE_STAGE_NODES, &args![node, condition]);
+        {
+            let arg0 = node;
+            let arg1 = condition;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6ec0, crate::forms::impact_records::bgs_destructible_object_form_update_damage_stage_nodes(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+        };
     }
 }
 
@@ -757,7 +765,15 @@ fn drop_destroyed_weapon(e: &mut Engine, this: Ptr, entry: Ptr, weapon: u32, arm
             );
             let controller = e.vcall(actor, SLOT_COMBAT_CONTROLLER, &[]).u32();
             if controller != 0 {
-                e.call(COMBAT_CONTROLLER_STEP, &args![controller, 0u32]);
+                engine_core::typed_call!(
+                    crate::ai::FAMILY,
+                    0x0097_f6d0,
+                    crate::ai::combat_decisions::reset_attack_deltas(
+                        e,
+                        crate::word_as(controller),
+                        crate::word_as(0u32)
+                    )
+                );
             }
             if typed_call!(FAMILY, 0x0056_6950, movement::force_next_update(e, this)) != 0 {
                 e.call(TRIGGER_FOLLOWER_BARK, &args![this, 8u32]);
@@ -869,7 +885,7 @@ pub fn query_item(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     e.with_stack(4, |e, out| {
         e.mem.set_u32(out.addr(), 0);
         let base = base_form(e, this.addr());
-        e.call(INVENTORY_QUERY_ITEM, &args![changes, base, out, item, 0u32])
+        engine_core::typed_call!(crate::forms::FAMILY, 0x004c_7400, crate::forms::actor_inventory::best_weapon(e, crate::word_as(changes), crate::word_as(base), crate::word_as(out), crate::word_as(item), crate::word_as(0u32)); registers changes, base, out, item, 0u32)
             .u32()
     })
 }
@@ -882,7 +898,7 @@ pub fn query_base(e: &mut Engine, this: Ptr) -> u32 {
         return 0;
     }
     let base = base_form(e, this.addr());
-    e.call(INVENTORY_QUERY_BASE, &args![changes, base, 0u32])
+    engine_core::typed_call!(crate::forms::FAMILY, 0x004c_6f60, crate::forms::actor_inventory::best_ammunition(e, crate::word_as(changes), crate::word_as(base), crate::word_as(0u32)); registers changes, base, 0u32)
         .u32()
 }
 

@@ -142,15 +142,7 @@ const TEXTURING_PROPERTY_CONSTRUCT: u32 = 0x00a6_aa40;
 const PROPERTY_SET_MODE: u32 = 0x0043_9360;
 const FORM_SET_FORM_TYPE: u32 = 0x004f_15a0;
 const CELL_QUADRANT_TEST: u32 = 0x0054_4590;
-const WORLD_SPACE_FIND_LAND_DATA: u32 = 0x0058_5ee0;
-const FILE_GET_CHUNK_DATA: u32 = 0x0047_2890;
-const FILE_FIND_FORM: u32 = 0x0047_34d0;
-const FILE_SET_OFFSET: u32 = 0x0047_23a0;
 const SWAP_WORD: u32 = 0x0050_3210;
-const LAND_SET_VERTEX_OPACITY: u32 = 0x0053_a8a0;
-const LAND_FLUSH_WARNINGS: u32 = 0x0053_a940;
-const LAND_QUADRANT_EXTENTS: u32 = 0x0053_f390;
-const LAND_BUILD_FOLLOW_UPS: [u32; 3] = [0x0053_bc10, 0x0053_aeb0, 0x0053_9960];
 const OWNER_CAN_LOCK_SLOT: u32 = 0x8c;
 const GEOMETRY_DATA_BEGIN: u32 = 0x00a6_7360;
 const GEOMETRY_DATA_LOCK_POSITIONS: u32 = 0x00a6_75b0;
@@ -198,17 +190,11 @@ const BORDER_OWNER_SLOT: u32 = 0xe8;
 const HAVOK_BASE_CONSTRUCT: u32 = 0x004b_5020;
 
 const TYPE_IS_REFERENCE_KIND: u32 = 0x0055_48a0;
-const CELL_SAVE_ID: u32 = 0x0054_4210;
 const CELL_SLOT_REFERENCE_OWNED: u32 = 0x38;
 const CELL_SLOT_REFERENCE_CHECK: u32 = 0x3c;
 const CELL_SLOT_SAVE_CHECK: u32 = 0x110;
 const CHILD_CELL_PARENT_SLOT: u32 = 0;
 const CELL_SLOT_MARK: u32 = 0xc8;
-
-const LAND_LOAD_FOR_SAVE: u32 = 0x0053_db20;
-const LAND_LAYER_OPACITY: u32 = 0x0053_a830;
-
-const LOADED_LAND_DATA_CONSTRUCT: u32 = 0x0054_05a0;
 
 // ---- Layout constants ------------------------------------------------------
 
@@ -258,7 +244,7 @@ fn element(e: &Engine, array: u32, index: u32) -> u32 {
 }
 
 /// Reads `count` words at `at`.
-fn read_words(e: &Engine, at: u32, count: u32) -> Vec<u32> {
+pub(super) fn read_words(e: &Engine, at: u32, count: u32) -> Vec<u32> {
     (0..count)
         .map(|i| e.mem.u32(at.wrapping_add(4 * i)))
         .collect()
@@ -266,21 +252,26 @@ fn read_words(e: &Engine, at: u32, count: u32) -> Vec<u32> {
 
 /// Writes `words` at `at`.
 #[allow(clippy::cast_possible_truncation)] // a small index or quadrant, cut on purpose
-fn write_words(e: &mut Engine, at: u32, words: &[u32]) {
+pub(super) fn write_words(e: &mut Engine, at: u32, words: &[u32]) {
     for (i, word) in words.iter().enumerate() {
         e.mem.set_u32(at.wrapping_add(4 * i as u32), *word);
     }
 }
 
 /// Copies `count` words from `from` to `to`.
-fn copy_words(e: &mut Engine, from: u32, to: u32, count: u32) {
+pub(super) fn copy_words(e: &mut Engine, from: u32, to: u32, count: u32) {
     let words = read_words(e, from, count);
     write_words(e, to, &words);
 }
 
 /// Runs a constructor of a vector type on a temporary of `size` bytes and returns the words of the
 /// value it returns a pointer to.
-fn construct_words(e: &mut Engine, construct: u32, size: u32, arguments: &[u32]) -> Vec<u32> {
+pub(super) fn construct_words(
+    e: &mut Engine,
+    construct: u32,
+    size: u32,
+    arguments: &[u32],
+) -> Vec<u32> {
     e.with_stack(size, |e, temporary| {
         let mut words = vec![temporary.addr()];
         words.extend_from_slice(arguments);
@@ -289,7 +280,7 @@ fn construct_words(e: &mut Engine, construct: u32, size: u32, arguments: &[u32])
     })
 }
 
-fn ni_point3(e: &mut Engine, x: f32, y: f32, z: f32) -> Vec<u32> {
+pub(super) fn ni_point3(e: &mut Engine, x: f32, y: f32, z: f32) -> Vec<u32> {
     construct_words(e, NI_POINT3_CONSTRUCT, 12, &args![x, y, z])
 }
 
@@ -297,7 +288,7 @@ fn ni_point2(e: &mut Engine, x: f32, y: f32) -> Vec<u32> {
     construct_words(e, NI_POINT2_CONSTRUCT, 8, &args![x, y])
 }
 
-fn ni_color(e: &mut Engine, r: f32, g: f32, b: f32, a: f32) -> Vec<u32> {
+pub(super) fn ni_color(e: &mut Engine, r: f32, g: f32, b: f32, a: f32) -> Vec<u32> {
     construct_words(e, NI_COLOR_CONSTRUCT, 16, &args![r, g, b, a])
 }
 
@@ -1663,7 +1654,7 @@ fn read_additional_texture_chunk(
             0x0040_3d30,
             crate::crt::mem::memset_wrapper(e, crate::word_as(record), crate::word_as(0u32), 8u32)
         );
-        e.call(FILE_GET_CHUNK_DATA, &args![file, record, 8u32]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(record), crate::word_as(8u32)); registers file, record, 8u32);
         if file_needs_swap(e, file) {
             typed_call!(FAMILY, 0x0053_5a60, fn_00535a60(e, record));
         }
@@ -1737,7 +1728,7 @@ fn read_base_texture_chunk(
             0x0040_3d30,
             crate::crt::mem::memset_wrapper(e, crate::word_as(record), crate::word_as(0u32), 8u32)
         );
-        e.call(FILE_GET_CHUNK_DATA, &args![file, record, 8u32]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(record), crate::word_as(8u32)); registers file, record, 8u32);
         if file_needs_swap(e, file) {
             typed_call!(FAMILY, 0x0053_5a60, fn_00535a60(e, record));
         }
@@ -1798,7 +1789,7 @@ fn read_vertex_texture_chunk(
                 crate::crt::crt_a::operator_new(e, crate::word_as(size))
             )
             .addr();
-            e.call(FILE_GET_CHUNK_DATA, &args![file, entries, size]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(entries), crate::word_as(size)); registers file, entries, size);
             for i in 0..size >> 3 {
                 let entry = entries.wrapping_add(8 * i);
                 if file_needs_swap(e, file) {
@@ -1817,15 +1808,17 @@ fn read_vertex_texture_chunk(
                 }
                 let position = u32::from(e.mem.u16(entry));
                 let opacity = e.mem.f32(entry.wrapping_add(4));
-                e.call(
-                    LAND_SET_VERTEX_OPACITY,
-                    &args![
-                        this,
-                        state.quadrant as u32 & 0xff,
-                        position,
-                        state.layer as u32 & 0xffff,
-                        opacity
-                    ],
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0053_a8a0,
+                    crate::cell_refs::world_terrain::set_layer_opacity(
+                        e,
+                        crate::word_as(this),
+                        crate::word_as(state.quadrant as u32 & 0xff),
+                        crate::word_as(position),
+                        crate::word_as(state.layer as u32 & 0xffff),
+                        crate::word_as(opacity)
+                    )
                 );
             }
             typed_call!(
@@ -1861,7 +1854,7 @@ fn read_mopp_chunk(e: &mut Engine, this: u32, file: u32) {
         crate::crt::crt_a::operator_new(e, crate::word_as(size))
     )
     .addr();
-    e.call(FILE_GET_CHUNK_DATA, &args![file, code, size]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(code), crate::word_as(size)); registers file, code, size);
     let data = loaded_data(e, this);
     let old = e.mem.u32(data.wrapping_add(LoadedLandData::pMoppCode.off));
     if old != 0 {
@@ -1939,10 +1932,7 @@ pub fn tes_object_land_load(e: &mut Engine, this: u32, file: u32) -> bool {
             match chunk {
                 CHUNK_DATA => {
                     let from_world_space = typed_call!(FAMILY, 0x0053_4140, fn_00534140(e, this));
-                    e.call(
-                        FILE_GET_CHUNK_DATA,
-                        &args![file, this.wrapping_add(TESObjectLAND::Data.off), 4u32],
-                    );
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(this.wrapping_add(TESObjectLAND::Data.off)), crate::word_as(4u32)); registers file, this.wrapping_add(TESObjectLAND::Data.off), 4u32);
                     if file_needs_swap(e, file) {
                         e.call(
                             SWAP_WORD,
@@ -1955,7 +1945,7 @@ pub fn tes_object_land_load(e: &mut Engine, this: u32, file: u32) -> bool {
                 CHUNK_HEIGHTS => {
                     if load_geometry && flag(e, this, FLAG_HEIGHTS) {
                         e.with_stack(0x448, |e, buffer| {
-                            e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0u32]);
+                            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0u32)); registers file, buffer, 0u32);
                             if file_needs_swap(e, file) {
                                 e.call(SWAP_WORD, &args![buffer]);
                             }
@@ -1966,7 +1956,7 @@ pub fn tes_object_land_load(e: &mut Engine, this: u32, file: u32) -> bool {
                 CHUNK_NORMALS => {
                     if load_geometry && flag(e, this, FLAG_HEIGHTS) {
                         e.with_stack(0xcc3, |e, buffer| {
-                            e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0u32]);
+                            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0u32)); registers file, buffer, 0u32);
                             read_normal_chunk(e, this, buffer.addr());
                         });
                     }
@@ -1979,7 +1969,7 @@ pub fn tes_object_land_load(e: &mut Engine, this: u32, file: u32) -> bool {
                 CHUNK_COLORS => {
                     if load_geometry && flag(e, this, FLAG_COLORS) {
                         e.with_stack(0xcc3, |e, buffer| {
-                            e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0u32]);
+                            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0u32)); registers file, buffer, 0u32);
                             read_color_chunk(e, this, buffer.addr());
                         });
                     }
@@ -2021,7 +2011,11 @@ pub fn tes_object_land_load(e: &mut Engine, this: u32, file: u32) -> bool {
             }
         }
         if state.warned {
-            e.call(LAND_FLUSH_WARNINGS, &args![this]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0053_a940,
+                crate::cell_refs::world_terrain::discard_weak_layers(e, crate::word_as(this))
+            );
         }
         typed_call!(FAMILY, 0x0053_94c0, fn_005394c0(e, this, load_geometry));
         true
@@ -2198,7 +2192,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
             crate::forms::file_records::tes_file_get_thread_safe_file(e, crate::word_as(form_file))
         )
         .addr();
-        if !e.call(FILE_FIND_FORM, &args![file, this]).bool() {
+        if !engine_core::typed_call!(crate::forms::FAMILY, 0x0047_34d0, crate::forms::plugin_loading::find_form(e, crate::word_as(file), crate::word_as(this)); registers file, this).bool() {
             failed = true;
         }
         if !failed
@@ -2229,18 +2223,19 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
         let found = e.with_stack(8, |e, found_at| {
             let y = typed_call!(FAMILY, 0x0053_4010, fn_00534010(e, this));
             let x = typed_call!(FAMILY, 0x0053_3fd0, fn_00533fd0(e, this));
-            let found = e
-                .call(
-                    WORLD_SPACE_FIND_LAND_DATA,
-                    &args![
-                        world_space,
-                        x as u32,
-                        y as u32,
-                        found_at,
-                        found_at.addr().wrapping_add(4)
-                    ],
+            let found = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_5ee0,
+                crate::cell_refs::world_terrain::find_land_data_in_file(
+                    e,
+                    crate::word_as(world_space),
+                    crate::word_as(x as u32),
+                    crate::word_as(y as u32),
+                    crate::word_as(found_at),
+                    crate::word_as(found_at.addr().wrapping_add(4))
                 )
-                .bool();
+            ))
+            .bool();
             (
                 found,
                 e.mem.u32(found_at.addr()),
@@ -2283,7 +2278,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
         typed_call!(crate::cell_refs::FAMILY, 0x0043_b2b0, crate::cell_refs::methods::message_handler_inc_disable_warning_count(e, 1u8); words 1u32);
         return false;
     }
-    if !e.call(FILE_SET_OFFSET, &args![file, offset]).bool() {
+    if !engine_core::typed_call!(crate::forms::FAMILY, 0x0047_23a0, crate::forms::plugin_loading::set_offset(e, crate::word_as(file), crate::word_as(offset)); registers file, offset).bool() {
         return false;
     }
     let mut got_heights = false;
@@ -2298,7 +2293,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
             CHUNK_DATA => {
                 if typed_call!(FAMILY, 0x0053_4140, fn_00534140(e, this)) {
                     e.with_stack(4, |e, value| {
-                        e.call(FILE_GET_CHUNK_DATA, &args![file, value, 4u32]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(value), crate::word_as(4u32)); registers file, value, 4u32);
                         if file_needs_swap(e, file) {
                             e.call(SWAP_WORD, &args![value]);
                         }
@@ -2318,7 +2313,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
             CHUNK_HEIGHTS => {
                 if flag(e, this, FLAG_HEIGHTS) {
                     e.with_stack(0x448, |e, buffer| {
-                        e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0x448u32]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0x448u32)); registers file, buffer, 0x448u32);
                         if file_needs_swap(e, file) {
                             e.call(SWAP_WORD, &args![buffer]);
                         }
@@ -2330,7 +2325,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
             CHUNK_NORMALS => {
                 if flag(e, this, FLAG_HEIGHTS) {
                     e.with_stack(0xcc3, |e, buffer| {
-                        e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0xcc3u32]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0xcc3u32)); registers file, buffer, 0xcc3u32);
                         read_normal_chunk(e, this, buffer.addr());
                     });
                     got_normals = true;
@@ -2339,7 +2334,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
             CHUNK_COLORS => {
                 if flag(e, this, FLAG_COLORS) {
                     e.with_stack(0xcc3, |e, buffer| {
-                        e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0xcc3u32]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(0xcc3u32)); registers file, buffer, 0xcc3u32);
                         read_color_chunk(e, this, buffer.addr());
                     });
                 }
@@ -2368,7 +2363,11 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: u32) -> b
         }
     }
     if state.warned {
-        e.call(LAND_FLUSH_WARNINGS, &args![this]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_a940,
+            crate::cell_refs::world_terrain::discard_weak_layers(e, crate::word_as(this))
+        );
     }
     if got_heights && !got_normals {
         let name = typed_call!(
@@ -2845,7 +2844,16 @@ pub fn fn_005374f0(e: &mut Engine, this: u32) {
                 )
                 .addr();
                 let (low, high) = e.with_stack(8, |e, extents| {
-                    e.call(LAND_QUADRANT_EXTENTS, &args![this, extents, quadrant]);
+                    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0053_f390,
+                        crate::cell_refs::world_terrain::quadrant_extents(
+                            e,
+                            crate::word_as(this),
+                            crate::word_as(extents),
+                            crate::word_as(quadrant)
+                        )
+                    ));
                     (
                         e.mem.f32(extents.addr()),
                         e.mem.f32(extents.addr().wrapping_add(4)),
@@ -2916,9 +2924,21 @@ pub fn fn_005374f0(e: &mut Engine, this: u32) {
                     crate::word_as(base_height)
                 )
             );
-            for follow_up in LAND_BUILD_FOLLOW_UPS {
-                e.call(follow_up, &args![this]);
-            }
+            typed_call!(
+                FAMILY,
+                0x0053_bc10,
+                super::world_terrain::build_grass_records(e, crate::word_as(this))
+            );
+            typed_call!(
+                FAMILY,
+                0x0053_aeb0,
+                super::world_terrain::merge_texture_layers(e, crate::word_as(this))
+            );
+            typed_call!(
+                FAMILY,
+                0x0053_9960,
+                super::world_terrain::build_quadrant_materials(e, crate::word_as(this))
+            );
             for quadrant in 0..QUADRANTS {
                 let tri_strips = e.mem.u32(strips.wrapping_add(4 * quadrant));
                 if tri_strips != 0 {
@@ -3338,7 +3358,11 @@ pub fn tes_object_land_save(e: &mut Engine, this: u32) {
         return;
     }
     if !typed_call!(FAMILY, 0x0053_41e0, fn_005341e0(e, this)) {
-        e.call(LAND_LOAD_FOR_SAVE, &args![this]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_db20,
+            crate::cell_refs::world_terrain::update_neighbour_normals(e, crate::word_as(this))
+        ));
     }
     typed_call!(
         crate::forms::FAMILY,
@@ -3582,7 +3606,11 @@ fn data_slot(e: &mut Engine, this: u32, field: u32, index: u32) -> u32 {
 /// The `BTXT`, `ATXT` and `VTXT` chunks of `Save`.
 #[allow(clippy::cast_possible_truncation)] // the exe stores these as 16-bit words on purpose
 fn save_textures(e: &mut Engine, this: u32) {
-    e.call(LAND_FLUSH_WARNINGS, &args![this]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0053_a940,
+        crate::cell_refs::world_terrain::discard_weak_layers(e, crate::word_as(this))
+    );
     for quadrant in 0..QUADRANTS {
         let texture = data_slot(e, this, LoadedLandData::pDefQuadTexture.off, quadrant);
         if texture != 0 {
@@ -3611,9 +3639,18 @@ fn save_textures(e: &mut Engine, this: u32) {
             let mut entries: Vec<(u16, f32)> = Vec::new();
             for vertex in 0..QUADRANT_VERTICES {
                 if data_slot(e, this, LoadedLandData::ppPercentArrays.off, quadrant) != 0 {
-                    let opacity = e
-                        .call(LAND_LAYER_OPACITY, &args![this, quadrant, vertex, layer])
-                        .f32();
+                    let opacity = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0053_a830,
+                        crate::cell_refs::world_terrain::layer_opacity(
+                            e,
+                            crate::word_as(this),
+                            crate::word_as(quadrant),
+                            crate::word_as(vertex),
+                            crate::word_as(layer)
+                        )
+                    ; words this, quadrant, vertex, layer))
+                    .f32();
                     if opacity > 0.0 {
                         entries.push((vertex as u16, opacity));
                     }
@@ -4009,7 +4046,7 @@ pub fn fn_00539360(e: &mut Engine, this: u32, out: u32, reference: u32) {
     let kind = e.mem.u32(reference.wrapping_add(0xc));
     match kind {
         3 | 5 => {
-            let save_id = e.call(CELL_SAVE_ID, &args![cell]).u32();
+            let save_id = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00544210, crate::cell_refs::cell_state::cell_sub_block_key(e, crate::word_as(cell)); registers cell).u32();
             if e.mem.u32(reference.wrapping_add(8)) == save_id {
                 let marker = e.global::<u32>(SAVE_REFERENCE_MARKER);
                 e.mem.set_u32(out, marker);
@@ -4079,7 +4116,12 @@ pub fn fn_00539500(e: &mut Engine, this: u32, source: u32) -> bool {
     let data = if memory == 0 {
         0
     } else {
-        e.call(LOADED_LAND_DATA_CONSTRUCT, &args![memory]).u32()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_05a0,
+            crate::cell_refs::world_terrain::initialize_land_data(e, crate::word_as(memory))
+        ))
+        .u32()
     };
     e.mem
         .set_u32(this.wrapping_add(TESObjectLAND::pLoadedData.off), data);

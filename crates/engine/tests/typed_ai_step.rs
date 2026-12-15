@@ -951,6 +951,7 @@ fn step_pending_actions() {
             let w = world(e, case.word(0), case.word(1) != 0);
             vec![w.actor]
         })
+        .goes_by_address(&[0x0052_4db0])
         .run()
         .assert_same();
 }
@@ -996,13 +997,14 @@ fn step_update_3d_model() {
     .goes_by_address(&[0x0060_7420])
     .common()
     .goes_by_address(&[0x005d_43c0, 0x005d_9f90])
-    .goes_by_address(&[0x005b_9b00, 0x005d_d560, 0x0060_7370])
+    .goes_by_address(&[0x005b_9b00, 0x005d_d560, 0x0060_7370, 0x0060_56f0])
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
     .max_cases(128)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(1) != 0);
         vec![w.process, w.actor]
     })
+    .goes_by_address(&[0x0061_3fd0])
     .run()
     .assert_same();
 }
@@ -1089,7 +1091,7 @@ fn step_reparent_weapon() {
         actor_step::update_reparent_weapon(Ptr<_>, u32)
     ))
     .common()
-    .goes_by_address(&[0x0044_6390, 0x0049_3830])
+    .goes_by_address(&[0x0044_6390, 0x0049_3830, 0x0044_7330])
     .inputs(&[Input::Of(&SEEDS), Input::Flag])
     .max_cases(128)
     .setup(|e, case| {
@@ -1117,6 +1119,7 @@ fn step_flash_update() {
         let w = world(e, case.word(0), case.word(2) != 0);
         vec![w.flash, case.word(1), w.actor]
     })
+    .goes_by_address(&[0x0057_8060, 0x0057_8170])
     .run()
     .assert_same();
 }
@@ -1171,6 +1174,7 @@ fn step_update_flashes() {
             let w = world(e, case.word(0), false);
             vec![w.lists, case.word(1)]
         })
+        .goes_by_address(&[0x0057_8060, 0x0057_8170])
         .run()
         .assert_same();
     // A signalling NaN frame time reaches `MuzzleFlash::Update` (`009bb080`, a stand-in here: this

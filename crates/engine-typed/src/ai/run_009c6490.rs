@@ -30,12 +30,9 @@ const SET_ACTION_FLAG: u32 = 0x005a_c750;
 /// class. The `NiRTTI` at `0x01268444` (`bhkCollisionBox` by its static initializer's name).
 const IS_KIND_OF: u32 = 0x0043_b300;
 const RTTI_BHK_COLLISION_BOX: u32 = 0x0126_8444;
-/// `FindFirstCollisionObject` (`004b5260`, Xbox PDB) and `006fa820` (its rigid body).
-const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
 /// The ray helpers (see `run_009b36f0`).
 const RAY_CONSTRUCT: u32 = 0x004a_3c20;
 const MATRIX_ROTATION: u32 = 0x004a_0c90;
-const MAKE_X_ROTATION: u32 = 0x0052_4ac0;
 const MATRIX_MULTIPLY: u32 = 0x0043_f8d0;
 const RAY_SET_START: u32 = 0x004a_3da0;
 /// `1000.0` (`float`, `0x01013974`): the ray's length.
@@ -299,9 +296,7 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
                 } else {
                     0
                 };
-                let collision = e
-                    .call(FIND_FIRST_COLLISION_OBJECT, &args![target_node])
-                    .u32();
+                let collision = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(target_node)))).u32();
                 let rigid = if collision != 0 {
                     typed_call!(
                         crate::distant_terrain::FAMILY,
@@ -353,7 +348,7 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
                         0x0093_1d70,
                         super::movement::looking(e, crate::word_as(projectile))
                     );
-                    e.call(MAKE_X_ROTATION, &args![looking, x87_store32(look)]);
+                    { let arg0 = looking; let arg1 = x87_store32(look); engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) };
                     let product = e
                         .call(MATRIX_MULTIPLY, &args![matrix, at(0x1c0), looking])
                         .u32();

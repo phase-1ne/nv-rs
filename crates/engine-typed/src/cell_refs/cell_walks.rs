@@ -77,7 +77,6 @@ const FORM_TYPE_COC_FALLBACK: u8 = 0x20;
 const TELEPORT_POSITION: u32 = 0x0071_7e50;
 /// The cell's land, the land's height at a point (`thiscall(land, point, out)`) and the cell's
 /// water height (`ST0`).
-const LAND_HEIGHT: u32 = 0x0053_f180;
 /// A point's z, and a vector's size.
 const POINT_Z: u32 = 8;
 const VECTOR_SIZE: u32 = 12;
@@ -100,7 +99,6 @@ const ORIGIN: u32 = 0x011f_426c;
 const LIST_ADD: u32 = 0x0055_97d0;
 /// The world space's own walk (`thiscall(world, point_a, limit_a, point_b, limit_b, callback,
 /// context)`).
-const WORLD_SPACE_WALK: u32 = 0x0058_85f0;
 /// Doors: their base form type, the excluded door form (a global), the array append
 /// (`thiscall(array, &item)`), the form flags `0x820` test, the object filter of the base form and
 /// the linked list's front insert.
@@ -110,8 +108,6 @@ const ARRAY_APPEND: u32 = 0x007c_b2e0;
 const LIST_INSERT_FRONT: u32 = 0x005a_e3d0;
 const GAME_TIME: u32 = 0x011d_e7b8;
 const DETACHED_FOREVER: u32 = u32::MAX;
-const BASE_DESTRUCTION: u32 = 0x0047_5400;
-const DESTRUCTION_APPLY: u32 = 0x0047_7090;
 const SET_LOCATION: u32 = 0x0057_5830;
 const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
 /// The form types the reattach check treats apart: containers, the actor bases' range, the type
@@ -138,21 +134,18 @@ const SITE_CLEAR_ASH_PILES: u32 = 0x0054_e4e1;
 const MARKER_FORM: u32 = 0x011c_3f40;
 const PLAYER_POINTER: u32 = 0x011d_ea3c;
 const REFERENCE_SIZE: u32 = 0x68;
-const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 /// The marker's take of the cell's items: the test of a type 0x1e form, the container's test of a
 /// type (`cdecl(type)`), the take (`thiscall(target, item, count, 0, 0)`) and the pick-up mark.
 const FORM_TYPE_TAKEN_TESTED: u8 = 0x1e;
-const CONTAINER_HOLDS_TYPE: u32 = 0x0048_1f30;
 const TAKE_ITEM: u32 = 0x0057_4b30;
 /// The scene node walk: the reference's actor part (+0xac), its two byte tests, the child's flag
 /// test and the collision's synchronise (`cdecl(child, 2)`).
 const ACTOR_PART: u32 = 0xac;
-const NODE_FLAG_100000: u32 = 0x0055_2470;
 const SYNCHRONIZE_MODE: u32 = 2;
 
 /// The list's end (`008256d0`: both of the node's words 0).
 #[inline]
-fn node_is_end(e: &mut Engine, node: u32) -> bool {
+pub(super) fn node_is_end(e: &mut Engine, node: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
 }
 
@@ -415,7 +408,16 @@ fn teleport_position(e: &mut Engine, cell: u32, item: u32, out: u32) -> bool {
 fn raise_to_ground(e: &mut Engine, cell: u32, land: u32, out: u32) {
     e.with_stack(4, |e, height| {
         e.mem.set_f32(height.addr(), 0.0);
-        e.call(LAND_HEIGHT, &args![land, out, height]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_f180,
+            crate::cell_refs::world_terrain::get_land_height(
+                e,
+                crate::word_as(land),
+                crate::word_as(out),
+                crate::word_as(height)
+            )
+        ));
         let water = f32::from_bits(x87_store32(typed_call!(crate::cell_refs::FAMILY, 0x0054_71e0, crate::cell_refs::reference_updates::tes_object_cell_get_water_height(e, crate::word_as(cell)); registers cell).f64()));
         if e.mem.f32(height.addr()) < water {
             e.mem.set_f32(height.addr(), water);
@@ -540,17 +542,19 @@ pub fn references_in_range_through_doors(
         if !found && world != 0 {
             let room = pushed(e.global::<f32>(WALK_BEST_ROOM));
             let flt_max = pushed(e.global::<f32>(FLT_MAX_FLOAT));
-            e.call(
-                WORLD_SPACE_WALK,
-                &args![
-                    world,
-                    WALK_BEST_POSITION,
-                    room,
-                    point_b,
-                    flt_max,
-                    callback,
-                    context
-                ],
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_85f0,
+                crate::cell_refs::world_terrain::visit_cell_rings(
+                    e,
+                    crate::word_as(world),
+                    crate::word_as(WALK_BEST_POSITION),
+                    crate::word_as(room),
+                    crate::word_as(point_b),
+                    crate::word_as(flt_max),
+                    crate::word_as(callback),
+                    crate::word_as(context)
+                )
             );
             found = true;
         }
@@ -1252,8 +1256,12 @@ fn reset_reference(e: &mut Engine, cell: u32, item: u32, now: u32, zone: u32, d:
             )
         {
             let base = base_form(e, item);
-            let destruction = e.call(BASE_DESTRUCTION, &args![base]).u32();
-            e.call(DESTRUCTION_APPLY, &args![destruction, item]);
+            let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
+            {
+                let arg0 = destruction;
+                let arg1 = item;
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0047_7090, crate::forms::impact_records::repair_stage_health(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+            };
             if typed_call!(
                 extra_data::FAMILY,
                 0x0042_e250,
@@ -1397,7 +1405,16 @@ pub fn new_marker_reference(e: &mut Engine, this: u32, source: u32) -> u32 {
             super::refr_ownership::set_owner(e, reference, owner)
         );
         typed_call!(FAMILY, 0x0055_12f0, marker_takes_items(e, this, reference));
-        e.call(CELL_ADD_REFERENCE, &args![this, reference, 0u32]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_8230,
+            crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+                e,
+                crate::word_as(this),
+                crate::word_as(reference),
+                crate::word_as(0u32)
+            )
+        );
         reference
     })
 }
@@ -1426,7 +1443,7 @@ pub fn marker_takes_items(e: &mut Engine, this: u32, target: u32) {
                     crate::forms::fields::tesdatahandler_test_bit_1_at_a8(e, crate::word_as(base))
                 )
             } else {
-                e.call(CONTAINER_HOLDS_TYPE, &args![u32::from(kind)]).bool()
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_1f30, crate::forms::actor_inventory::can_hold_type(e, crate::word_as(u32::from(kind))); registers u32::from(kind)).bool()
             };
             if take {
                 let count = typed_call!(
@@ -1507,7 +1524,7 @@ fn sync_child(e: &mut Engine, child: u32) {
         0x0055_24b0,
         crate::cell_refs::fields::tesobjectcell_read_u8_at_8c(e, crate::word_as(part))
     ) != 0)
-        || e.call(NODE_FLAG_100000, &args![child]).bool()
+        || engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00552470, crate::cell_refs::cell_state::has_cell_world_flag(e, crate::word_as(child)); registers child).bool()
         || typed_call!(
             ai::FAMILY,
             0x0093_3840,

@@ -380,7 +380,8 @@ fn world(e: &mut Engine, seed: u32) -> World {
     set_answer(e, GROUP_INDEX, r.pick(&[0, 2, 5]));
     let list = e.mem.alloc(8);
     set_answer(e, LIST, r.pick(&[list, list, 0]));
-    set_answer(e, HEAD, 0xc1c1);
+    // `0043cc60` ends in `movzx eax,al` (0043cc6f): its answer is a byte.
+    set_answer(e, HEAD, 0xc1);
     for index in 0..3 {
         let value = r.pick(&VALUE_FLOATS);
         set_answer(e, VALUES + index, value);
@@ -446,6 +447,9 @@ impl OnWorld for Diff {
                 0x0049_7280,
                 0x0049_c390,
                 0x0040_1030,
+                0x0043_cc60,
+                0x0044_6500,
+                0x0044_65f0,
                 0x0044_5430,
             ])
             .stack_bytes(0x104)
@@ -498,7 +502,7 @@ fn actor_p5_locomotion_lists() {
             vec![w.actor, case.word(1), case.word(2), path, case.word(4)]
         },
     )
-    .goes_by_address(&[0x0083_97d0])
+    .goes_by_address(&[0x0083_97d0, 0x0044_7330])
     .goes_by_address(&[0x0044_6390])
     .control_words(&[OTHER_THREADS])
     .run()
@@ -511,7 +515,7 @@ fn actor_p5_locomotion_lists() {
         &[Input::Of(&[0, 1]), Input::Of(&[0, REPLACEMENT])],
         |_, w, case| vec![w.actor, case.word(1), case.word(2)],
     )
-    .goes_by_address(&[0x0083_97d0])
+    .goes_by_address(&[0x0083_97d0, 0x0044_7330])
     .goes_by_address(&[0x0044_6390])
     .control_words(&[OTHER_THREADS])
     .run()
@@ -527,12 +531,13 @@ fn actor_p5_locomotion_refresh() {
     .on_world(&[Input::Of(&[0, 1])], |_, w, case| {
         vec![w.actor, case.word(1)]
     })
-    .goes_by_address(&[0x0083_97d0])
+    .goes_by_address(&[0x0083_97d0, 0x0044_7330])
     .goes_by_address(&[0x0044_6390])
     .control_words(&[OTHER_THREADS])
     .run()
     .assert_same();
     Diff::new(entry!(0x008b_7b70, actor_locomotion::is_hurt(Ptr) -> bool))
+        .goes_by_address(&[0x0044_7330])
         .on_world(&[], |_, w, _| vec![w.actor])
         .control_words(&[OTHER_THREADS])
         .run()

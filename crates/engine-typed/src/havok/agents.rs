@@ -404,9 +404,6 @@ pub fn pred_gsk_process(
     next
 }
 
-/// The agent machine's helpers that stay by address: `hkAgentMachine_processTransformedShapes`
-/// (`00cfe1d0`, cdecl, five words) and `hkSweptTransformUtil::lerp2` (`00cf1510`, cdecl, three).
-const PROCESS_TRANSFORMED_SHAPES: u32 = 0x00cf_e1d0;
 const SWEPT_LERP2: u32 = 0x00cf_1510;
 /// The distance a restarted entry keeps (`0104e148`).
 const UNSET_DISTANCE: u32 = 0x0104_e148;
@@ -459,9 +456,15 @@ fn relative_transform(e: &mut Engine, out: u32, a: u32, b: u32) {
 /// (y[0x50] - y[0x40]) * b` lane by lane with `a = step * x.f[0x5c]`, `b = step * y.f[0x5c]`, its
 /// fourth lane `x.f[0x9c] * a * x.f[0xa0] + y.f[0x9c] * b * y.f[0xa0]` on the x87 at the thread's
 /// precision.
-fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
-    let a = e.mem.f32(x.wrapping_add(0x5c)) * step;
-    let b = step * e.mem.f32(y.wrapping_add(0x5c));
+pub(super) fn swept_offset(e: &Engine, x: u32, y: u32, step: f32) -> Vec4 {
+    let a = f32::from_bits(engine_core::x87::x87_mul_store32(
+        e.mem.u32(x.wrapping_add(0x5c)),
+        step.to_bits(),
+    ));
+    let b = f32::from_bits(engine_core::x87::x87_mul_store32(
+        step.to_bits(),
+        e.mem.u32(y.wrapping_add(0x5c)),
+    ));
     let (x40, x50) = (
         maths::load(e, x.wrapping_add(0x40)),
         maths::load(e, x.wrapping_add(0x50)),
@@ -550,18 +553,32 @@ fn process_entry(e: &mut Engine, base: u32, entry: u32, ctx: u32, output: u32) {
             }
             10 | 12 | 14 => {
                 let changed = base.wrapping_sub(9);
-                first = e
-                    .call(
-                        PROCESS_TRANSFORMED_SHAPES,
-                        &args![first, base + 0x180, base + 0x200, 4u32, changed],
+                first = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::havok::FAMILY,
+                    0x00cf_e1d0,
+                    crate::havok::collision_manifolds::hk_agent_machine_process_transformed_shapes(
+                        e,
+                        crate::word_as(first),
+                        crate::word_as(base + 0x180),
+                        crate::word_as(base + 0x200),
+                        crate::word_as(4u32),
+                        crate::word_as(changed)
                     )
-                    .u32();
-                second = e
-                    .call(
-                        PROCESS_TRANSFORMED_SHAPES,
-                        &args![second, base + 0x1c0, base + 0x4c0, 4u32, changed],
+                ))
+                .u32();
+                second = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::havok::FAMILY,
+                    0x00cf_e1d0,
+                    crate::havok::collision_manifolds::hk_agent_machine_process_transformed_shapes(
+                        e,
+                        crate::word_as(second),
+                        crate::word_as(base + 0x1c0),
+                        crate::word_as(base + 0x4c0),
+                        crate::word_as(4u32),
+                        crate::word_as(changed)
                     )
-                    .u32();
+                ))
+                .u32();
                 kind &= 0xf7;
             }
             _ => return,

@@ -297,9 +297,7 @@ pub fn bgs_destructible_object_form_get_model_swap_index(
 ) -> u32 {
     const C_NUM_STAGES: u32 = 4;
     const P_REPLACEMENT_MODEL: u32 = 0x14;
-    let component = e
-        .inline_helper()
-        .call(0x0047_5400, &args![form])
+    let component = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(form)); inline))
         .ptr::<()>();
     if component.is_null() {
         return u32::MAX;
@@ -405,8 +403,7 @@ pub fn bgs_destructible_object_form_update_current_damage_stage(
         return false;
     }
     let node = e.vcall(reference.addr(), SLOT, &args![]).ptr::<()>();
-    e.inline_helper()
-        .call(0x0047_6ec0, &args![node, damage_stage.to_le_bytes()[0]]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6ec0, crate::forms::impact_records::bgs_destructible_object_form_update_damage_stage_nodes(e, crate::word_as(node), crate::word_as(damage_stage.to_le_bytes()[0])); inline);
     true
 }
 
@@ -1198,12 +1195,7 @@ pub fn globalfunc_test_pick_set_root(
         );
         e.call(0x00e9_8e20, &args![object, PICK_STATE, PICK_STATE, 0u32]);
     }
-    e.inline_helper()
-        .call(
-            0x004b_2800,
-            &args![object, origin, direction, distance, node],
-        )
-        .bool()
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x004b_2800, crate::forms::impact_records::pick_children(e, crate::word_as(object), crate::word_as(origin), crate::word_as(direction), crate::word_as(distance), crate::word_as(node)); inline)).bool()
 }
 
 // Typed from 004b2960
@@ -1387,19 +1379,21 @@ pub fn item_change_get_modified_attack_damage(
             crate::forms::methods::tes_health_form_get_form_health(e, crate::word_as(form))
         );
         let ratio = crate::native::to_float(f64::from(health) / f64::from(base));
-        e.call(
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::forms::FAMILY,
             0x0064_4ce0,
-            &args![
-                attacker,
-                form,
-                ratio,
-                scale,
-                0u32,
-                u32::from(flag),
-                this,
-                1u32
-            ],
-        )
+            crate::forms::impact_records::combat_formulas_calc_weapon_damage(
+                e,
+                crate::word_as(attacker),
+                crate::word_as(form),
+                crate::word_as(ratio),
+                crate::word_as(scale),
+                crate::word_as(0u32),
+                crate::word_as(u32::from(flag)),
+                crate::word_as(this),
+                crate::word_as(1u32)
+            )
+        ; words attacker, form, ratio, scale, 0u32, u32::from(flag), this, 1u32))
         .f32()
     } else {
         engine_core::typed_call!(
@@ -1976,7 +1970,14 @@ pub fn bgstalkingactivator_invoke_start_form(e: &mut Engine, this: Ptr) {
         )
     );
     e.call(0x0048_cca0, &args![base + SCRIPTABLE]);
-    e.call(0x0047_7f20, &args![base + DESTRUCTIBLE]);
+    engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x0047_7f20,
+        crate::forms::impact_records::bgs_destructible_object_form_save(
+            e,
+            crate::word_as(base + DESTRUCTIBLE)
+        )
+    );
     for (field, chunk) in [
         (FIELD, CHUNK_SNAM),
         (FIELD_2, CHUNK_VNAM),
@@ -2719,10 +2720,18 @@ pub fn tes_object_cont_can_activate(
         return true;
     }
     if (actor != e.mem.u32(PLAYER))
-        && ((e
-            .call(0x0057_85e0, &args![reference, actor, 1u32])
-            .u32()
-            .to_le_bytes()[0])
+        && ((engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_85e0,
+            crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                e,
+                crate::word_as(reference),
+                crate::word_as(actor),
+                crate::word_as(1u32)
+            )
+        ; words reference, actor, 1u32))
+        .u32()
+        .to_le_bytes()[0])
             != 0)
     {
         return true;
@@ -2988,7 +2997,17 @@ pub fn bgs_world_location_get_cell(e: &mut Engine, this: Ptr) -> u32 {
         SPACE_WORLD => {
             let x = component_float_to_int_2(e, this.addr()) >> SHIFT;
             let y = (component_float_to_int_2(e, this.addr() + FIELD_4)) >> SHIFT;
-            e.call(0x0058_75a0, &args![space, x, y]).u32()
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_75a0,
+                crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                    e,
+                    crate::word_as(space),
+                    crate::word_as(x),
+                    crate::word_as(y)
+                )
+            ))
+            .u32()
         }
         _ => 0,
     }

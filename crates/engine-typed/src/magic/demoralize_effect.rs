@@ -15,8 +15,6 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// `0059bb30` (thiscall): the effect's target (+0x24).
 const EFFECT_TARGET: u32 = 0x0059_bb30;
-/// `MagicFormulas::CheckTargetLevelMagnitude` (`006494d0`, cdecl: level, magnitude).
-const CHECK_TARGET_LEVEL_MAGNITUDE: u32 = 0x0064_94d0;
 /// `__RTDynamicCast` (`00ec43fb`, cdecl: object, vfDelta, source type, target type, isReference).
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 /// `MagicTarget`'s RTTI type descriptor (`.?AVMagicTarget@@`).
@@ -114,9 +112,16 @@ pub fn demoralize_effect_check_target(e: &mut Engine, this: Ptr, target: u32) ->
         ))
         .u16(),
     );
-    if !e
-        .call(CHECK_TARGET_LEVEL_MAGNITUDE, &args![level, magnitude])
-        .bool()
+    if !engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::magic::FAMILY,
+        0x0064_94d0,
+        crate::magic::effect_updates::magic_formulas_check_target_level_magnitude(
+            e,
+            crate::word_as(level),
+            crate::word_as(magnitude)
+        )
+    ))
+    .bool()
     {
         return false;
     }

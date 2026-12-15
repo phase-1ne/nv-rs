@@ -540,12 +540,21 @@ pub fn init_camera_shake(e: &mut Engine) {
             .u32();
         if exists != 0 {
             let loader = e.mem.u32(MODEL_LOADER);
-            let model = e
-                .call(
-                    0x0044_7080,
-                    &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+            let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_7080,
+                crate::cell_refs::model_requests::model_loader_load_file(
+                    e,
+                    crate::word_as(loader),
+                    crate::word_as(path),
+                    crate::word_as(0u32),
+                    crate::word_as(1u32),
+                    crate::word_as(0u32),
+                    crate::word_as(0u32),
+                    crate::word_as(0u32)
                 )
-                .u32();
+            ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+            .u32();
             e.mem.set_u32(SHAKE_MODEL, model);
             let made = engine_core::typed_call!(
                 crate::cell_refs::FAMILY,
@@ -1742,7 +1751,7 @@ pub fn high_process_process_sand_box_dialogue(
         }
         let low = component_setting_float(e, RECORD);
         let high = component_setting_float(e, RECORD_2);
-        let value = e.call(0x0064_65f0, &args![high, low]).f32();
+        let value = { let arg0 = high; let arg1 = low; engine_core::typed_call!(crate::forms::FAMILY, 0x0064_65f0, crate::forms::impact_records::combat_formulas_get_random_between(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) }.f32();
         e.mem.set_f32(base + FIELD_2C8, value);
         e.vcall(base, SLOT_6, &args![other]);
         if (engine_core::typed_call!(
@@ -2472,7 +2481,10 @@ pub fn middle_high_process_store_bone_pointers(
     } else {
         e.mem.u32(p.wrapping_add(ARGUMENT))
     };
-    e.call(0x004b_5b20, &args![stored]);
+    {
+        let arg0 = stored;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5b20, crate::forms::impact_records::remove_scabard(e, crate::word_as(arg0)); registers arg0)
+    };
 }
 
 // Typed from 0091efe0
@@ -2836,7 +2848,17 @@ pub fn middlehighprocess_test_reference_call(e: &mut Engine, reference: u32, act
         0x0056_7790,
         crate::cell_refs::refr_ownership::owner(e, crate::word_as(reference))
     ) != 0)
-        && (!e.call(0x0057_85e0, &args![reference, actor, 1u32]).bool())
+        && (!engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_85e0,
+            crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                e,
+                crate::word_as(reference),
+                crate::word_as(actor),
+                crate::word_as(1u32)
+            )
+        ))
+        .bool())
     {
         return false;
     }
@@ -2944,8 +2966,7 @@ pub fn modifierlist_update_actor_value_info(e: &mut Engine, this: Ptr, modifier:
         )
     );
     if (info != 0) && ((e.mem.u32(info + FIELD_44) & 1) != 0) {
-        e.inline_helper()
-            .call(0x0093_7280, &args![this, kind, modifier]);
+        engine_core::typed_call!(crate::ai::FAMILY, 0x0093_7280, crate::ai::combat_decisions::store_modifier_slot(e, crate::word_as(this), crate::word_as(kind), crate::word_as(modifier)); inline);
     } else {
         e.with_stack(FRAME_BYTES, |e, slot| {
             e.mem.set_u32(slot.addr(), modifier);
@@ -3531,7 +3552,7 @@ pub fn player_character_death_menu(e: &mut Engine) {
         );
     } else {
         if result == LIMIT {
-            e.call(0x007d_0a70, &args![]);
+            engine_core::typed_call!(crate::interface::FAMILY, 0x007d0a70, crate::interface::menu_selection::start_choose_main_menu(e); registers );
         }
     }
 }

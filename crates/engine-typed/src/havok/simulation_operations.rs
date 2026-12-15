@@ -1,4 +1,4 @@
-use engine_core::{args, entry, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 pub(super) fn component_projectile_at(e: &mut Engine, gun: u32, index: u32) -> u32 {
     const FIELD_2C: u32 = 0x2c;
@@ -444,7 +444,11 @@ pub fn hkp_default_world_maintenance_mgr_perform_maintenance(
     const LABEL_NO_SPLIT: u32 = 0x010c_d36c;
     const LABEL_END: u32 = 0x0107_6f38;
     super::sdk::monitor_start_record(e, LABEL_FIRST, LABEL_MAINTENANCE);
-    e.call(0x00cb_6f30, &args![world]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cb6f30,
+        crate::havok::world_simulation::split_simulation_islands(e, crate::word_as(world))
+    );
     if component_pass_is_due(e, this.addr(), step.addr()) {
         super::sdk::monitor_record(e, LABEL_NO_SPLIT);
         e.inline_helper()
@@ -510,10 +514,7 @@ pub fn hkp_continuous_simulation_advance_time_internal(e: &mut Engine, this: Ptr
     let target = engine_core::x87::x87_quiet(e.call(0x00cf_89c0, &args![this]).f32());
     if e.mem.i32(this.byte_add(EVENT_COUNT).addr()) != 0 {
         super::sdk::monitor_record(e, PROFILE_TT_TOIS);
-        let result = e
-            .inline_helper()
-            .call(0x00d0_e9c0, &args![this, target])
-            .u32();
+        let result = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::havok::FAMILY, 0x00d0_e9c0, crate::havok::world_simulation::handle_all_tois_till(e, crate::word_as(this), crate::word_as(target)); inline)).u32();
         if result != 0 {
             e.mem.set_u32(this.byte_add(WORD_28).addr(), result);
             super::sdk::monitor_record(e, PROFILE_END);
@@ -960,7 +961,11 @@ pub fn hk_cpu_split_simulation_island_job(
         )
     );
     super::sdk::monitor_record(e, PROFILE_END);
-    e.call(0x00d0_4e80, &args![second, job, job, 0u32]).u32()
+    typed_call!(
+        super::FAMILY,
+        0x00d0_4e80,
+        super::object_patches::get_next_job(e, Ptr::new(second), job, Ptr::new(job), 0)
+    )
 }
 
 // Typed from 00d944d0
@@ -981,7 +986,11 @@ pub fn hk_cpu_solve_apply_gravity_job(e: &mut Engine, owner: Ptr, second: u32, j
         &args![state.wrapping_add(STEP), first, second_word],
     );
     super::sdk::monitor_record(e, LABEL_JOB_END);
-    e.call(0x00d0_4e80, &args![second, job, job, 0u32]).u32()
+    typed_call!(
+        super::FAMILY,
+        0x00d0_4e80,
+        super::object_patches::get_next_job(e, Ptr::new(second), job, Ptr::new(job), 0)
+    )
 }
 
 // Typed from 00d94670
@@ -1018,7 +1027,11 @@ pub fn hk_cpu_solve_integrate_velocities_job(
     });
     e.mem.set_u8(job + FIELD_2C, flag);
     super::sdk::monitor_record(e, LABEL_JOB_END);
-    e.call(0x00d0_4e80, &args![second, job, job, 0u32]).u32()
+    typed_call!(
+        super::FAMILY,
+        0x00d0_4e80,
+        super::object_patches::get_next_job(e, Ptr::new(second), job, Ptr::new(job), 0)
+    )
 }
 
 // Typed from 00d94730
@@ -1057,7 +1070,11 @@ pub fn hkpcpusolveconstraintsjobs_query_export_impulses_and_rhs(
         )
     );
     super::sdk::monitor_record(e, LABEL_JOB_END);
-    e.call(0x00d0_4e80, &args![second, job, job, 0u32]).u32()
+    typed_call!(
+        super::FAMILY,
+        0x00d0_4e80,
+        super::object_patches::get_next_job(e, Ptr::new(second), job, Ptr::new(job), 0)
+    )
 }
 
 // Typed from 00d94df0
@@ -1099,7 +1116,11 @@ pub fn hk_cpu_build_accumulators_job(e: &mut Engine, owner: Ptr, second: u32, jo
         )
     );
     super::sdk::monitor_record(e, LABEL_JOB_END);
-    e.call(0x00d0_4e80, &args![second, job, job, 0u32]).u32()
+    typed_call!(
+        super::FAMILY,
+        0x00d0_4e80,
+        super::object_patches::get_next_job(e, Ptr::new(second), job, Ptr::new(job), 0)
+    )
 }
 
 // Typed from 00dac9e0
@@ -1492,7 +1513,11 @@ pub fn step_vehicles_synchronously(
         crate::havok::hkpworld_a::nothing_11a0(e, crate::word_as(world))
     );
     e.vcall(thread_pool.addr(), SLOT_4, &args![job_queue, ARGUMENT_4]);
-    e.call(0x00d0_51b0, &args![job_queue]);
+    typed_call!(
+        super::FAMILY,
+        0x00d0_51b0,
+        super::object_patches::hk_job_queue_process_all_jobs(e, job_queue)
+    );
     e.vcall(thread_pool.addr(), SLOT_5, &args![]);
     engine_core::typed_call!(
         crate::havok::FAMILY,

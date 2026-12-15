@@ -531,7 +531,7 @@ fn piece_in_frame(
         }
     }
     if clone != 0 {
-        let collision = e.call(0x004b_5260, &args![clone]).u32();
+        let collision = { let arg0 = clone; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
         if collision != 0 {
             let body = typed_call!(
                 distant_terrain::FAMILY,
@@ -539,11 +539,19 @@ fn piece_in_frame(
                 distant_terrain::runs::held_at_10(e, Ptr::new(collision))
             );
             if body != 0 {
-                e.call(0x00c8_ec60, &args![body]);
+                typed_call!(
+                    crate::havok::FAMILY,
+                    0x00c8_ec60,
+                    crate::havok::ragdoll_motion::clear_world_items(e, Ptr::new(body))
+                );
             }
         }
         e.vcall(group, 0xdc, &args![clone, 1u32]);
-        e.call(0x00c6_bd00, &args![clone, 1u32]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c6_bd00,
+            crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(e, Ptr::new(clone), 1)
+        );
         zero_update_data(e, out_word);
         typed_call!(
             scene::FAMILY,
@@ -1555,7 +1563,7 @@ pub fn create_dismembered_limbs(e: &mut Engine, this: Ptr) {
                             extra_data::arrays::bound_object_array_new(e, equipment)
                         );
                         let worn = e.vcall(creature, 0x1e8, &args![]).u32();
-                        e.call(0x0060_5fc0, &args![creature_form, this, worn, equipment]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0060_5fc0, crate::forms::actor_inventory::tesnpc_build_object_array(e, crate::word_as(creature_form), crate::word_as(this), crate::word_as(worn), crate::word_as(equipment)); registers creature_form, this, worn, equipment);
                         same = typed_call!(
                             crate::extra_data::FAMILY,
                             0x0043_87b0,
@@ -1574,7 +1582,7 @@ pub fn create_dismembered_limbs(e: &mut Engine, this: Ptr) {
                     }
                     if !same {
                         let worn = e.vcall(creature, 0x1e8, &args![]).u32();
-                        e.call(0x0060_5e70, &args![creature_form, this, worn, entry + 4]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0060_5e70, crate::forms::actor_inventory::apply_worn_items(e, crate::word_as(creature_form), crate::word_as(this), crate::word_as(worn), crate::word_as(entry + 4)); registers creature_form, this, worn, entry + 4);
                         applied = true;
                     }
                 }

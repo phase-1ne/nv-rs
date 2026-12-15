@@ -110,8 +110,6 @@ const FIELD_V13: (u32, u32) = (0x120, 4);
 /// `MobileObject`'s load and finish of the initial load of the buffer format.
 const MOBILE_LOAD: u32 = 0x0093_2a00;
 const MOBILE_FINISH_INIT_LOAD: u32 = 0x0093_2b70;
-/// The modifier list's save, load and revert of the buffer format.
-const MODIFIERS_SAVE: u32 = 0x0093_7b50;
 /// `operator new`, the list's append (`005ae3d0`), `__RTDynamicCast` and the reference's extra
 /// data list (`005d43c0`).
 const LIST_APPEND: u32 = 0x005a_e3d0;
@@ -319,10 +317,26 @@ pub fn save_game(e: &mut Engine, this: Ptr, buffer: u32) {
         );
     }
     if kind_has(e, buffer, 0x80_0000) {
-        e.call(MODIFIERS_SAVE, &args![field(this, MODIFIERS_A), buffer]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0093_7b50,
+            crate::ai::combat_decisions::modifier_list_save_game_ov2(
+                e,
+                crate::word_as(field(this, MODIFIERS_A)),
+                crate::word_as(buffer)
+            )
+        );
     }
     if kind_has(e, buffer, 0x40_0000) {
-        e.call(MODIFIERS_SAVE, &args![field(this, MODIFIERS_B), buffer]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x0093_7b50,
+            crate::ai::combat_decisions::modifier_list_save_game_ov2(
+                e,
+                crate::word_as(field(this, MODIFIERS_B)),
+                crate::word_as(buffer)
+            )
+        );
     }
     mover_call(e, this, 0x28, buffer);
 }
@@ -718,7 +732,7 @@ pub fn finish_init_load(e: &mut Engine, this: Ptr, buffer: u32) {
     }
     let ragdoll = word(e, this, RAGDOLL);
     if ragdoll != 0 {
-        e.call(0x00c7_c150, &args![ragdoll, 0u32]);
+        typed_call!(crate::havok::FAMILY, 0x00c7_c150, crate::havok::ragdoll_motion::disable_ragdoll_anim(e, Ptr::new(ragdoll), 0u8); words ragdoll, 0u32);
     }
     let controller = word(e, this, RAGDOLL_CONTROLLER);
     if controller != 0 {
@@ -773,7 +787,7 @@ pub fn finish_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
         {
             let ragdoll = word(e, this, RAGDOLL);
             if ragdoll != 0 {
-                e.call(0x00c7_c150, &args![ragdoll, 1u32]);
+                typed_call!(crate::havok::FAMILY, 0x00c7_c150, crate::havok::ragdoll_motion::disable_ragdoll_anim(e, Ptr::new(ragdoll), 1u8); words ragdoll, 1u32);
             }
             let controller = word(e, this, RAGDOLL_CONTROLLER);
             if controller != 0 {
@@ -885,7 +899,15 @@ pub fn finish_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
 /// critical stage cleared; with 3D (slot 0x1d0, asked twice) that `0062c3c0` says should be a
 /// ragdoll, `00577330(0)`.
 pub fn revert(e: &mut Engine, this: Ptr, buffer: u32) {
-    e.call(0x0057_b520, &args![this, 1u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_b520,
+        crate::cell_refs::scene_effects::tes_object_refr_remove_from_all_water(
+            e,
+            crate::word_as(this),
+            crate::word_as(1u32)
+        )
+    );
     if kind_has(e, buffer, 0x800_0020) || flags_have(e, buffer, 0x800_0020) {
         typed_call!(
             crate::refr_3d::FAMILY,
@@ -923,7 +945,7 @@ pub fn revert(e: &mut Engine, this: Ptr, buffer: u32) {
             actor_p3::fn_0089d690(e, Ptr::new(ragdoll))
         ) != 0)
     {
-        e.call(0x00c7_b6a0, &args![ragdoll, 0u32]);
+        typed_call!(crate::havok::FAMILY, 0x00c7_b6a0, crate::havok::ragdoll_motion::set_ragdoll_feedback_active(e, Ptr::new(ragdoll), 0u8); words ragdoll, 0u32);
     }
     typed_call!(
         FAMILY,

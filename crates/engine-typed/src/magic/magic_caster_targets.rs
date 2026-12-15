@@ -53,8 +53,7 @@ const DURATION_ONLY: u32 = 0x0064_8810;
 const ALCHEMY_MAGNITUDE_SCALE: u32 = 0x008b_ebb0;
 const ALCHEMY_DURATION_SCALE: u32 = 0x008b_ec80;
 const HANDLE_ENTRY_POINT: u32 = 0x005e_58f0;
-const GET_AV_EFFECT: u32 = 0x0040_a300;
-const START_EFFECT_SHADER: u32 = 0x0068_90b0;
+
 const SET_IDLE: u32 = 0x0068_9920;
 /// The player reference pointer.
 const PLAYER: u32 = 0x011d_ea3c;
@@ -782,7 +781,7 @@ pub fn magic_caster_find_targets(
                 effect_node = if next != 0 { next.wrapping_sub(4) } else { 0 };
             }
         }
-        let av_setting = e.call(GET_AV_EFFECT, &args![spell, 0u32]).u32();
+        let av_setting = engine_core::typed_call!(crate::magic::FAMILY, 0x0040a300, crate::magic::effect_updates::magic_item_get_av_effect(e, crate::word_as(spell), crate::word_as(0u32)); registers spell, 0u32).u32();
         let explosion = e
             .call(GET_COSTLIEST_EFFECT, &args![list_of_effects, 1u32, 1u32])
             .u32();
@@ -1025,25 +1024,26 @@ fn area_effect_shader(
         let dy = e.mem.u32(direction.addr() + 4);
         let dz = e.mem.u32(direction.addr() + 8);
         let one = 1.0f32.to_bits();
-        let shader = e
-            .call(
-                START_EFFECT_SHADER,
-                &args![
-                    location,
-                    one,
-                    model,
-                    dx,
-                    dy,
-                    dz,
-                    position[0],
-                    position[1],
-                    position[2],
-                    one,
-                    7u32,
-                    0u32
-                ],
+        let shader = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::magic::FAMILY,
+            0x0068_90b0,
+            crate::magic::effect_updates::create_particle(
+                e,
+                crate::word_as(location),
+                crate::word_as(one),
+                crate::word_as(model),
+                crate::word_as(dx),
+                crate::word_as(dy),
+                crate::word_as(dz),
+                crate::word_as(position[0]),
+                crate::word_as(position[1]),
+                crate::word_as(position[2]),
+                crate::word_as(one),
+                crate::word_as(7u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ))
+        .u32();
         e.call(SET_IDLE, &args![shader, TEXT_SPECIAL_IDLE_AREA_EFFECT]);
         if typed_call!(
             crate::animation::FAMILY,

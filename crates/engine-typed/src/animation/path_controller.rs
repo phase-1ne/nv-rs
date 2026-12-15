@@ -1011,7 +1011,6 @@ const FOUR_OVER_PI: u32 = 0x0109_7304;
 /// position keys.
 const POS_KEY_FRAME: u32 = 0x00a2_77c0;
 /// `NiPoint3::UnitCross` (`0053d1a0`, `thiscall` on a point, (result, other)).
-const POINT_UNIT_CROSS: u32 = 0x0053_d1a0;
 /// Unnamed in the map, by their bodies: a point times a float (`004a3760`, `cdecl`, (result,
 /// factor, &point)), the sum of two points (`00439e90`, `thiscall`, (result, &other)), the cross
 /// product (`004b3800`, `thiscall`, (result, &other)), all answering the result; `004a0c10`
@@ -1020,7 +1019,6 @@ const POINT_UNIT_CROSS: u32 = 0x0053_d1a0;
 const POINT_SCALE: u32 = 0x004a_3760;
 const POINT_ADD: u32 = 0x0043_9e90;
 const POINT_UNITIZE: u32 = 0x004a_0c10;
-const POINT_CROSS: u32 = 0x004b_3800;
 const MATRIX_MAKE_ROTATION: u32 = 0x0041_68a0;
 /// `NiMatrix3::operator*` (`0043f8d0`, `thiscall` on the left matrix, (result, &right); answers
 /// the result) and `_CIatan` (`00ec9050`, ST0).
@@ -1270,7 +1268,16 @@ fn build_frame(
         for (row, from) in (0u32..3).zip([0x70u32, 0x74, 0x78]) {
             copy(e, COLUMN_0[row as usize], from);
         }
-        e.call(POINT_UNIT_CROSS, &args![REF_FRAME_UP, l(0x34), l(0x70)]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_d1a0,
+            crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                e,
+                crate::word_as(REF_FRAME_UP),
+                crate::word_as(l(0x34)),
+                crate::word_as(l(0x70))
+            )
+        ));
         for (row, from) in (0u32..3).zip([0x34u32, 0x38, 0x3c]) {
             copy(e, COLUMN_1[row as usize], from);
         }
@@ -1378,9 +1385,17 @@ fn blend_finish(e: &mut Engine, b: u32, sum: u32) {
         x87_m32(e.mem.u32(b + 0x24)),
     );
     e.mem.set_u32(b + 0x24, x87_store32(x87_add(other, own)));
-    let cross = e
-        .call(POINT_CROSS, &args![b + 0x70, b + 0x8c, b + 0x40])
-        .u32();
+    let cross = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x004b_3800,
+        crate::forms::impact_records::compute_cross_product(
+            e,
+            crate::word_as(b + 0x70),
+            crate::word_as(b + 0x8c),
+            crate::word_as(b + 0x40)
+        )
+    ))
+    .u32();
     for word in 0..3 {
         let value = e.mem.u32(cross + 4 * word);
         e.mem.set_u32(b + 0x7c + 4 * word, value);

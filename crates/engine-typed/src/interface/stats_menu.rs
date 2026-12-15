@@ -38,8 +38,7 @@ use super::interface_cpp::in_place;
 use super::interface_cpp_p2::name_characters;
 use super::menu_manager_p2::{
     self, first_node, ftol2, static_trait, tile_float, tile_set_float, tile_set_int, Of,
-    ADD_USER_TRAIT, CONTAINER, FREE, INIT_TILE_POSITION, ITEM_DELETE, TEMPLATE_NAME,
-    VALUE_ADD_ACTION, VALUE_CALCULATE,
+    ADD_USER_TRAIT, CONTAINER, FREE, ITEM_DELETE, TEMPLATE_NAME, VALUE_ADD_ACTION, VALUE_CALCULATE,
 };
 use crate::scene;
 use crate::{crt, dispatch, draw_f, forms, pathing};
@@ -1717,7 +1716,15 @@ pub(super) fn add_item_of(
             0x0072_42c0,
             menu_manager_p2::fn_007242c0(e, this, 0)
         ) {
-            e.call(INIT_TILE_POSITION, &args![this, tile]);
+            engine_core::typed_call!(
+                crate::interface::FAMILY,
+                0x0072_69d0,
+                crate::interface::menu_selection::list_box_init_tile_position(
+                    e,
+                    crate::word_as(this),
+                    crate::word_as(tile)
+                )
+            );
             menu_manager_p2::set_total_list_height_of(e, of, this);
         }
         let index = e
