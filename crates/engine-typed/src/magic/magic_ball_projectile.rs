@@ -56,7 +56,6 @@ const RUNNING_TOTAL: u32 = 0x011d_c778;
 const TOTAL_PART: u32 = 0x0040_4010;
 /// The player (`011dea3c`).
 const PLAYER: u32 = 0x011d_ea3c;
-const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 /// The save/load manager (`011de45c`), its version byte (`008df040`), its word save
 /// (`008579b0`, `RET 8`) and load (`008579e0`, `RET 8`), and a `bool` (`0047c850`).
 const SAVE_LOAD_MANAGER: u32 = 0x011d_e45c;
@@ -85,7 +84,6 @@ const LOWEST_FLOAT: u32 = 0x0101_5f5c;
 const MAGIC_LIGHT_UPDATE: u32 = 0x0081_c320;
 const MAGIC_LIGHT_GET_FLOAT: u32 = 0x0062_1b00;
 const MAGIC_LIGHT_SET_FLOAT: u32 = 0x0062_1b20;
-const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
 /// The controller's `0057b1d0` (`RET 4`, a `float`), `00621ad0` (its world),
 /// `bhkCharacterController::SetWorld` (`00c70c90`, `RET 4`), `SetNiObject` (`00c6d7a0`,
 /// `RET 4`), `SetPosition` (`005620e0`, `RET 4`), `0070c440` (`RET 4`, fills a word).
@@ -98,8 +96,6 @@ const OBJECT_SET_FILTER: u32 = 0x0062_6cb0;
 /// The point helpers `00439ef0` (`RET 8`: a difference into an out point) and `00457990`
 /// (the length, `ST0`).
 const POINT_DIFFERENCE: u32 = 0x0043_9ef0;
-/// `005532a0` (`thiscall`, `RET 0x10`): sets a four-float vector.
-const VECTOR4_SET: u32 = 0x0055_32a0;
 /// `TESObjectREFR::SetLocationOnReference` (`00575830`, `RET 4`, a point's address).
 const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
 const TRANSFORM_APPLY: u32 = 0x004b_4500;
@@ -237,7 +233,7 @@ pub(super) fn start_sequence(e: &mut Engine, manager: u32, sequence: u32, max_ad
 /// The collision layer word of a node: `004b5260`, `006fa820` and `0043b4f0` then
 /// `004a3a20`, or `005dbe10` without a world object.
 pub(super) fn node_layer(e: &mut Engine, node: u32) -> u32 {
-    let collision = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
+    let collision = { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
     let object = if collision != 0 {
         typed_call!(
             crate::distant_terrain::FAMILY,
@@ -420,10 +416,7 @@ pub fn magic_ball_projectile_constructor(
     typed_call!(FAMILY, 0x0080_feb0, fn_0080feb0(e, this));
     e.with_stack(0x10, |e, velocity| {
         let lowest = x87_store32(-x87_load32(e.mem.u32(FLOAT_MAX)));
-        e.call(
-            VECTOR4_SET,
-            &args![velocity, lowest, 0.0f32, 0.0f32, 0.0f32],
-        );
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005532a0, crate::cell_refs::cell_state::create_vector(e, crate::word_as(velocity), crate::word_as(lowest), crate::word_as(0.0f32), crate::word_as(0.0f32), crate::word_as(0.0f32)); registers velocity, lowest, 0.0f32, 0.0f32, 0.0f32);
         let controller = engine_core::abi::RetVal::into_ret(typed_call!(
             crate::ai::FAMILY,
             0x0093_06d0,
@@ -437,7 +430,16 @@ pub fn magic_ball_projectile_constructor(
         0x008d_6f30,
         crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
     );
-    e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     restart_flight_sound(e, this);
     if light != 0 {
         typed_call!(
@@ -1793,7 +1795,16 @@ pub fn magic_ball_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u
         0x008d_6f30,
         crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
     );
-    e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     if e.mem.u32(base.wrapping_add(0xac)) != 2 {
         restart_flight_sound(e, this);
     }

@@ -188,7 +188,7 @@ fn stand_ins(e: &mut Engine) {
     }
     answered_at!(
         0x0093_2a00 => 0, 0x0093_2b70 => 0, 0x0086_5e50 => 0, 0x0086_5df0 => 0,
-        0x0086_5ff0 => 0, 0x0093_7b50 => 0, 0x0093_7d50 => 0,
+        0x0086_5ff0 => 0, 0x0093_7d50 => 0,
         0x0044_59e0 => 0, 0x005f_9e00 => 0, 0x0060_47c0 => 0, 0x00c7_c150 => 0,
         0x00ca_0cd0 => 0, 0x00ca_2ad0 => 0, 0x00c9_b670 => 0, 0x00a5_9c60 => 0,
         0x0057_b520 => 0, 0x0057_1b50 => 0, 0x00c7_b6a0 => 0, 0x0057_7330 => 0,
@@ -439,6 +439,8 @@ fn world(e: &mut Engine, seed: u32) -> World {
 /// scene walk's update, the stored word of the controller word's body, the dismemberment's removal,
 /// `operator delete` and the player's animations.
 const BY_ADDRESS: &[u32] = &[
+    0x00c7_c150,
+    0x00c7_b6a0,
     0x0040_1000,
     0x0040_1170,
     0x0047_0470,
@@ -587,6 +589,7 @@ fn actor_p4_save_buffer_revert() {
             vec![w.actor, w.buffer]
         })
         .goes_by_address(&[0x0057_7330])
+        .goes_by_address(&[0x0057_b520])
         .run()
         .assert_same();
 }

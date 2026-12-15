@@ -633,7 +633,7 @@ pub fn queued_reference_queue_me(e: &mut Engine, this: Ptr<QueuedReference>) {
                         let holder = e.mem.u32(item);
                         let texture_set =
                             typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, holder));
-                        let priority = fn_0043cc80(e, this.cast()) as u8 as u32;
+                        let priority = e.call(0x0043_cc80, &args![this]).u64() as u8 as u32;
                         e.call(QUEUE_TEXTURE_SET, &args![texture_set, priority, this, 0u32]);
                     }
                 }
@@ -3060,7 +3060,10 @@ fn queue_texture_by_name(
                 let entry = e
                     .call(FIND_FILE_ENTRY, &args![1u32, first, second, path])
                     .u32();
-                if entry != 0 && fn_00443540(e, this, entry, priority, parent) {
+                if entry != 0
+                    && e.call(0x0044_3540, &args![this, entry, priority, parent])
+                        .bool()
+                {
                     return true;
                 }
                 with_task_pointer(e, 0, |e, holder| {
@@ -3128,7 +3131,9 @@ pub fn model_loader_queue_texture_ov2(
                     return queue_loaded_texture(e, texture, priority, parent);
                 }
             }
-            if fn_00443540(e, this, entry, priority, parent) {
+            if e.call(0x0044_3540, &args![this, entry, priority, parent])
+                .bool()
+            {
                 return true;
             }
             let object = construct_object(e, 0x38, |e, block| {

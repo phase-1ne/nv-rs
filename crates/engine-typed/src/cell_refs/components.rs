@@ -1,7 +1,7 @@
 //! Object fields and shared component operations.
 
 use super::havok_members::count_up as component_bump_counter;
-use engine_core::{args, entry, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 fn component_is_actor(e: &mut Engine, actor: u32) -> bool {
     const SLOT: u32 = 0x100;
     (actor != 0) && e.vcall(actor, SLOT, &args![]).bool()
@@ -417,7 +417,7 @@ fn component_slot_get(e: &mut Engine, slot: Ptr) -> Ptr {
     ))
 }
 
-fn component_slot_assign(e: &mut Engine, slot: Ptr, value: Ptr) {
+pub(super) fn component_slot_assign(e: &mut Engine, slot: Ptr, value: Ptr) {
     engine_core::typed_call!(
         crate::scene::FAMILY,
         0x0066_b0d0,
@@ -659,7 +659,7 @@ fn component_free_if_flagged(e: &mut Engine, object: Ptr, flags: u32) {
     }
 }
 
-fn component_swap_dword(e: &mut Engine, at: u32) {
+pub(super) fn component_swap_dword(e: &mut Engine, at: u32) {
     engine_core::typed_call!(
         crate::crt::FAMILY,
         0x0040_1080,
@@ -676,7 +676,16 @@ fn component_swap_word(e: &mut Engine, at: u32) {
 }
 
 fn component_offset_data_of_file(e: &mut Engine, this: Ptr, file: Ptr) -> Ptr {
-    e.call(0x0058_8a90, &args![this, file]).ptr::<()>()
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0058_8a90,
+        crate::cell_refs::world_terrain::find_file_offsets(
+            e,
+            crate::word_as(this),
+            crate::word_as(file)
+        )
+    ))
+    .ptr::<()>()
 }
 
 pub(super) fn component_form_get_file(e: &mut Engine, form: u32, index: u32) -> Ptr {
@@ -902,7 +911,15 @@ pub fn tesobjectrefr_invoke_extra_get_persistent_cell(
             0x0041_d390,
             crate::extra_data::packages::set_persistent_cell(e, crate::word_as(this), 0u32)
         );
-        e.call(0x0054_ca90, &args![cell, target]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ca90,
+            crate::cell_refs::scene_effects::tes_object_cell_remove_reference(
+                e,
+                crate::word_as(cell),
+                crate::word_as(target)
+            )
+        );
     }
 }
 
@@ -1323,9 +1340,17 @@ pub fn extra_talking_actor_extra_talking_actor(
     const P_TALK_OBJECT: u32 = 0xc;
     const SLOT: u32 = 0x1f4;
     component_construct_base(e, this, TYPE_TALKING_ACTOR, EXTRA_TALKING_ACTOR_VTABLE);
-    let object = e
-        .call(0x0043_6780, &args![this, base_object, source])
-        .ptr::<()>();
+    let object = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0043_6780,
+        crate::cell_refs::scene_effects::copy_talking_object(
+            e,
+            crate::word_as(this),
+            crate::word_as(base_object),
+            crate::word_as(source)
+        )
+    ))
+    .ptr::<()>();
     e.mem
         .set_u32(this.byte_add(P_TALK_OBJECT).addr(), object.addr());
     let location = e.vcall(source.addr(), SLOT, &args![]).u32();
@@ -1354,7 +1379,11 @@ pub fn extra_say_topic_info_once_a_day_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    e.call(0x0043_75c0, &args![this]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0043_75c0,
+        crate::cell_refs::scene_effects::destroy_daily_topic(e, crate::word_as(this))
+    );
     component_delete_when_asked(e, this, flags);
     this
 }
@@ -1498,7 +1527,11 @@ pub fn extra_follower_swim_breadcrumbs_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    e.call(0x0043_7d10, &args![this]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0043_7d10,
+        crate::cell_refs::scene_effects::destroy_swim_breadcrumbs(e, crate::word_as(this))
+    );
     component_delete_when_asked(e, this, flags);
     this
 }
@@ -1598,7 +1631,11 @@ pub fn kf_model_kf_model(e: &mut Engine, this: Ptr, name: u32, file: Ptr) -> Ptr
         )
     );
     if !component_ni_pointer_get(e, sequence).is_null() {
-        e.call(0x0043_b7e0, &args![this, name]);
+        typed_call!(
+            super::FAMILY,
+            0x0043_b7e0,
+            super::model_requests::finish_keyframe_model(e, this.cast(), name)
+        );
     } else {
         let filename = e.mem.u32(this.addr());
         e.call(0x005b_5e40, &args![NO_SEQUENCE_MESSAGE, filename]);
@@ -1717,7 +1754,7 @@ pub fn modelloader_query_reference_get_tes_model(
         .ptr::<()>();
     }
     if (!form.is_null()) && (engine_core::typed_call!(crate::dispatch::FAMILY, 0x0040_1170, crate::dispatch::form_words::byte_at_4(e, crate::word_as(form)); registers form).u32() == WEAPON_FORM_TYPE) {
-        return e.call(0x0052_2d80, &args![form]).ptr::<()>();
+        return { let arg0 = form; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_2d80, crate::forms::impact_records::world_model_path(e, crate::word_as(arg0)); registers arg0) }.ptr::<()>();
     }
     let as_model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
         crate::crt::FAMILY,
@@ -2103,9 +2140,18 @@ pub fn ni_pointer_invoke_queued_file_assign(
         );
     } else {
         let loader = e.mem.u32(MODEL_LOADER);
-        e.call(
+        typed_call!(
+            super::FAMILY,
             0x0044_50c0,
-            &args![loader, this, handle, first, second, slot],
+            super::model_requests::queue_helmet(
+                e,
+                Ptr::new(loader),
+                this,
+                handle,
+                first,
+                Ptr::new(second),
+                slot
+            )
         );
     }
 }
@@ -3213,7 +3259,12 @@ pub fn tesobjectcell_query_cell_flag_80(e: &mut Engine, this: Ptr) -> u32 {
         )
     } else {
         let world = component_world_space(e, this);
-        e.call(0x0058_5fe0, &args![world]).u32()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_5fe0,
+            crate::cell_refs::world_terrain::inherited_climate(e, crate::word_as(world))
+        ))
+        .u32()
     }
 }
 
@@ -3264,7 +3315,12 @@ pub fn tesobjectcell_query_world_space_get_cell_form(e: &mut Engine, this: Ptr) 
         && (!component_world_space(e, this).is_null())
     {
         let world = component_world_space(e, this);
-        found = e.call(0x0058_6020, &args![world]).ptr::<()>();
+        found = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_6020,
+            crate::cell_refs::world_terrain::inherited_image_space(e, crate::word_as(world))
+        ))
+        .ptr::<()>();
     }
     if (found.is_null() && component_is_interior(e, this))
         && (!engine_core::typed_call!(
@@ -3320,7 +3376,12 @@ pub fn tes_object_cell_get_water_type(e: &mut Engine, this: Ptr) -> Ptr {
     if water.is_null() {
         let world = component_world_space(e, this);
         if !world.is_null() {
-            water = e.call(0x0058_6070, &args![world]).ptr::<()>();
+            water = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_6070,
+                crate::cell_refs::world_terrain::inherited_water(e, crate::word_as(world))
+            ))
+            .ptr::<()>();
         }
     }
     if water.is_null() {
@@ -3701,7 +3762,15 @@ pub fn tes_object_refr_clear_data(e: &mut Engine, this: Ptr) {
             engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0041_0020, crate::cell_refs::extra_list::remove_extra(e, crate::word_as(list), crate::word_as(extra), false); words list, extra, 0u32);
         }
     }
-    e.call(0x0057_b520, &args![this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_b520,
+        crate::cell_refs::scene_effects::tes_object_refr_remove_from_all_water(
+            e,
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     if loading {
         engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0040_fcb0, crate::cell_refs::extra_list::remove_all_default(e, crate::word_as(me + EXTRA_OFFSET), true); words me + EXTRA_OFFSET, 1u32);
     } else {
@@ -4360,7 +4429,7 @@ pub fn tesobjectrefr_query_in_order_5(e: &mut Engine, this: Ptr) -> u8 {
         crate::cell_refs::fields::tes_test_bit_24_at_8(e, crate::word_as(me))
     ) {
         let base = component_base_form(e, me);
-        let destruction = e.call(0x0047_5400, &args![base]).u32();
+        let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
         if destruction != 0 {
             result = u8::from(engine_core::typed_call!(
                 crate::cell_refs::FAMILY,
@@ -4827,7 +4896,7 @@ pub fn tesworldspace_find_in_file_fast(e: &mut Engine, this: Ptr, file: Ptr) -> 
         && (!data.is_null())
     {
         let position = e.mem.u32(data.byte_add(I_FILE_OFFSET).addr());
-        if (position != 0) && e.call(0x0047_23a0, &args![file, position]).bool() {
+        if (position != 0) && engine_core::typed_call!(crate::forms::FAMILY, 0x0047_23a0, crate::forms::plugin_loading::set_offset(e, crate::word_as(file), crate::word_as(position)); registers file, position).bool() {
             let record_type = engine_core::typed_call!(
                 crate::forms::FAMILY,
                 0x0047_2660,
@@ -4909,7 +4978,15 @@ pub fn tes_world_space_un_load_cell(e: &mut Engine, this: Ptr, cell: Ptr) {
             let loader = e.mem.u32(GAME_LOADER);
             engine_core::typed_call!(crate::save::FAMILY, 0x0084_9730, crate::save::game::bgssaveloadgame_unload_form(e, crate::word_as(loader), crate::word_as(cell), false); words loader, cell, 0u32);
         }
-        e.call(0x0058_7760, &args![this, cell]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_7760,
+            crate::cell_refs::world_terrain::release_cell(
+                e,
+                crate::word_as(this),
+                crate::word_as(cell)
+            )
+        );
         e.vcall(cell.addr(), SLOT, &args![1u32]);
     } else {
         engine_core::typed_call!(
@@ -4927,8 +5004,17 @@ pub fn tes_world_space_get_cell_from_world_coord(e: &mut Engine, this: Ptr, coor
     let cell_x = component_cell_coordinate(e, x);
     let y = e.mem.f32(coords.addr() + FIELD_4);
     let cell_y = component_cell_coordinate(e, y);
-    e.call(0x0058_75a0, &args![this, cell_x, cell_y])
-        .ptr::<()>()
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0058_75a0,
+        crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+            e,
+            crate::word_as(this),
+            crate::word_as(cell_x),
+            crate::word_as(cell_y)
+        )
+    ))
+    .ptr::<()>()
 }
 
 // Typed from 00589030

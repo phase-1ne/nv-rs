@@ -4217,7 +4217,9 @@ pub fn fn_004c1c90(
             e.vcall(owner, 0x100, &args![]);
             let ammo = e.call(WEAPON_GET_CURRENT_AMMO, &args![base, 0u32]).u32();
             if ammo != 0 {
-                fn_004c29a0(e, this, ammo, 0, ammunition);
+                {
+                    e.call(0x004c_29a0, &engine_core::args![this, ammo, 0, ammunition]);
+                };
             }
         }
     });
@@ -4342,7 +4344,9 @@ pub fn fn_004c29a0(e: &mut Engine, this: Ptr<InventoryChanges>, form: u32, extra
             ensure_extra_list(e, added);
             let head = e.mem.u32(added);
             list_call_with_item(e, LIST_ADD, head, extra);
-            fn_004c3380(e, this, added, 1);
+            {
+                e.call(0x004c_3380, &engine_core::args![this, added, 1]);
+            };
         } else {
             let number = e.get(Ptr::<ItemChange>::new(entry), ItemChange::iNumber);
             if number <= 0
@@ -4449,7 +4453,9 @@ pub fn fn_004c29a0(e: &mut Engine, this: Ptr<InventoryChanges>, form: u32, extra
             };
             let ammo = e.call(WEAPON_GET_CURRENT_AMMO, &args![form, actor]).u32();
             if ammo != 0 {
-                fn_004c29a0(e, this, ammo, 0, ammunition);
+                {
+                    e.call(0x004c_29a0, &engine_core::args![this, ammo, 0, ammunition]);
+                };
             }
         }
     });
@@ -4709,7 +4715,11 @@ pub fn fn_004c6d40(
                 taken = count;
             }
             e.mem.set_u32(slot.addr() + 4, taken as u32);
-            fn_004c37d0(e, this, 0, form, owner_flag, taken, 0, 0, 0, 0, 0, 1, 0, 0);
+            e.call(
+                0x004c_37d0,
+                &engine_core::args![this, 0, form, owner_flag, taken, 0, 0, 0, 0, 0, 1, 0, 0],
+            )
+            .u32();
             count -= taken;
         }
     });
@@ -5269,10 +5279,15 @@ pub fn fn_004c37d0(
                             if entry == 0
                                 || !e.inline_helper().call(0x004b_ddd0, &args![entry, 0]).bool()
                             {
-                                result = fn_004c37d0(
-                                    e, this, actor, form, set_owner, count, extra_item, drop_flag,
-                                    target, position, rotation, 1, 0, 0,
-                                );
+                                result = e
+                                    .call(
+                                        0x004c_37d0,
+                                        &engine_core::args![
+                                            this, actor, form, set_owner, count, extra_item,
+                                            drop_flag, target, position, rotation, 1, 0, 0
+                                        ],
+                                    )
+                                    .u32();
                             }
                             if entry != 0 && item_count > 1 && item_count - count > 0 && {
                                 let owner = e.get(this, InventoryChanges::pRef).addr();
@@ -5540,10 +5555,15 @@ pub fn fn_004c37d0(
                     }
                     if count > 0 {
                         if repeat != 0 {
-                            return fn_004c37d0(
-                                e, this, actor, form, set_owner, count, 0, drop_flag, target,
-                                position, rotation, 1, 0, 0,
-                            );
+                            return e
+                                .call(
+                                    0x004c_37d0,
+                                    &engine_core::args![
+                                        this, actor, form, set_owner, count, 0, drop_flag, target,
+                                        position, rotation, 1, 0, 0
+                                    ],
+                                )
+                                .u32();
                         }
                         if result != 0 {
                             return result;
@@ -5724,10 +5744,15 @@ pub fn fn_004c37d0(
                                     .vcall(actor, 0x188, &args![entry_form, held, taken_extra])
                                     .bool();
                                 if unequipped {
-                                    result = fn_004c37d0(
-                                        e, this, actor, form, set_owner, count, extra, drop_flag,
-                                        target, position, rotation, 1, 0, 0,
-                                    );
+                                    result = e
+                                        .call(
+                                            0x004c_37d0,
+                                            &engine_core::args![
+                                                this, actor, form, set_owner, count, extra,
+                                                drop_flag, target, position, rotation, 1, 0, 0
+                                            ],
+                                        )
+                                        .u32();
                                 } else {
                                     no_unequip_message(e, actor);
                                 }
@@ -5924,10 +5949,15 @@ pub fn fn_004c37d0(
             entry = inventory_changes_get_object_in_list(e, this, form, 1, 0);
         }
         if repeat != 0 && count > 0 {
-            return fn_004c37d0(
-                e, this, actor, form, set_owner, count, extra, drop_flag, target, position,
-                rotation, 1, 0, 0,
-            );
+            return e
+                .call(
+                    0x004c_37d0,
+                    &engine_core::args![
+                        this, actor, form, set_owner, count, extra, drop_flag, target, position,
+                        rotation, 1, 0, 0
+                    ],
+                )
+                .u32();
         }
         if (entry == 0 || kept_going) && in_container != 0 {
             if entry != 0 {
@@ -8080,9 +8110,13 @@ pub fn inventory_changes_remove_stolen_items(
                         announce_removed_item(e, taken_form, extra);
                     }
                     let held = e.call(EXTRA_GET_COUNT, &args![extra]).u16() as i16 as i32;
-                    fn_004c37d0(
-                        e, this, actor, taken_form, 0, held, extra, 0, target, 0, 0, 1, 0, 0,
-                    );
+                    e.call(
+                        0x004c_37d0,
+                        &engine_core::args![
+                            this, actor, taken_form, 0, held, extra, 0, target, 0, 0, 1, 0, 0
+                        ],
+                    )
+                    .u32();
                     node = e.get(this, InventoryChanges::pListofChanges).addr();
                 }
             }
@@ -8844,7 +8878,12 @@ pub fn inventory_changes_duplicate_all_items(
                     new_item = new_item_change(e, cloned, count as u32);
                     copy_lists_for_duplicate(e, entry, new_item, true);
                 }
-                fn_004c3380(e, Ptr::new(destination), new_item, 1);
+                {
+                    e.call(
+                        0x004c_3380,
+                        &engine_core::args![Ptr::<()>::new(destination), new_item, 1],
+                    );
+                };
             }
         }
         node = list_next(e, node);
@@ -8867,7 +8906,12 @@ pub fn inventory_changes_duplicate_all_items(
                 new_item = new_item_change(e, cloned, number as u32);
                 copy_lists_for_duplicate(e, entry, new_item, true);
             }
-            fn_004c3380(e, Ptr::new(destination), new_item, 1);
+            {
+                e.call(
+                    0x004c_3380,
+                    &engine_core::args![Ptr::<()>::new(destination), new_item, 1],
+                );
+            };
         }
         node = list_next(e, node);
     }
@@ -9401,19 +9445,22 @@ fn give_extra_of_entry(
             e.mem.set_u8(matched, 0);
             let is_actor = e.vcall(actor, 0x100, &args![]).bool();
             let number = entry_number(e, entry);
-            fn_004c0cf0(
-                e,
-                this,
-                removed,
-                form,
-                number,
-                if is_actor { actor } else { 0 },
-                extra,
-                0,
-                0,
-                entry,
-                matched,
-            );
+            e.call(
+                0x004c_0cf0,
+                &engine_core::args![
+                    this,
+                    removed,
+                    form,
+                    number,
+                    if is_actor { actor } else { 0 },
+                    extra,
+                    0,
+                    0,
+                    entry,
+                    matched
+                ],
+            )
+            .bool();
             e.mem.u8(matched) != 0
         });
         if given {
@@ -9421,9 +9468,13 @@ fn give_extra_of_entry(
         }
     }
     let held = e.call(EXTRA_GET_COUNT, &args![extra]).u16() as i16 as i32;
-    fn_004c37d0(
-        e, this, actor, form, set_owner, held, extra, 0, target, 0, 0, 1, 0, entry,
-    );
+    e.call(
+        0x004c_37d0,
+        &engine_core::args![
+            this, actor, form, set_owner, held, extra, 0, target, 0, 0, 1, 0, entry
+        ],
+    )
+    .u32();
 }
 
 // Translated from 004ce380 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -9487,7 +9538,22 @@ pub fn fn_004ce380(
                 let number = entry_number(e, entry).wrapping_add(held);
                 e.with_stack(4, |e, removed| {
                     e.mem.set_u8(removed.addr(), 0);
-                    fn_004c0cf0(e, this, removed.addr(), form, number, actor, 0, 0, 0, 0, 0);
+                    e.call(
+                        0x004c_0cf0,
+                        &engine_core::args![
+                            this,
+                            removed.addr(),
+                            form,
+                            number,
+                            actor,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                    )
+                    .bool();
                 });
             }
             node = list_next(e, node);
@@ -9567,9 +9633,13 @@ pub fn fn_004ce380(
         }
         if remaining > 0 {
             if set_owner == 0 && flag_b == 0 {
-                fn_004c37d0(
-                    e, this, actor, form, set_owner, remaining, 0, 0, target, 0, 0, 1, 0, 0,
-                );
+                e.call(
+                    0x004c_37d0,
+                    &engine_core::args![
+                        this, actor, form, set_owner, remaining, 0, 0, target, 0, 0, 1, 0, 0
+                    ],
+                )
+                .u32();
             } else {
                 let created = new_item_change(e, form, remaining as u32);
                 let extra_list = reference_extra_list(e, actor);
@@ -9582,9 +9652,13 @@ pub fn fn_004ce380(
                 let extra = list_item(e, head);
                 e.call(EXTRA_SET_COUNT, &args![extra, remaining as u32 & 0xffff]);
                 let held = e.call(EXTRA_GET_COUNT, &args![extra]).u16() as i16 as i32;
-                fn_004c37d0(
-                    e, this, actor, form, set_owner, held, extra, 0, target, 0, 0, 1, 0, 0,
-                );
+                e.call(
+                    0x004c_37d0,
+                    &engine_core::args![
+                        this, actor, form, set_owner, held, extra, 0, target, 0, 0, 1, 0, 0
+                    ],
+                )
+                .u32();
             }
             announce_if_player(e, target, form, quiet, remaining, remaining, 0);
         }
@@ -9637,19 +9711,22 @@ pub fn fn_004ce380(
                 let entry_form = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, entry));
                 e.with_stack(4, |e, removed| {
                     e.mem.set_u8(removed.addr(), 0);
-                    fn_004c0cf0(
-                        e,
-                        this,
-                        removed.addr(),
-                        entry_form,
-                        number,
-                        actor,
-                        0,
-                        worn_flag,
-                        1,
-                        0,
-                        0,
-                    );
+                    e.call(
+                        0x004c_0cf0,
+                        &engine_core::args![
+                            this,
+                            removed.addr(),
+                            entry_form,
+                            number,
+                            actor,
+                            0,
+                            worn_flag,
+                            1,
+                            0,
+                            0
+                        ],
+                    )
+                    .bool();
                 });
             }
             node = list_next(e, node);
@@ -9679,22 +9756,25 @@ pub fn fn_004ce380(
                 e.call(EXTRA_SET_OWNER, &args![extra, owner]);
             }
             let number = entry_number(e, entry);
-            fn_004c37d0(
-                e,
-                this,
-                actor,
-                form,
-                set_owner,
-                number,
-                extra,
-                0,
-                target,
-                0,
-                0,
-                1,
-                0,
-                if taken { 0 } else { entry },
-            );
+            e.call(
+                0x004c_37d0,
+                &engine_core::args![
+                    this,
+                    actor,
+                    form,
+                    set_owner,
+                    number,
+                    extra,
+                    0,
+                    target,
+                    0,
+                    0,
+                    1,
+                    0,
+                    if taken { 0 } else { entry }
+                ],
+            )
+            .u32();
             announce_if_player(e, target, form, quiet, number, number, 0);
             node = e.mem.u32(this.addr());
             continue;
@@ -9725,9 +9805,13 @@ pub fn fn_004ce380(
                     let held = e.call(EXTRA_GET_COUNT, &args![extra]).u16() as i16 as i32;
                     remaining = remaining.wrapping_sub(held);
                     let held = e.call(EXTRA_GET_COUNT, &args![extra]).u16() as i16 as i32;
-                    fn_004c37d0(
-                        e, this, actor, form, set_owner, held, extra, 0, target, 0, 0, 1, 0, entry,
-                    );
+                    e.call(
+                        0x004c_37d0,
+                        &engine_core::args![
+                            this, actor, form, set_owner, held, extra, 0, target, 0, 0, 1, 0, entry
+                        ],
+                    )
+                    .u32();
                     taken = true;
                     announce_if_player(e, target, form, quiet, remaining, 0, extra);
                 }
@@ -9750,9 +9834,13 @@ pub fn fn_004ce380(
         }
         if run_final {
             let number = e.mem.u32(entry + 4) as i32;
-            fn_004c37d0(
-                e, this, actor, form, set_owner, number, 0, 0, target, 0, 0, 1, 0, entry,
-            );
+            e.call(
+                0x004c_37d0,
+                &engine_core::args![
+                    this, actor, form, set_owner, number, 0, 0, target, 0, 0, 1, 0, entry
+                ],
+            )
+            .u32();
             taken = true;
             // The number is shown as it is after the removal (4cf09b, 4cf09e). The
             // exe reads it even when the removal deleted the entry; that only
@@ -9768,22 +9856,25 @@ pub fn fn_004ce380(
             node = e.mem.u32(this.addr());
         }
         if remaining > 0 {
-            fn_004c37d0(
-                e,
-                this,
-                actor,
-                form,
-                set_owner,
-                remaining,
-                0,
-                0,
-                target,
-                0,
-                0,
-                1,
-                0,
-                if taken { 0 } else { entry },
-            );
+            e.call(
+                0x004c_37d0,
+                &engine_core::args![
+                    this,
+                    actor,
+                    form,
+                    set_owner,
+                    remaining,
+                    0,
+                    0,
+                    target,
+                    0,
+                    0,
+                    1,
+                    0,
+                    if taken { 0 } else { entry }
+                ],
+            )
+            .u32();
             node = e.mem.u32(this.addr());
             announce_if_player(e, target, form, quiet, remaining, remaining, 0);
         }
@@ -10423,7 +10514,9 @@ pub fn fn_004d1610(e: &mut Engine, this: Ptr<InventoryChanges>) {
             let item = new_item_change(e, form, 0);
             let list = e.mem.u32(item);
             list_call_with_item(e, LIST_ADD, list, extra);
-            fn_004c3380(e, this, item, 1);
+            {
+                e.call(0x004c_3380, &engine_core::args![this, item, 1]);
+            };
         }
     }
 }
@@ -10584,7 +10677,9 @@ pub fn fn_004d1960(e: &mut Engine, this: Ptr<InventoryChanges>) {
                     append_scripted_lists(e, entry, count, script);
                 }
                 if created {
-                    fn_004c3380(e, this, entry, 1);
+                    {
+                        e.call(0x004c_3380, &engine_core::args![this, entry, 1]);
+                    };
                 }
             } else if entry != 0 {
                 run_script_for_lists_of_entry(e, entry, script);
@@ -10882,12 +10977,16 @@ pub fn fn_004d26d0(
                                 list_call_with_item(e, LIST_ADD_TAIL, head, extra);
                                 cursor = list_next(e, cursor);
                             }
-                            fn_004c3380(e, target, item, 1);
+                            {
+                                e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                            };
                         } else if !e.inline_helper().call(0x004b_ddd0, &args![item, 0]).bool() {
                             let number =
                                 typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, item));
                             add_counted_list(e, item, owner, number);
-                            fn_004c3380(e, target, item, 1);
+                            {
+                                e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                            };
                         } else {
                             delete_item_change(e, item);
                         }
@@ -10912,7 +11011,9 @@ pub fn fn_004d26d0(
                             let head = e.mem.u32(item);
                             list_call_with_item(e, LIST_ADD, head, extra);
                             if !e.inline_helper().call(0x004b_ddd0, &args![item, 0]).bool() {
-                                fn_004c3380(e, target, item, 1);
+                                {
+                                    e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                                };
                             }
                             cursor = list_next(e, cursor);
                         }
@@ -10943,7 +11044,9 @@ pub fn fn_004d26d0(
                                     leaf::word_at_4(e, item)
                                 );
                                 add_counted_list(e, item, owner, number);
-                                fn_004c3380(e, target, item, 1);
+                                {
+                                    e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                                };
                             } else {
                                 delete_item_change(e, item);
                             }
@@ -11025,7 +11128,9 @@ pub fn fn_004d26d0(
                             let number =
                                 typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, entry));
                             e.call(ITEM_SET_NUMBER, &args![item, number]);
-                            fn_004c3380(e, target, item, 1);
+                            {
+                                e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                            };
                         } else {
                             drop_worn_item(e, item);
                         }
@@ -11039,7 +11144,9 @@ pub fn fn_004d26d0(
                         let number =
                             typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, item));
                         add_counted_list(e, item, owner, number);
-                        fn_004c3380(e, target, item, 1);
+                        {
+                            e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                        };
                     }
                 } else {
                     // The entry has extra lists or a script.
@@ -11100,7 +11207,9 @@ pub fn fn_004d26d0(
                         add_counted_list(e, item, owner, number.wrapping_sub(moved) as u32);
                     }
                     if !e.inline_helper().call(0x004b_ddd0, &args![item, 0]).bool() {
-                        fn_004c3380(e, target, item, 1);
+                        {
+                            e.call(0x004c_3380, &engine_core::args![target, item, 1]);
+                        };
                     } else {
                         drop_worn_item(e, item);
                     }
@@ -11356,7 +11465,9 @@ pub fn inventory_changes_load_game(e: &mut Engine, this: Ptr<InventoryChanges>) 
     });
     for _ in 0..entries {
         let item = new_empty_item_change(e);
-        item_change_load_game(e, Ptr::new(item));
+        {
+            e.call(0x004b_e930, &engine_core::args![Ptr::<()>::new(item)]);
+        };
         if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item)) != 0 {
             let list = e.mem.u32(this.addr());
             list_call_with_item(e, LIST_ADD, list, item);
@@ -11365,7 +11476,9 @@ pub fn inventory_changes_load_game(e: &mut Engine, this: Ptr<InventoryChanges>) 
             delete_item_change(e, item);
         }
     }
-    fn_004cbbc0(e, this);
+    {
+        e.call(0x004c_bbc0, &engine_core::args![this]);
+    };
     if e.call(USE_SAVE_GAME_BLOCKS, &args![save]).bool() {
         let position = e.call(SAVE_POSITION, &args![save]).u32();
         let current = e.call(CURRENT_LOAD_FORM, &args![save]).u32();
@@ -11846,7 +11959,9 @@ fn for_each_fast_item(
 ) {
     let iterator = inventory_changes_start_oei_fast_inventory_iteration(e, this);
     loop {
-        let item = inventory_changes_get_next_oei_fast_inventory_item(e, this, iterator);
+        let item = e
+            .call(0x004c_a330, &engine_core::args![this, iterator])
+            .u32();
         if item != 0 && !visit(e, item) {
             break;
         }

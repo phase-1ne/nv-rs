@@ -41,8 +41,6 @@ const ABOVE_PASSED: u32 = 0x0101_e6ec;
 const INFO_TO_MESH: u32 = 0x0068_f2e0;
 const HOLDER_ASSIGN: u32 = 0x0042_f4c0;
 const HOLDER_RELEASE: u32 = 0x0042_fa40;
-const WATER_HEIGHT: u32 = 0x0054_7250;
-const CROSS: u32 = 0x0053_d1a0;
 const IS_FORMLESS: u32 = 0x0068_f320;
 /// The constructors of a navmesh info's members: +0x24 and +0x34 (`0069aee0`), +0x44 (`005e04c0`),
 /// and the zero point in the exe's data copied to +0x10 (`011f426c`).
@@ -753,7 +751,7 @@ pub fn triangle_for(
         e.set(water.cast::<Point2>(), Point2::x, lowest);
         let mesh_water = e.get(this, NavMesh::water);
         if mesh_water != 0 {
-            e.call(WATER_HEIGHT, &args![mesh_water, point, water]);
+            engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00547250, crate::cell_refs::cell_state::water_height_at_position(e, crate::word_as(mesh_water), crate::word_as(point), crate::word_as(water)); registers mesh_water, point, water);
         }
         // The water's height plus the double 50, stored: one operation, so the sum taken as a double
         // and rounded once is the exe's float on every thread.
@@ -1035,7 +1033,16 @@ pub fn plane_normal(
         let a = corner(e, this, t, 0);
         let c = corner(e, this, t, 2);
         typed_call!(FAMILY, 0x0043_9ef0, super::point::subtract(e, c, second, a));
-        e.call(CROSS, &args![first, out, second]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_d1a0,
+            crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                e,
+                crate::word_as(first),
+                crate::word_as(out),
+                crate::word_as(second)
+            )
+        ));
     });
     out
 }
@@ -1348,7 +1355,6 @@ const GET_PARENT_CELL: u32 = 0x0059_bb30;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
 const CELL_GET_X: u32 = 0x0054_4c30;
 const CELL_GET_Y: u32 = 0x0054_4c60;
-const WORLD_SPACE_GET_CELL: u32 = 0x0058_75a0;
 const CELL_GET_NAV_MESHES: u32 = 0x0070_ec90;
 const NAV_MESH_ARRAY_SIZE: u32 = 0x0062_0b80;
 const NEIGHBOUR_CHECK: u32 = 0x005d_4a40;
@@ -2241,9 +2247,17 @@ pub fn check_neighbour_cells(e: &mut Engine, this: Ptr<NavMesh>) -> bool {
             0x0054_ddd0,
             crate::cell_refs::cell_members::world_space(e, own_cell)
         );
-        let neighbour_cell = e
-            .call(WORLD_SPACE_GET_CELL, &args![world_space, x + dx, y + dy])
-            .u32();
+        let neighbour_cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_75a0,
+            crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                e,
+                crate::word_as(world_space),
+                crate::word_as(x + dx),
+                crate::word_as(y + dy)
+            )
+        ))
+        .u32();
         if neighbour_cell == 0 {
             continue;
         }

@@ -477,6 +477,7 @@ fn constructor_builds_the_bolt() {
         0x0081_3f30,
         0x0055_9450,
     ])
+    .goes_by_address(&[0x0054_8230, 0x0055_32a0])
     .run()
     .assert_same();
 }
@@ -806,7 +807,7 @@ fn hit_targets_and_makes_the_effect() {
         bolt::fn_008133f0(Ptr, u32, u32, u32, u32, u32, u8)
     ))
     .family(&leaf::LEAVES)
-    .goes_by_address(&[0x0081_33d0])
+    .goes_by_address(&[0x0081_33d0, 0x0068_90b0])
     .goes_by_address(&[
         0x0040_3e20,
         0x0043_9ef0,
@@ -1329,6 +1330,7 @@ fn init_load_game_finds_the_target_and_restarts_the_sound() {
         }
         vec![this, 0x77, 3]
     })
+    .goes_by_address(&[0x0054_8230])
     .run()
     .assert_same();
 }

@@ -28,13 +28,10 @@ const SL_POINT_VTABLE: u32 = 0x0106_b96c;
 /// `006abde0`, `006abc50`: the link and node scrap arrays' destructor bodies.
 const LINK_SCRAP_DTOR: u32 = 0x006a_bde0;
 /// `0053d1a0`: `NiPoint3::UnitCross` (`RET 8`: out, other).
-const UNIT_CROSS: u32 = 0x0053_d1a0;
 /// The vector (`011a9484`) the segment is crossed with.
 const UP: u32 = 0x011a_9484;
 /// `006d7350` (cdecl, four words): whether the straight line between two locations is clear (AL).
 const STRAIGHT_LINE: u32 = 0x006d_7350;
-/// `005c3420` (`RET 4`: out): a location's position into `out`; returns `out`.
-const LOCATION_POSITION: u32 = 0x005c_3420;
 /// `0068f160` (`RET 0x10`: triangle, three outs): the addresses of a triangle's three vertex
 /// positions.
 const TRIANGLE_VERTICES: u32 = 0x0068_f160;
@@ -369,7 +366,17 @@ pub fn sl_point_test(
                 Ptr::<NiPoint3>::new(to)
             )
         );
-        let side = e.call(UNIT_CROSS, &args![segment, ebp - 0x1c8, UP]).u32();
+        let side = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_d1a0,
+            crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                e,
+                crate::word_as(segment),
+                crate::word_as(ebp - 0x1c8),
+                crate::word_as(UP)
+            )
+        ))
+        .u32();
         copy_words(e, base + SIDE, side);
         let offset = ebp - 0x88;
         let radius = x87_quiet_bits(e.mem.u32(base + WIDTH));
@@ -739,7 +746,15 @@ pub fn sl_point_is_goal(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
         let triangle = e.mem.u16(node.addr() + 0xc);
         e.mem.set_u16(ebp - 4, triangle);
         let target = ebp - 0x30;
-        e.call(LOCATION_POSITION, &args![base + TARGET_LOCATION, target]);
+        typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                Ptr::new(base + TARGET_LOCATION),
+                Ptr::new(target)
+            )
+        );
         let offset = ebp - 0x48;
         copy_words(e, offset, target);
         let near = ebp - 0x3c;

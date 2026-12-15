@@ -263,7 +263,7 @@ fn component_append_hit(e: &mut Engine, hits: Ptr) -> u32 {
     slot
 }
 
-fn component_memory_router(e: &mut Engine) -> u32 {
+pub(super) fn component_memory_router(e: &mut Engine) -> u32 {
     engine_core::typed_call!(
         crate::havok::FAMILY,
         0x00c8_5750,
@@ -315,7 +315,7 @@ pub(super) fn component_allocator(e: &mut Engine) -> u32 {
     e.mem.u32(router + FIELD_10)
 }
 
-fn component_add_word(e: &mut Engine, addr: u32, delta: u32) -> u32 {
+pub(super) fn component_add_word(e: &mut Engine, addr: u32, delta: u32) -> u32 {
     let value = e.mem.u32(addr).wrapping_add(delta);
     e.mem.set_u32(addr, value);
     value
@@ -1711,7 +1711,15 @@ pub fn bhknicollisionobject_destruct(e: &mut Engine, this: Ptr) {
     if !body.is_null() {
         e.vcall(body.addr(), SLOT, &args![]);
     }
-    e.call(0x00c6_b980, &args![this, Ptr::<()>::NULL]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_b980,
+        crate::havok::shape_resources::bhk_ni_collision_object_set_world_object(
+            e,
+            this.cast(),
+            Ptr::NULL
+        )
+    );
     let remaining = (Ptr::<()>::new(e.mem.u32(this.byte_add(SP_WORLD_OBJECT).addr()))).addr();
     component_release_reference(e, remaining);
     engine_core::typed_call!(
@@ -3463,7 +3471,11 @@ pub fn hk_job_queue_release_one_waiting_thread(e: &mut Engine, this: Ptr, index:
             return;
         }
     }
-    e.call(0x00d0_48e0, &args![this, data]);
+    typed_call!(
+        super::FAMILY,
+        0x00d0_48e0,
+        super::object_patches::wake_job_queue(e, this, data)
+    );
 }
 
 // Typed from 00d04a20
@@ -3502,7 +3514,11 @@ pub fn hkjobqueue_update_array_reserve_more(
     e.mem.set_u32(rule, type_word);
     e.mem.set_u8(rule + FIELD_4, subtype);
     e.mem.set_u32(rule + FIELD_8, thread);
-    e.call(0x00d0_4590, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x00d0_4590,
+        super::object_patches::hk_job_queue_update_job_query_rules(e, this)
+    );
 }
 
 // Typed from 00d056a0
@@ -5654,7 +5670,14 @@ pub fn hk_version_patch_manager_destructor(e: &mut Engine, this: Ptr) {
     let cache = e.mem.u32(base + FIELD_8);
     e.mem.set_u32(base, RECORD);
     if cache != 0 {
-        e.call(0x00db_7f50, &args![Ptr::<()>::new(cache)]);
+        typed_call!(
+            super::FAMILY,
+            0x00db_7f50,
+            super::object_patches::hk_version_patch_manager_uid_from_class_version_destructor(
+                e,
+                Ptr::new(cache)
+            )
+        );
         let allocator = component_allocator(e);
         e.vcall(allocator, SLOT, &args![cache, ARGUMENT]);
     }
@@ -6446,8 +6469,15 @@ pub fn hk_data_world_dict_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let allocator = component_allocator(e);
     let block = e.vcall(allocator, SLOT, &args![ARGUMENT]).u32();
     let tracker_ptr = if block != 0 {
-        e.call(0x00dc_7fd0, &args![Ptr::<()>::new(block)])
-            .ptr::<()>()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00dc_7fd0,
+            crate::havok::data_objects::initialize_reference_tracker(
+                e,
+                crate::word_as(Ptr::<()>::new(block))
+            )
+        ))
+        .ptr::<()>()
     } else {
         Ptr::<()>::NULL
     };

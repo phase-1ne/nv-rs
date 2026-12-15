@@ -422,9 +422,9 @@ fn add_regenerated_round(e: &mut Engine, weapon_form: u32) {
         );
         let player = e.mem.u32(PLAYER_SINGLETON);
         let first = e.call(0x0052_5980, &args![weapon_form, player]).u32();
-        e.call(0x0048_18e0, &args![object, first, 1u32, 0u32]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(object), crate::word_as(first), crate::word_as(1u32), crate::word_as(0u32)); registers object, first, 1u32, 0u32);
         let player = e.mem.u32(PLAYER_SINGLETON);
-        e.call(0x0048_21a0, &args![object, player, 1u32]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(object), crate::word_as(player), crate::word_as(1u32)); registers object, player, 1u32);
         let player = e.mem.u32(PLAYER_SINGLETON);
         let second = e.call(0x0052_5980, &args![weapon_form, player]).u32();
         let player = e.mem.u32(PLAYER_SINGLETON);
@@ -775,7 +775,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     crate::ai::methods::playercharacter_initialize_globals(e)
                 );
                 let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
-                e.call(0x0052_99a0, &args![modifier, 1.0f32, 0u32]);
+                engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0052_99a0,
+                    crate::cell_refs::scene_effects::form_trigger(
+                        e,
+                        crate::word_as(modifier),
+                        crate::word_as(1.0f32),
+                        crate::word_as(0u32)
+                    )
+                ));
                 e.mem.set_u8(this.wrapping_add(F_TURBO), 1);
             }
             let scale = setting(e, TURBO_TIME_SCALE_SETTING);
@@ -791,7 +800,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             refresh_animation_speed(e, this, speed, false);
         } else if !slow_mo_running {
             let modifier = e.call(0x0048_3a00, &args![TURBO_MODIFIER_NAME]).u32();
-            e.call(0x0052_9c90, &args![modifier]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0052_9c90,
+                crate::cell_refs::scene_effects::form_stop(e, crate::word_as(modifier))
+            );
             if byte(e, this.wrapping_add(F_TURBO)) {
                 typed_call!(
                     crate::ai::FAMILY,
@@ -995,7 +1008,16 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         0x0048_39c0,
                         forms::tesform::form_by_id(e, FORM_ID_8CD8C)
                     );
-                    e.call(0x0052_99a0, &args![modifier, 1.0f32, 0u32]);
+                    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0052_99a0,
+                        crate::cell_refs::scene_effects::form_trigger(
+                            e,
+                            crate::word_as(modifier),
+                            crate::word_as(1.0f32),
+                            crate::word_as(0u32)
+                        )
+                    ));
                     applied = true;
                 }
             }
@@ -1005,7 +1027,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     0x0048_39c0,
                     forms::tesform::form_by_id(e, FORM_ID_8CD8C)
                 );
-                e.call(0x0052_9c90, &args![modifier]);
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0052_9c90,
+                    crate::cell_refs::scene_effects::form_stop(e, crate::word_as(modifier))
+                );
                 typed_call!(
                     FAMILY,
                     0x0096_3e00,
@@ -1045,7 +1071,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     0x0048_39c0,
                     forms::tesform::form_by_id(e, FORM_ID_8CD8C)
                 );
-                e.call(0x0052_9c90, &args![modifier]);
+                engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0052_9c90,
+                    crate::cell_refs::scene_effects::form_stop(e, crate::word_as(modifier))
+                );
                 e.mem.set_u8(this.wrapping_add(F_NIGHT_VISION), 0);
             }
             typed_call!(
@@ -1578,7 +1608,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                                 crate::word_as(reactor)
                             )
                         ) {
-                            e.call(0x007d_0a70, &args![]);
+                            engine_core::typed_call!(crate::interface::FAMILY, 0x007d0a70, crate::interface::menu_selection::start_choose_main_menu(e); registers );
                         }
                     }
                 } else {
@@ -1620,7 +1650,7 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         ],
                     );
                 } else {
-                    e.call(0x007d_0a70, &args![]);
+                    engine_core::typed_call!(crate::interface::FAMILY, 0x007d0a70, crate::interface::menu_selection::start_choose_main_menu(e); registers );
                 }
                 e.mem.set_u8(FAST_TRAVEL_PROMPT_SHOWN, 1);
             }
@@ -2673,7 +2703,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
             if e.mem.u32(this.wrapping_add(8)) & 0x10 != 0 {
                 let turn = local(frame, -0x298);
                 let heading = e.call(0x0093_1d70, &args![this]).f32();
-                e.call(0x0052_4ac0, &args![turn, -heading]);
+                {
+                    let arg0 = turn;
+                    let arg1 = -heading;
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+                };
                 let turned = e
                     .call(0x004b_3ae0, &args![local(frame, -0x2a4), stick, turn])
                     .u32();
@@ -3601,7 +3635,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                 }
                 if opened {
                     let form = e.call(0x005d_2860, &args![]).u32();
-                    e.call(0x0052_9c90, &args![form]);
+                    engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0052_9c90,
+                        crate::cell_refs::scene_effects::form_stop(e, crate::word_as(form))
+                    );
                     typed_call!(
                         FAMILY,
                         0x0086_fd90,

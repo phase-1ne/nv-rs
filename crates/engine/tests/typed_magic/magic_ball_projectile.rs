@@ -1075,7 +1075,6 @@ fn init_load_game_remakes_the_light() {
     .setup(|e, case| {
         world(e);
         let word = case.word(0);
-        const AV_EFFECT: u32 = 0x0040_a300;
         const INIT_REFERENCE: u32 = 0x0055_f5f0;
         const DEFER_DELETE: u32 = 0x0085_a3d0;
         e.register(DEFER_DELETE, ok);
@@ -1103,7 +1102,6 @@ fn init_load_game_remakes_the_light() {
                 0
             })
         });
-        e.register(AV_EFFECT, |_, _| ret(0));
         e.register(INIT_REFERENCE, ok);
         e.register(LOAD, ok);
         let this = object(
@@ -1173,6 +1171,7 @@ fn init_load_game_remakes_the_light() {
         vec![this, 0x77, 3]
     })
     .goes_by_address(&[0x0085_a3d0])
+    .goes_by_address(&[0x0054_8230])
     .run()
     .assert_same();
 }
@@ -1246,6 +1245,7 @@ fn finish_init_load_game_sets_the_collision_filter() {
         e.mem.set_u32(PLAYER, player);
         vec![this, 0x77, 3]
     })
+    .goes_by_address(&[0x004b_5260])
     .run()
     .assert_same();
 }
@@ -1314,6 +1314,7 @@ fn constructor_initialises_fields_and_counts_other_casters() {
             case.word(1),
         ]
     })
+    .goes_by_address(&[0x0054_8230, 0x0055_32a0])
     .run()
     .assert_same();
 }

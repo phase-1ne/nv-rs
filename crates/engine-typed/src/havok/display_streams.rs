@@ -57,7 +57,6 @@ const SLOT_UPDATE_CAMERA: u32 = 0x18;
 const SLOT_UPDATE_GEOMETRY: u32 = 0x10;
 const SNPRINTF: u32 = 0x00cb_0f60;
 const STREAM_AFTER_LOAD: u32 = 0x00a6_45b0;
-const SUBPART_SAVE: u32 = 0x00cc_c620;
 const TAIL_MASK: i32 = 0x8000_01ff_u32 as i32;
 
 fn send_object_request(
@@ -818,7 +817,15 @@ pub fn bhk_extended_mesh_shape_data_save_binary(e: &mut Engine, this: Ptr, strea
         let mut offset = 0u32;
         loop {
             let element = e.mem.u32(me + 0xc).wrapping_add(offset);
-            e.call(SUBPART_SAVE, &args![element, stream]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00cc_c620,
+                crate::havok::shape_resources::save_mesh_part(
+                    e,
+                    crate::word_as(element),
+                    crate::word_as(stream)
+                )
+            );
             index += 1;
             offset = offset.wrapping_add(0x14);
             if index >= e.mem.u32(me + 8) {

@@ -354,6 +354,7 @@ fn save_00850bf0() {
 fn save_008510e0() {
     Diff::new(entry!(0x008510e0, save::manager::fn_008510e0() -> u32))
         .family(&save::SAVE)
+        .goes_by_address(&[LIST_MENU_COUNT])
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             e.map(0x011d_a4f0, 4);
@@ -1070,6 +1071,7 @@ fn save_00850d60() {
     Diff::new(entry!(0x00850d60, save::manager_ops::fn_00850d60(Ptr)))
         .goes_by_address(&[0x005f_5880])
         .family(&leaf::LEAVES)
+        .goes_by_address(&[0x0044_8620])
         .goes_by_address(&[
             0x0040_3e20,
             0x0045_3a70,
@@ -1245,6 +1247,7 @@ fn save_00851b40() {
         vec![e.mem.alloc(4), buffer]
     })
     .goes_by_address(MANAGER_BY_ADDRESS)
+    .goes_by_address(&[0x0057_8870])
     .run()
     .assert_same();
 }

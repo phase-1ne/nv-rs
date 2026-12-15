@@ -910,6 +910,7 @@ fn actor_p4_melee_pickup_sound_and_eye_vector() {
     .on_world(&[0, 8, 44], &[Input::Of(&[0, 1])], |_, w, case| {
         vec![w.actor, w.eye, w.eye + 0x10, case.word(1)]
     })
+    .goes_by_address(&[0x0052_4ac0])
     .goes_by_address(&[0x0043_9f50])
     .run()
     .assert_same();
@@ -931,7 +932,8 @@ fn actor_p4_melee_explosion_push() {
 #[test]
 fn actor_p4_melee_swing() {
     Diff::new(entry!(0x008a_e660, actor_melee::melee_swing(Ptr, u8) -> bool))
-        .goes_by_address(&[0x004b_5820, 0x0052_4c40, 0x0051_4410])
+        .goes_by_address(&[0x0068_90b0])
+        .goes_by_address(&[0x004b_5820, 0x0052_4c40, 0x0051_4410, 0x0083_7520])
         .on_world(
             &[
                 2, 3, 5, 6, 8, 9, 10, 11, 14, 15, 17, 18, 19, 23, 25, 28, 29, 30, 33, 45, 47, 48,
@@ -940,6 +942,7 @@ fn actor_p4_melee_swing() {
             &[],
             |_, w, case| vec![w.actor, case.word(0) >> 5 & 1],
         )
+        .goes_by_address(&[0x004b_5260, 0x0052_4ac0])
         .goes_by_address(&[0x004b_df00, 0x004b_e380, 0x004c_8c10])
         .goes_by_address(&[0x0043_9f50, 0x0064_6310, 0x0064_63e0])
         .run()

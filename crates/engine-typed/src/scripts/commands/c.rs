@@ -29,13 +29,9 @@ const DATE_GET_DAY: u32 = 0x004b_1070;
 /// flag`).
 const SET_ACTION_FLAG: u32 = 0x005a_c750;
 /// `TESObjectREFR::AddAddonNodes` (Xbox PDB), `cdecl` (`node`): `AL`.
-const ADD_ADDON_NODES: u32 = 0x0057_7e20;
 /// `TESObjectREFR::RemoveAddonNodes` (Xbox PDB), `cdecl` (`node`): `AL`.
-const REMOVE_ADDON_NODES: u32 = 0x0057_8300;
 /// `TESObjectREFR::GetOrientation` (Xbox PDB), `thiscall` (`NiMatrix3`
 /// buffer): returns the buffer.
-/// `bhkNiCollisionObject::ResetSim` (Xbox PDB), `cdecl` (`object, 1`).
-const RESET_SIM: u32 = 0x00c6_bd00;
 /// `TESObjectREFR::SetLocationOnReference` (Xbox PDB), `thiscall` (the
 /// address of three floats).
 const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
@@ -937,7 +933,12 @@ pub fn script_add_flames_function(e: &mut Engine, a: ScriptArgs) -> bool {
     if object != 0 {
         node = e.vcall(object, 0xc, &args![]).u32();
     }
-    let added = e.call(ADD_ADDON_NODES, &args![node]).u8();
+    let added = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0057_7e20,
+        crate::cell_refs::scene_effects::tes_object_refr_add_addon_nodes(e, crate::word_as(node))
+    ))
+    .u8();
     e.mem.set_f64(a.result.addr(), f64::from(added));
     if added != 0 {
         typed_call!(
@@ -983,7 +984,15 @@ pub fn script_remove_flames_function(e: &mut Engine, a: ScriptArgs) -> bool {
     let object = e.vcall(this, 0x1d0, &args![]).u32();
     if object != 0 {
         let node = e.vcall(object, 0xc, &args![]).u32();
-        let removed = e.call(REMOVE_ADDON_NODES, &args![node]).u8();
+        let removed = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8300,
+            crate::cell_refs::scene_effects::tes_object_refr_remove_addon_nodes(
+                e,
+                crate::word_as(node)
+            )
+        ))
+        .u8();
         e.mem.set_f64(a.result.addr(), f64::from(removed));
     }
     if echo_enabled(e) {
@@ -1188,7 +1197,15 @@ pub fn script_move_to_function_base(
                             )
                         );
                     });
-                    e.call(RESET_SIM, &args![node, 1u32]);
+                    typed_call!(
+                        crate::havok::FAMILY,
+                        0x00c6_bd00,
+                        crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(
+                            e,
+                            Ptr::new(node),
+                            1
+                        )
+                    );
                     e.with_stack(UPDATE_DATA_SIZE, |e, update_data| {
                         typed_call!(
                             crate::game_update::FAMILY,

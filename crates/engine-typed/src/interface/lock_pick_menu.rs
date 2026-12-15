@@ -83,7 +83,6 @@ const DEGREES_TO_RADIANS: u32 = 0x0102_3128;
 /// Point and matrix helpers of `RotateLockpickModel`.
 const POINT_OP_4A0BD0: u32 = 0x004a_0bd0;
 const POINT_OP_439EF0: u32 = 0x0043_9ef0;
-const MATRIX_MAKE_Y_ROTATION: u32 = 0x0043_f850;
 const MATRIX_TIMES_POINT: u32 = 0x004b_4500;
 /// Offsets in `LockPickMenu` (Xbox PDB names, PC offsets).
 const LOCK_STATE: u32 = 0x28;
@@ -145,7 +144,6 @@ const CAPTION_FOR_TILE_54: u32 = 0x011d_33fc;
 const LOCKPICK_ITEM: u32 = 0x011c_a268;
 
 // The 3D elements' callees and data.
-const LOAD_FILE: u32 = 0x0044_7080;
 const MODEL_LOADER: u32 = 0x011c_3b3c;
 const LOCK_MODEL_FILE: u32 = 0x0107_44e4;
 const PICK_MODEL_FILE: u32 = 0x0107_44c4;
@@ -158,7 +156,6 @@ const INTRO_NAME: u32 = 0x0104_8458;
 const ROTATE_NAME: u32 = 0x0104_844c;
 const BREAK_NAME: u32 = 0x0104_8444;
 const NODE_SLOT_ATTACH_CHILD: u32 = 0xdc;
-const MATRIX_MAKE_X_ROTATION: u32 = 0x0052_4ac0;
 const MATRIX_ROTATION_4A0C90: u32 = 0x004a_0c90;
 const NODE_SET_TRANSLATE_XYZ: u32 = 0x004b_c1f0;
 const GET_CONTROLLER: u32 = 0x00a5_c570;
@@ -522,10 +519,7 @@ pub fn lock_pick_menu_rotate_lockpick_model(e: &mut Engine, this: Ptr, position:
                     radians,
                 );
                 let angle = x87_store32(angle);
-                e.call(
-                    MATRIX_MAKE_Y_ROTATION,
-                    &args![rotation, x87_quiet_bits(angle)],
-                );
+                typed_call!(crate::cell_refs::FAMILY, 0x0043_f850, crate::cell_refs::model_requests::ni_matrix3_make_y_rotation(e, Ptr::new(rotation), crate::word_as(x87_quiet_bits(angle))); words rotation, x87_quiet_bits(angle));
                 let rotated = e
                     .call(MATRIX_TIMES_POINT, &args![rotation, turned, offset])
                     .u32();
@@ -1315,19 +1309,37 @@ fn create_contents(e: &mut Engine, root: u32, target: u32, level: u32, flag: u32
 pub fn lock_pick_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let loader: u32 = e.global(MODEL_LOADER);
-    let lock = e
-        .call(
-            LOAD_FILE,
-            &args![loader, LOCK_MODEL_FILE, 0u32, 1u32, 0u32, 0u32, 0u32],
+    let lock = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7080,
+        crate::cell_refs::model_requests::model_loader_load_file(
+            e,
+            crate::word_as(loader),
+            crate::word_as(LOCK_MODEL_FILE),
+            crate::word_as(0u32),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
         )
-        .u32();
+    ; words loader, LOCK_MODEL_FILE, 0u32, 1u32, 0u32, 0u32, 0u32))
+    .u32();
     let loader: u32 = e.global(MODEL_LOADER);
-    let pick = e
-        .call(
-            LOAD_FILE,
-            &args![loader, PICK_MODEL_FILE, 0u32, 1u32, 0u32, 0u32, 0u32],
+    let pick = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7080,
+        crate::cell_refs::model_requests::model_loader_load_file(
+            e,
+            crate::word_as(loader),
+            crate::word_as(PICK_MODEL_FILE),
+            crate::word_as(0u32),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
         )
-        .u32();
+    ; words loader, PICK_MODEL_FILE, 0u32, 1u32, 0u32, 0u32, 0u32))
+    .u32();
     for word in 0..9 {
         let value: u32 = e.global(IDENTITY_MATRIX + 4 * word);
         e.mem.set_u32(base + PICK_ROTATE + 4 * word, value);
@@ -1389,7 +1401,7 @@ pub fn lock_pick_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
         e.with_stack(0x24, |e, turn| {
             e.with_stack(0x24, |e, product| {
                 let angle = x87_quiet_bits(e.global::<u32>(LOCK_TILT));
-                e.call(MATRIX_MAKE_X_ROTATION, &args![tilt, angle]);
+                { let arg0 = tilt; let arg1 = angle; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) };
                 let angle = x87_quiet_bits(e.global::<u32>(LOCK_TILT));
                 e.call(MATRIX_ROTATION_4A0C90, &args![turn, angle]);
                 let rotation = typed_call!(

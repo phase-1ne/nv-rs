@@ -152,7 +152,6 @@ const HIGH_PROCESS_CONSTRUCT: u32 = 0x008d_7510;
 /// The process lists object (`011e0e80`) and the list `004610f0` gives on it.
 const PROCESS_LISTS: u32 = 0x011e_0e80;
 /// `004b5260`: the first collision object of a node.
-const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
 /// `0062ab60`: applies a force to a body.
 const APPLY_FORCE: u32 = 0x0062_ab60;
 /// `TESObjectREFR::Set3D` (`005702e0`): `(this, node, flag)`.
@@ -231,7 +230,7 @@ pub fn destroy(e: &mut Engine, this: Ptr) {
     if node != 0 {
         let record = e.mem.u32(at + COLLISION);
         if record != 0 && e.mem.u32(record + COLLISION_TYPE) == 1 {
-            let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
+            let object = { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
             let body = if object == 0 {
                 0
             } else {
@@ -606,7 +605,6 @@ const APPLY_VELOCITY: u32 = 0x0062_a7e0;
 /// `00575830`: sets a reference's location.
 const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
 
-const NORMALIZE: u32 = 0x0052_5340;
 const SET_LINEAR_VELOCITY: u32 = 0x0056_15d0;
 const SIGN: u32 = 0x0063_1070;
 const SET_ANGULAR_VELOCITY: u32 = 0x0056_1630;
@@ -632,7 +630,7 @@ pub fn apply_collision(e: &mut Engine, this: Ptr) -> bool {
         0
     } else {
         let node = e.vcall(at, 0x1d0, &[]).u32();
-        e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32()
+        { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32()
     };
     if object == 0 {
         e.call(PRINT_MESSAGE, &args![MESSAGE_NO_COLLISION_DATA]);
@@ -786,7 +784,7 @@ pub fn hit_reference(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
     let bone = e
         .mem
         .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
-    let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![bone]).u32();
+    let object = { let arg0 = bone; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
     if object == 0 {
         return false;
     }
@@ -1042,9 +1040,9 @@ pub fn hit_bounce(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
                 crate::word_as(at + DELTA)
             )
         );
-        e.call(NORMALIZE, &args![back]);
+        { let arg0 = back; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let normal = e.mem.u32(at + COLLISION) + COLLISION_NORMAL;
-        e.call(NORMALIZE, &args![normal]);
+        { let arg0 = normal; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let normal = e.mem.u32(at + COLLISION) + COLLISION_NORMAL;
         let dot =
             typed_call!(leaf::FAMILY, 0x004b_6190, leaf::point3_dot(e, normal, back)).to_bits();
@@ -1157,7 +1155,7 @@ pub fn hit_bounce(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
             e.mem.set_u32(z, x87_store32(x87_mul(sign, side)));
         }
         e.mem.set_u32(y, 0.0f32.to_bits());
-        e.call(NORMALIZE, &args![local_normal]);
+        { let arg0 = local_normal; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let setting = typed_call!(
             crate::game_update::FAMILY,
             0x0040_3e20,
@@ -1207,7 +1205,7 @@ pub fn hit_bounce(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
         e.call(SET_ANGULAR_VELOCITY, &args![body, turned]);
     });
     let node = e.vcall(at, 0x1d0, &[]).u32();
-    let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
+    let object = { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
     if object != 0 {
         typed_call!(crate::cell_refs::FAMILY, 0x0057_3ed0, crate::cell_refs::methods::tesobjectrefr_invoke_argument(e, crate::word_as(object), 1u8); words object, 1u32);
     }
@@ -1410,7 +1408,6 @@ pub fn process_level_move(e: &mut Engine, this: Ptr) -> bool {
     }
 }
 
-const BLEND: u32 = 0x0064_6660;
 const CONTROLLER_WORLD: u32 = 0x0062_1ad0;
 const OBJECT_WAKE: u32 = 0x00b6_b910;
 const SET_CONTROLLER_POSITION: u32 = 0x0056_20e0;
@@ -1488,9 +1485,7 @@ pub fn place_controller(e: &mut Engine, this: Ptr, shooter: Ptr, value: f32) {
                     )
                 );
                 let fifty = x87_quiet_bits(e.mem.u32(FLOAT_FIFTY));
-                let blended = e
-                    .call(BLEND, &args![x87_quiet(value), f32::from_bits(fifty)])
-                    .f64();
+                let blended = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0064_6660, crate::forms::impact_records::blend_gravity(e, crate::word_as(x87_quiet(value)), crate::word_as(f32::from_bits(fifty))))).f64();
                 typed_call!(
                     crate::magic::FAMILY,
                     0x0040_7860,
@@ -2174,7 +2169,7 @@ pub fn hit_ground_record(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
         let direction = locals.addr();
         let sum = direction + 0xc;
         copy_words(e, direction, at + DELTA, 3);
-        e.call(NORMALIZE, &args![direction]);
+        { let arg0 = direction; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let length = x87_quiet_bits(e.mem.u32(FLOAT_TWENTY_FOUR));
         typed_call!(
             crate::pathing::FAMILY,
@@ -2334,10 +2329,8 @@ const SETTING_IMPULSE: u32 = 0x011c_f624;
 const SETTING_KEEP_CHANCE: u32 = 0x011c_f510;
 const HIT_ACTOR: u32 = 0x005a_c750;
 const ANGLE_SET: u32 = 0x004a_0c90;
-const PITCH_SET: u32 = 0x0052_4ac0;
 const MATRIX_PRODUCT: u32 = 0x0043_f8d0;
 const PICK_CONSTRUCT: u32 = 0x0062_40d0;
-const PICK_BLOCKED: u32 = 0x00c7_ff40;
 
 const MATERIAL_KIND_OF: u32 = 0x0062_05a0;
 const RELEASE_FORCE: u32 = 0x00cb_9650;
@@ -2492,7 +2485,11 @@ fn actor_hit(
         0x0093_1d70,
         super::movement::looking(e, crate::word_as(this))
     );
-    e.call(PITCH_SET, &args![pitch, x87_store32(looking)]);
+    {
+        let arg0 = pitch;
+        let arg1 = x87_store32(looking);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     let product = e
         .call(MATRIX_PRODUCT, &args![heading, local(0x144), pitch])
         .u32();
@@ -2507,7 +2504,10 @@ fn actor_hit(
             crate::word_as(direction)
         )
     );
-    e.call(NORMALIZE, &args![direction]);
+    {
+        let arg0 = direction;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0)
+    };
     let two = x87_quiet_bits(e.mem.u32(FLOAT_TWO));
     let reach = x87_quiet_bits(e.mem.u32(distance));
     let ahead = typed_call!(
@@ -2590,7 +2590,7 @@ fn actor_hit(
             local,
             BoneLocals::FIRST,
         );
-        let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![bone]).u32();
+        let object = { let arg0 = bone; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
         if object != 0 {
             body = typed_call!(
                 crate::distant_terrain::FAMILY,
@@ -2662,7 +2662,16 @@ fn actor_hit(
             super::actor_alert::set_lane_3(e, crate::word_as(pick), crate::word_as(radius))
         );
         let picked = if blocked {
-            e.call(PICK_BLOCKED, &args![ray_root, 7u32]).u32()
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c7_ff40,
+                crate::havok::world_queries::find_layer(
+                    e,
+                    crate::word_as(ray_root),
+                    crate::word_as(7u32)
+                )
+            ))
+            .u32()
         } else {
             let alive = !e.vcall(target_at, 0x22c, &args![1u32]).bool();
             engine_core::typed_call!(

@@ -248,6 +248,9 @@ const SLOTS: &[u32] = &[
 /// The typed callees outside the leaves: by address in these tests, each running as its
 /// stand-in or, for this part's own functions and `008bffa0`, as its translation.
 const BY_ADDRESS: &[u32] = &[
+    0x009e_c670,
+    0x009e_c810,
+    0x009e_c830,
     0x009e_b500,
     0x0040_1170,
     0x0041_ce50,
@@ -1030,6 +1033,7 @@ fn actor_p7_crime_against_a_victim_and_its_tests() {
         }
         vec![w.actor, w.other, 0x11, 0x22]
     })
+    .goes_by_address(&[0x0057_85e0])
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -1432,6 +1436,7 @@ fn actor_p7_fake_weapon_hit_sound() {
         }
         vec![w.actor, 0x7f80_0001, 0x4120_0000, 2, 3, 0x10, 1]
     })
+    .goes_by_address(&[0x004b_5260])
     .run()
     .assert_same();
 }

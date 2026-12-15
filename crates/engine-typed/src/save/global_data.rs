@@ -31,7 +31,6 @@ const SAVE_LOAD_GAME: u32 = 0x011d_df38;
 
 /// The data-type save handlers of `0084bcd0`.
 const MISC_STATS_SAVE: u32 = 0x004d_5fa0;
-const COMBAT_MANAGER_SAVE_GAME: u32 = 0x0099_32d0;
 const SKY_SAVE_GAME: u32 = 0x0063_eb70;
 /// `0059bb30` (`thiscall`): the word at +0x24.
 const TES_WORD_24: u32 = 0x0059_bb30;
@@ -46,7 +45,6 @@ const UNKNOWN_LOAD_TYPE: u32 = 0x0107_f5e0;
 const UNKNOWN_INIT_TYPE: u32 = 0x0107_f61c;
 const UNKNOWN_FINISH_TYPE: u32 = 0x0107_f658;
 const UNKNOWN_REVERT_TYPE: u32 = 0x0107_f698;
-const COMBAT_MANAGER_INIT_LOAD_GAME: u32 = 0x0099_3600;
 const MISC_STATS_REVERT: u32 = 0x004d_60c0;
 /// `__RTDynamicCast` (`00ec43fb`, `cdecl`: object, offset, source type, target type, by
 /// reference) and its type descriptors.
@@ -56,16 +54,10 @@ const CAST_GLOBAL_TYPE: u32 = 0x0118_3ad4;
 const CAST_IMAGE_SPACE_MODIFIER_TYPE: u32 = 0x0118_62b8;
 const CAST_WORLD_SPACE_TYPE: u32 = 0x0118_3fd0;
 const CAST_REFERENCE_TYPE: u32 = 0x0118_41cc;
-/// `BGSReconstructFormsInAllFilesMap::AddForm` (`00843630`, `thiscall`: form, word).
-const RECONSTRUCT_ADD_FORM: u32 = 0x0084_3630;
 const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
 /// The `NiTMapBase<.., TESGlobal *, bool>` and `NiTMap<TESGlobal *, bool>` vtables.
 const GLOBAL_MAP_BASE_VTABLE: u32 = 0x0107_f734;
 const GLOBAL_MAP_VTABLE: u32 = 0x0107_f714;
-/// `ImageSpaceModifierInstanceForm::Trigger` (`005299a0`, `cdecl`: modifier, a `float`, 0),
-/// `006694c0` (`thiscall` on the instance, a `float`) and the float it is given less
-/// (`011c3c08`).
-const IMAGE_SPACE_TRIGGER: u32 = 0x0052_99a0;
 const EFFECT_TIME: u32 = 0x011c_3c08;
 const REVERT_SECOND: u32 = 0x004d_efb0;
 const REVERT_OBJECT: u32 = 0x00c5_0930;
@@ -114,7 +106,15 @@ pub fn bgs_save_load_global_data_save_global_data(e: &mut Engine, kind: u32, buf
         }
         5 => {
             let manager: u32 = e.global(COMBAT_MANAGER);
-            e.call(COMBAT_MANAGER_SAVE_GAME, &args![manager, buffer]);
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0099_32d0,
+                crate::ai::combat_decisions::combat_manager_save_game(
+                    e,
+                    crate::word_as(manager),
+                    crate::word_as(buffer)
+                )
+            );
         }
         6 => {
             typed_call!(
@@ -697,7 +697,15 @@ pub fn fn_0084c030(e: &mut Engine, kind: u32, buffer: u32) -> bool {
         }
         5 => {
             let manager: u32 = e.global(COMBAT_MANAGER);
-            e.call(COMBAT_MANAGER_INIT_LOAD_GAME, &args![manager, buffer]);
+            engine_core::typed_call!(
+                crate::ai::FAMILY,
+                0x0099_3600,
+                crate::ai::combat_decisions::combat_manager_init_load_game(
+                    e,
+                    crate::word_as(manager),
+                    crate::word_as(buffer)
+                )
+            );
             true
         }
         9 => {
@@ -895,7 +903,6 @@ const POSITION_PLAYER: u32 = 0x0093_c200;
 const CENTER_ON_CELL: u32 = 0x0093_db60;
 const BORDER_OBJECT: u32 = 0x011e_08e0;
 const HANDLER_CELL_AT: u32 = 0x0046_1c20;
-const CELL_REMOVE_REFERENCE: u32 = 0x0054_ca90;
 const STRING_TEXT: u32 = 0x0040_8da0;
 const STRSTR: u32 = 0x00ec_7750;
 const QUEST_DEBUG_FORMAT: u32 = 0x0107_f6e4;
@@ -903,7 +910,6 @@ const PATCH_DEBUG_TEXT: u32 = 0x0107_f6d4;
 const PLAYER_QUEST_WORD: u32 = 0xe4c;
 const START_REFERENCE_SETTING: u32 = 0x011d_e25c;
 const DEFAULT_WORLD_SPACE_ID: u32 = 0x000d_a726;
-const WORLD_CELL_AT: u32 = 0x0058_75a0;
 const HANDLER_NEW_CELL: u32 = 0x0046_1330;
 const GARBAGE_CLEAR_ALL: u32 = 0x0086_8d70;
 const FINISH_LOAD: u32 = 0x00c4_59d0;
@@ -1191,7 +1197,7 @@ pub fn fn_0084c5a0(e: &mut Engine, buffer: u32) {
                             0x008d_6f30,
                             crate::ai_queries::queries::word_at_40(e, crate::word_as(player))
                         );
-                        e.call(CELL_REMOVE_REFERENCE, &args![parent, player]);
+                        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0054_ca90, crate::cell_refs::scene_effects::tes_object_cell_remove_reference(e, crate::word_as(parent), crate::word_as(player)));
                     }
                     let tes: u32 = e.global(TES);
                     typed_call!(
@@ -1365,12 +1371,12 @@ pub fn fn_0084c5a0(e: &mut Engine, buffer: u32) {
                     .u32();
                 if space != 0 {
                     let minus_18 = (-0x12i32) as u32;
-                    let mut cell = e.call(WORLD_CELL_AT, &args![space, minus_18, 0u32]).u32();
+                    let mut cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0058_75a0, crate::cell_refs::world_terrain::get_cell_from_cell_coord(e, crate::word_as(space), crate::word_as(minus_18), crate::word_as(0u32)))).u32();
                     if cell == 0 {
                         cell = typed_call!(crate::cell_refs::FAMILY, 0x0058_5b30, crate::cell_refs::reference_queries::tes_world_space_load_cell(e, crate::word_as(space), crate::word_as(minus_18), crate::word_as(0u32))).addr();
                     }
                     if cell == 0 {
-                        cell = e.call(WORLD_CELL_AT, &args![space, 0u32, 0u32]).u32();
+                        cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0058_75a0, crate::cell_refs::world_terrain::get_cell_from_cell_coord(e, crate::word_as(space), crate::word_as(0u32), crate::word_as(0u32)))).u32();
                     }
                     if cell == 0 {
                         cell = typed_call!(crate::cell_refs::FAMILY, 0x0058_5b30, crate::cell_refs::reference_queries::tes_world_space_load_cell(e, crate::word_as(space), crate::word_as(0u32), crate::word_as(0u32))).addr();
@@ -1583,7 +1589,7 @@ pub fn bgs_save_load_global_data_load_globals(e: &mut Engine, buffer: u32) {
                 crate::cell_refs::fields::tesobjectcell_test_bit_6_at_8(e, crate::word_as(global))
             ) {
                 let global = e.mem.u32(key_at);
-                e.call(RECONSTRUCT_ADD_FORM, &args![reconstruct, global, 0u32]);
+                engine_core::typed_call!(crate::main_unit::FAMILY, 0x0084_3630, crate::main_unit::resource_management::bgs_reconstruct_forms_in_all_files_map_add_form(e, crate::word_as(reconstruct), crate::word_as(global), crate::word_as(0u32)));
             }
         }
         engine_core::typed_call!(
@@ -1610,7 +1616,16 @@ pub fn fn_0084ced0(e: &mut Engine) {
     while node != 0 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let global = e.mem.u32(slot);
-        e.call(RECONSTRUCT_ADD_FORM, &args![reconstruct, global, 0u32]);
+        engine_core::typed_call!(
+            crate::main_unit::FAMILY,
+            0x0084_3630,
+            crate::main_unit::resource_management::bgs_reconstruct_forms_in_all_files_map_add_form(
+                e,
+                crate::word_as(reconstruct),
+                crate::word_as(global),
+                crate::word_as(0u32)
+            )
+        );
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
 }
@@ -1681,9 +1696,17 @@ pub fn bgs_save_load_global_data_load_effects(e: &mut Engine, buffer: u32) {
                 .u32();
             if modifier != 0 {
                 let first = x87_quiet_bits(e.mem.u32(first_at));
-                let instance = e
-                    .call(IMAGE_SPACE_TRIGGER, &args![modifier, first, 0u32])
-                    .u32();
+                let instance = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0052_99a0,
+                    crate::cell_refs::scene_effects::form_trigger(
+                        e,
+                        crate::word_as(modifier),
+                        crate::word_as(first),
+                        crate::word_as(0u32)
+                    )
+                ))
+                .u32();
                 if instance != 0 {
                     let now = x87_load32(e.global::<u32>(EFFECT_TIME));
                     let age = x87_store32(x87_sub(now, x87_m32(e.mem.u32(second_at))));

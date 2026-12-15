@@ -139,7 +139,7 @@ fn component_player_value_2(e: &mut Engine, _slot: u32, id: u32) -> i32 {
     e.vcall(player.wrapping_add(STEP), SLOT, &args![id]).i32()
 }
 
-fn component_set_float(e: &mut Engine, tile: u32, trait_id: u32, bits: u32) {
+pub(super) fn component_set_float(e: &mut Engine, tile: u32, trait_id: u32, bits: u32) {
     engine_core::typed_call!(crate::dispatch::FAMILY, 0x00a0_12d0, crate::dispatch::tile::set_float(e, crate::word_as(tile), crate::word_as(trait_id), crate::word_as(bits), 1u8); words tile, trait_id, bits, 1u32);
 }
 
@@ -192,12 +192,10 @@ pub(super) fn component_hide_unchosen(e: &mut Engine, button: u32, index: i32) {
 fn component_set_pressed_option_value(e: &mut Engine, base: u32, value: i32) -> bool {
     const FIELD_C4: u32 = 0xc4;
     let option = e.mem.u32(base + FIELD_C4);
-    e.inline_helper()
-        .call(0x007b_3760, &args![Ptr::<()>::new(option), value])
-        .bool()
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007b_3760, crate::interface::character_menus::menu_option_set_value(e, crate::word_as(Ptr::<()>::new(option)), crate::word_as(value)); inline)).bool()
 }
 
-fn component_set_hidden(e: &mut Engine, node: u32, hidden: u32) {
+pub(super) fn component_set_hidden(e: &mut Engine, node: u32, hidden: u32) {
     engine_core::typed_call!(crate::scene::FAMILY, 0x0045_0f90, crate::scene::trees::set_app_culled(e, crate::word_as(node), crate::word_as(hidden)); words node, hidden);
 }
 
@@ -235,7 +233,7 @@ fn component_slider_ratio(e: &mut Engine, option: Ptr) -> f32 {
     )
 }
 
-fn component_setting_float(e: &mut Engine, setting: u32) -> f32 {
+pub(super) fn component_setting_float(e: &mut Engine, setting: u32) -> f32 {
     let slot = engine_core::typed_call!(
         crate::game_update::FAMILY,
         0x0040_3e20,
@@ -2563,7 +2561,7 @@ pub fn menu_option_list_add_slider_option(
             crate::word_as(max)
         )
     );
-    e.inline_helper().call(0x007b_3760, &args![option, value]);
+    engine_core::typed_call!(crate::interface::FAMILY, 0x007b_3760, crate::interface::character_menus::menu_option_set_value(e, crate::word_as(option), crate::word_as(value)); inline);
     let count = max.wrapping_sub(min).wrapping_add(1);
     let scaled = crate::native::to_float(f64::from(count) * f64::from(fraction));
     let rounded = engine_core::typed_call!(
@@ -2716,10 +2714,7 @@ pub fn racesexmenu_update_get_float_trait_2(e: &mut Engine, this: Ptr) {
                         crate::word_as(Ptr::<()>::new(option))
                     ); inline);
                 let option = e.mem.u32(base + FIELD_C4);
-                let step = e
-                    .inline_helper()
-                    .call(0x007b_3900, &args![Ptr::<()>::new(option)])
-                    .i32();
+                let step = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007b_3900, crate::interface::character_menus::option_step_count(e, crate::word_as(Ptr::<()>::new(option))); inline)).i32();
                 let value = if button == LIMIT_2 {
                     value.wrapping_sub(step)
                 } else {
@@ -3467,7 +3462,7 @@ pub fn startmenu_invoke_list_container_valid(e: &mut Engine, this: Ptr) {
         0x007d_7580,
         crate::interface::menu_lists::option_is_enabled(e, main_list)
     ) {
-        e.call(0x007d_0e40, &args![]);
+        engine_core::typed_call!(crate::interface::FAMILY, 0x007d0e40, crate::interface::menu_selection::start_choose_back(e); registers );
         if component_get_flag(e, this, FLAG_SAVELOAD_BACKOUT) {
             engine_core::typed_call!(
                 crate::interface::FAMILY,
@@ -3842,7 +3837,7 @@ pub fn trait_menu_do_click(e: &mut Engine, this: Ptr, id: u32, tile: u32) {
             );
         }
         CASE_3 => {
-            if e.call(0x0078_77a0, &args![base + PERKS_LIST, tile]).bool() {
+            if engine_core::typed_call!(crate::interface::FAMILY, 0x007877a0, crate::interface::menu_selection::is_perk_selected(e, crate::word_as(base + PERKS_LIST), crate::word_as(tile)); registers base + PERKS_LIST, tile).bool() {
                 engine_core::typed_call!(
                     crate::interface::FAMILY,
                     0x0078_7780,

@@ -247,14 +247,8 @@ pub fn queued_tree_use_distant_3d(e: &mut Engine, this: Ptr) {
         }
     }
     if property != 0 {
-        e.inline_helper().call(
-            0x0044_1130,
-            &args![Ptr::<()>::new(property), ARGUMENT_2_2, 1u8],
-        );
-        e.inline_helper().call(
-            0x0044_1130,
-            &args![Ptr::<()>::new(property), ARGUMENT_2_3, 1u8],
-        );
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0044_1130, crate::cell_refs::model_requests::bs_shader_property_set_flag(e, crate::word_as(Ptr::<()>::new(property)), crate::word_as(ARGUMENT_2_2), crate::word_as(1u8)); inline);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0044_1130, crate::cell_refs::model_requests::bs_shader_property_set_flag(e, crate::word_as(Ptr::<()>::new(property)), crate::word_as(ARGUMENT_2_3), crate::word_as(1u8)); inline);
     }
     e.vcall(this.addr(), SLOT, &args![node]);
 }
@@ -453,7 +447,16 @@ pub fn bipedanim_invoke_body_mod_texture_name(
         0x004a_c110,
         crate::cell_refs::methods::tes_race_address_of_offset(e, crate::word_as(npc))
     );
-    e.call(0x0061_47e0, &args![race, npc, name]);
+    engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x0061_47e0,
+        crate::forms::impact_records::tes_race_get_body_mod_texture_name(
+            e,
+            crate::word_as(race),
+            crate::word_as(npc),
+            crate::word_as(name)
+        )
+    );
     let race = engine_core::typed_call!(
         crate::cell_refs::FAMILY,
         0x004a_c110,
@@ -471,7 +474,17 @@ pub fn bipedanim_invoke_body_mod_texture_name(
         )
     ) {
         let loader = e.mem.u32(MODEL_LOADER);
-        e.call(0x0044_36c0, &args![loader, file, first, second]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_36c0,
+            crate::cell_refs::model_requests::model_loader_queue_texture(
+                e,
+                crate::word_as(loader),
+                crate::word_as(file),
+                crate::word_as(first),
+                crate::word_as(second)
+            )
+        );
     }
     e.mem.free(file.addr());
     e.mem.free(name.addr());
@@ -593,7 +606,13 @@ pub fn biped_anim_clone_helmet(
     );
     let handle = Ptr::<()>::new(e.mem.alloc(ARGUMENT_2));
     component_ni_pointer_new(e, handle, Ptr::<()>::NULL);
-    let copy = if e.call(0x004b_5bf0, &args![file]).bool() {
+    let copy = if engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x004b_5bf0,
+        crate::forms::impact_records::has_morpher_controller(e, crate::word_as(file))
+    ))
+    .bool()
+    {
         let tes = e.mem.u32(TES_GLOBAL);
         let deep = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
             crate::cell_refs::FAMILY,
@@ -651,7 +670,14 @@ pub fn biped_anim_clone_helmet(
         }
         let form = Ptr::<()>::new(e.mem.u32(current.addr()));
         if (!form.is_null()) && e.vcall(form.addr(), SLOT_2, &args![]).bool() {
-            e.call(0x004b_7660, &args![copy]);
+            engine_core::typed_call!(
+                crate::forms::FAMILY,
+                0x004b_7660,
+                crate::forms::impact_records::swap_platform_language_textures(
+                    e,
+                    crate::word_as(copy)
+                )
+            );
         }
         result = copy;
     }

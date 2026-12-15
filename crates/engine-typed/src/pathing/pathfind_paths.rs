@@ -56,8 +56,6 @@ const TELEPORT_SEARCH_CONSTRUCT: u32 = 0x006f_33b0;
 const TELEPORT_SEARCH_BUILD_NODE_PATH: u32 = 0x006f_34e0;
 /// `ECX` = teleport search: `TeleportDoorSearch::~TeleportDoorSearch` (Xbox PDB).
 const TELEPORT_SEARCH_DESTRUCT: u32 = 0x006f_3460;
-/// `ECX` = location, stack (out): copies the position (+4) to `out`, returns `out`.
-const LOCATION_COPY_POSITION: u32 = 0x005c_3420;
 /// `ECX` = location, stack (flag): `PathingLocation::ResolveNavMeshInfo` (Xbox PDB), returns
 /// whether the location has navmesh info.
 const LOCATION_RESOLVE_NAVMESH_INFO: u32 = 0x006d_d6f0;
@@ -80,8 +78,6 @@ const PATH_STEP_ADD: u32 = 0x006c_f4c0;
 const PATH_DOOR_ADD: u32 = 0x006d_ae00;
 /// `ECX` = point, stack (result, scalar): `*result = this * scalar` (`0045bb20`).
 const POINT3_TIMES_SCALAR: u32 = 0x0045_bb20;
-/// `ECX` = point, stack (result, other): the cross product (`004b3800`).
-const POINT3_CROSS: u32 = 0x004b_3800;
 /// `ECX` = point: normalizes it in place (`004a0c10`).
 const POINT3_NORMALIZE: u32 = 0x004a_0c10;
 /// `ECX` = point, stack (other): `NiPoint3::operator==` (exact `float` comparison, `0043_90c0`).
@@ -249,13 +245,27 @@ pub fn pathing_build_teleport_door_path(
             )
             .bool();
         if found {
-            let position = e
-                .call(LOCATION_COPY_POSITION, &args![from, at(-0x20d4)])
-                .u32();
+            let position = typed_call!(
+                crate::scripts::FAMILY,
+                0x005c_3420,
+                crate::scripts::quest_commands::copy_position_words(
+                    e,
+                    from.cast(),
+                    Ptr::new(at(-0x20d4))
+                )
+            )
+            .addr();
             copy_words(e, path.addr() + 0x20, position, 3);
-            let position = e
-                .call(LOCATION_COPY_POSITION, &args![to, at(-0x20e0)])
-                .u32();
+            let position = typed_call!(
+                crate::scripts::FAMILY,
+                0x005c_3420,
+                crate::scripts::quest_commands::copy_position_words(
+                    e,
+                    to.cast(),
+                    Ptr::new(at(-0x20e0))
+                )
+            )
+            .addr();
             copy_words(e, path.addr() + 0x2c, position, 3);
         }
         e.call(TELEPORT_SEARCH_DESTRUCT, &args![search]);
@@ -358,13 +368,27 @@ pub fn pathing_build_low_path(
                 )
             );
             let to_info = e.call(LOCATION_NAVMESH_INFO_FIELD, &args![to]).u32();
-            let to_position = e
-                .call(LOCATION_COPY_POSITION, &args![to, at(-0x41bc)])
-                .u32();
+            let to_position = typed_call!(
+                crate::scripts::FAMILY,
+                0x005c_3420,
+                crate::scripts::quest_commands::copy_position_words(
+                    e,
+                    to.cast(),
+                    Ptr::new(at(-0x41bc))
+                )
+            )
+            .addr();
             let from_info = e.call(LOCATION_NAVMESH_INFO_FIELD, &args![from]).u32();
-            let from_position = e
-                .call(LOCATION_COPY_POSITION, &args![from, at(-0x41c8)])
-                .u32();
+            let from_position = typed_call!(
+                crate::scripts::FAMILY,
+                0x005c_3420,
+                crate::scripts::quest_commands::copy_position_words(
+                    e,
+                    from.cast(),
+                    Ptr::new(at(-0x41c8))
+                )
+            )
+            .addr();
             let found = e
                 .call(
                     LOW_PATH_SEARCH_RUN,
@@ -426,13 +450,27 @@ pub fn pathing_build_low_path(
                     }
                     index += 1;
                 }
-                let position = e
-                    .call(LOCATION_COPY_POSITION, &args![from, at(-0x41d4)])
-                    .u32();
+                let position = typed_call!(
+                    crate::scripts::FAMILY,
+                    0x005c_3420,
+                    crate::scripts::quest_commands::copy_position_words(
+                        e,
+                        from.cast(),
+                        Ptr::new(at(-0x41d4))
+                    )
+                )
+                .addr();
                 copy_words(e, path.addr() + 0x20, position, 3);
-                let position = e
-                    .call(LOCATION_COPY_POSITION, &args![to, at(-0x41e0)])
-                    .u32();
+                let position = typed_call!(
+                    crate::scripts::FAMILY,
+                    0x005c_3420,
+                    crate::scripts::quest_commands::copy_position_words(
+                        e,
+                        to.cast(),
+                        Ptr::new(at(-0x41e0))
+                    )
+                )
+                .addr();
                 copy_words(e, path.addr() + 0x2c, position, 3);
                 typed_call!(
                     crate::scripts::FAMILY,
@@ -647,12 +685,26 @@ fn store_straight_distance(
     scratch: [i32; 3],
 ) {
     let at = |off: i32| ebp.wrapping_add(off as u32);
-    let from_position = e
-        .call(LOCATION_COPY_POSITION, &args![from, at(scratch[0])])
-        .u32();
-    let to_position = e
-        .call(LOCATION_COPY_POSITION, &args![to, at(scratch[2])])
-        .u32();
+    let from_position = typed_call!(
+        crate::scripts::FAMILY,
+        0x005c_3420,
+        crate::scripts::quest_commands::copy_position_words(
+            e,
+            crate::word_as(from),
+            Ptr::new(at(scratch[0]))
+        )
+    )
+    .addr();
+    let to_position = typed_call!(
+        crate::scripts::FAMILY,
+        0x005c_3420,
+        crate::scripts::quest_commands::copy_position_words(
+            e,
+            crate::word_as(to),
+            Ptr::new(at(scratch[2]))
+        )
+    )
+    .addr();
     let difference = typed_call!(
         FAMILY,
         0x0043_9ef0,
@@ -807,7 +859,15 @@ pub fn fn_006d5490(
         e.mem.set_u32(from_node, navmesh);
         let triangle = e.mem.u16(from_triangle);
         e.mem.set_u16(from_node + 4, triangle);
-        e.call(LOCATION_COPY_POSITION, &args![from, at(-0x24)]);
+        typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                from.cast(),
+                Ptr::new(at(-0x24))
+            )
+        );
 
         let to_holder = at(-0x21e0);
         typed_call!(
@@ -852,7 +912,11 @@ pub fn fn_006d5490(
         e.mem.set_u32(to_node, navmesh);
         let triangle = e.mem.u16(to_triangle);
         e.mem.set_u16(to_node + 4, triangle);
-        e.call(LOCATION_COPY_POSITION, &args![to, at(-0x18)]);
+        typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(e, to.cast(), Ptr::new(at(-0x18)))
+        );
 
         let search = at(-0x219c);
         typed_call!(
@@ -941,9 +1005,16 @@ pub fn fn_006d5490(
             super::search::entry_14_of(e, Ptr::<SimpleArray>::new(path), 0u32)
         );
         e.mem.set_u32(at(-0x21a0), first);
-        let position = e
-            .call(LOCATION_COPY_POSITION, &args![from, at(-0x23c4)])
-            .u32();
+        let position = typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                from.cast(),
+                Ptr::new(at(-0x23c4))
+            )
+        )
+        .addr();
         typed_call!(
             FAMILY,
             0x006d_61b0,
@@ -960,9 +1031,16 @@ pub fn fn_006d5490(
                 )
             );
             e.mem.set_u32(at(-0x2210), last);
-            let position = e
-                .call(LOCATION_COPY_POSITION, &args![to, at(-0x23d0)])
-                .u32();
+            let position = typed_call!(
+                crate::scripts::FAMILY,
+                0x005c_3420,
+                crate::scripts::quest_commands::copy_position_words(
+                    e,
+                    to.cast(),
+                    Ptr::new(at(-0x23d0))
+                )
+            )
+            .addr();
             typed_call!(
                 FAMILY,
                 0x006d_61b0,
@@ -1417,7 +1495,15 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         let actor_location = e.call(COVER_ACTOR_LOCATION, &args![request]).u32();
         copy_words(e, at(-0x2c), actor_location, 3);
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
-        e.call(LOCATION_COPY_POSITION, &args![origin, at(-0x20)]);
+        typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                Ptr::new(origin),
+                Ptr::new(at(-0x20))
+            )
+        );
         let mut has_actor_location = true;
         if e.call(POINT3_EQUALS, &args![at(-0x2c), ZERO_VECTOR]).bool() {
             copy_words(e, at(-0x2c), at(-0x20), 3);
@@ -1835,9 +1921,17 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     )
                     .addr();
                     copy_words(e, at(-0xe4), midpoint, 3);
-                    let crossed = e
-                        .call(POINT3_CROSS, &args![at(-0x3c), at(-0x208), at(-0x114)])
-                        .u32();
+                    let crossed = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                        crate::forms::FAMILY,
+                        0x004b_3800,
+                        crate::forms::impact_records::compute_cross_product(
+                            e,
+                            crate::word_as(at(-0x3c)),
+                            crate::word_as(at(-0x208)),
+                            crate::word_as(at(-0x114))
+                        )
+                    ))
+                    .u32();
                     copy_words(e, at(-0x64), crossed, 3);
                     e.mem.set_f32(at(-0x5c), 0.0);
                     e.call(POINT3_NORMALIZE, &args![at(-0x64)]);

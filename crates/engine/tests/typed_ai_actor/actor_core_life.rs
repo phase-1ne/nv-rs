@@ -195,6 +195,9 @@ fn npc_perks_seam(e: &mut Engine, _: &[u32]) -> Option<u32> {
 /// The other families' typed callees, by address in these tests (stand-ins), the AI family's
 /// members' among them.
 const BY_ADDRESS: &[u32] = &[
+    0x00c7_c3a0,
+    0x00c7_b1f0,
+    0x00c7_de60,
     0x0040_6d30,
     0x0040_6d50,
     0x0046_ffb0,
@@ -337,7 +340,6 @@ fn stand_ins(e: &mut Engine) {
         0x0042_26e0 => 0x2e, 0x0082_4970 => 0x2f, 0x0066_e100 => 0x30,
         0x0097_6680 => 0x32, 0x0096_f600 => 0x33, 0x00b4_f5c0 => 0x35,
         0x00b6_6050 => 0x36,
-        0x0093_70b0 => 0x3c,
         0x0057_02e0 => 0x3e, 0x0048_3710 => 0x3f, 0x0046_ffb0 => 0x40,
         0x0082_2a80 => 0x42, 0x0081_53b0 => 0x43, 0x0047_0470 => 0x45,
         0x004f_d380 => 0x46, 0x004a_de00 => 0x47, 0x005f_0c80 => 0x48, 0x0050_fd90 => 0x49,
@@ -892,7 +894,7 @@ fn actor_core_ragdoll_set_up() {
             case.word(3),
         ]
     })
-    .goes_by_address(&[0x004b_05d0, 0x0063_f7b0])
+    .goes_by_address(&[0x004b_05d0, 0x0063_f7b0, 0x0044_7080])
     .max_cases(48)
     .integer_only()
     .goes_by_address(&[0x0060_7810, 0x00c7_5ad0])

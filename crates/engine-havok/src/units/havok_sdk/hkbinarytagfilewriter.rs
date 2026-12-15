@@ -985,7 +985,9 @@ pub fn fn_00dbf450(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr, flag: 
             .u32();
         let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
         let object_indices = this.at(TagfileWriter::object_indices);
-        let record_index = hk_map_base_get_with_default(e, object_indices, low, high, 0xffff_ffff);
+        let record_index = e
+            .call(0x00db_e8c0, &args![object_indices, low, high, u32::MAX])
+            .u32();
         if record_index != 0xffff_ffff {
             let record = record_at(e, this, record_index);
             let references = e.get(record, ObjectRecord::references);
@@ -1557,7 +1559,9 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
             .u32();
         let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
         let object_indices = this.at(TagfileWriter::object_indices);
-        let index = hk_map_base_get_with_default(e, object_indices, low, high, 0xffff_ffff);
+        let index = e
+            .call(0x00db_e8c0, &args![object_indices, low, high, u32::MAX])
+            .u32();
         let record = record_at(e, this, index);
         if e.get(record, ObjectRecord::number) >= 0 {
             fn_00dbe790(e, this.cast(), 5, 0);

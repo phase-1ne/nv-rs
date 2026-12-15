@@ -2,6 +2,9 @@
 mod chunks;
 #[path = "typed_ai/locks.rs"]
 mod locks;
+#[allow(dead_code)]
+#[path = "typed_cell_refs/terrain_fixture.rs"]
+mod terrain_fixture;
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
@@ -70,7 +73,6 @@ const FULL_MASK: u32 = 0x011c_7f0c;
 const OTHER_MASK: u32 = 0x011c_7ef8;
 const ACTUAL_CHUNK_SIZE: u32 = 0x25c;
 const FILE_SWAPPED_AT: u32 = 0x299;
-const READ_CHUNK: u32 = 0x0047_2890;
 const ICON: u32 = 0x4e4f_4349;
 const MAP_CHUNK: u32 = 0x504d_4452;
 const LOAD_TEXTURE: u32 = 0x0048_e3d0;
@@ -181,7 +183,7 @@ fn region_loading_dispatches_all_chunks_and_restarts_cleanup_after_removal() {
             };
             e.mem.set_u8(file + FILE_SWAPPED_AT, 0);
             chunks::record(e, file, if mode == 1 { 0x36 } else { 0x37 }, tags, 32);
-            e.register(READ_CHUNK, |e, a| {
+            chunks::read_data(e, |e, a| {
                 if a[2] != 0 {
                     e.mem.write(a[1], b"DryRegion\0");
                 }
@@ -232,13 +234,13 @@ fn grass_chance_checks_every_water_mode_parent_slope_and_scaled_thread_rounding(
     const SLOT_ANSWER: u32 = 0x0300_4000;
     const HUNDRED: u32 = 0x0101_7a40;
     const WATER: u32 = 0x50;
-    const HEIGHT: u32 = 0x0053_f180;
-    const VECTORS: u32 = 0x0053_caf0;
     let setup = |e: &mut Engine, case: &engine_core::typed::diff::Case| {
         let scenario = case.word(1);
         install_region_lists(e, u32::from(scenario == 11));
         locks::install(e);
         trig_fixture::install_trig(e);
+        // The land's vectors (`0053caf0`) reach `fmod` through `004b1520` (0053cc24, 0053cc49).
+        crt_fixture::fmod_descriptor(e);
         const CRT_THREAD_SIZE: u32 = 0x214;
         const MATHERR_SKIP: u32 = 0x011c_2b60;
         let thread = e.mem.alloc(CRT_THREAD_SIZE);
@@ -310,7 +312,6 @@ fn grass_chance_checks_every_water_mode_parent_slope_and_scaled_thread_rounding(
                 0
             },
         );
-        const CELL_FROM_COORD: u32 = 0x0058_75a0;
         const CELL_EXTRA: u32 = 0x28;
         const LIST_BYTES: u32 = 0x20;
         // The land `00546fb0` answers for a cell that is neither interior nor persistent: the cell.
@@ -320,34 +321,22 @@ fn grass_chance_checks_every_water_mode_parent_slope_and_scaled_thread_rounding(
                 .max(CELL_LAND + WORD_SIZE)
                 .max(WATER + WORD_SIZE),
         );
-        e.register_double(CELL_FROM_COORD, move |_, _| {
-            (if scenario == 2 { 0 } else { cell }).into_ret()
-        });
+        let world = e.mem.alloc(0x50);
+        let cells = if scenario == 2 {
+            vec![]
+        } else {
+            vec![(0, cell)]
+        };
+        terrain_fixture::world_map(e, world, &cells);
         e.mem.set_u8(cell + 0x24, 2 | u8::from(scenario == 3));
-        e.mem.set_u32(cell + CELL_LAND, cell);
+        let land = terrain_fixture::land(e, height, texture, 0, 0);
+        e.mem.set_u32(cell + CELL_LAND, land);
         e.mem
             .set_f32(cell + WATER, if scenario == 14 { 0.1 } else { 10.0 });
         e.map(0x0102_31b0, 8);
         e.map(0x0101_5f5c, 4);
         e.set_global(0x0102_31b0, -f64::MAX);
         e.set_global(0x0101_5f5c, -f32::MAX);
-        e.register_double(HEIGHT, move |e, a| {
-            e.mem.set_f32(a[2], height);
-            Ret::default()
-        });
-        e.register_double(0x0053_a5e0, move |_, _| {
-            (if scenario == 4 { 0 } else { texture }).into_ret()
-        });
-        e.register_double(0x0053_b550, move |_, _| {
-            (7..=13).contains(&scenario).into_ret()
-        });
-        e.register_double(VECTORS, move |e, a| {
-            for (index, value) in [0.2f32, -0.3, 0.5].into_iter().enumerate() {
-                e.mem.set_f32(a[2] + index as u32 * WORD_SIZE, value);
-                e.mem.set_f32(a[3] + index as u32 * WORD_SIZE, -value);
-            }
-            ((7..=13).contains(&scenario)).into_ret()
-        });
         let regions = dirty_region(e, RECORD_SIZE);
         region_list(e, regions + WORD_SIZE, 0);
         let region = dirty_region(e, 0x28);
@@ -386,13 +375,20 @@ fn grass_chance_checks_every_water_mode_parent_slope_and_scaled_thread_rounding(
         let point = dirty_point(e);
         e.mem.set_f32(point, 11.5);
         e.mem.set_f32(point + Y, 20.25);
-        vec![this, point, 7, u32::from((11..=13).contains(&scenario))]
+        vec![this, point, world, u32::from((11..=13).contains(&scenario))]
     };
     Diff::new(entry!(0x004f_59f0, region::grass_generate_chance(Ptr, Ptr, u32, u8) -> f64))
         .record()
         .family(&engine_typed::game_update::GAME_UPDATE)
         .family(&engine_typed::cell_refs::CELL_REFS)
-        .translation_calls_plainly(&[0x00ec_a228, 0x00ed_9b1e, 0x0040_19d0])
+        .goes_by_address(&[0x0085_3130])
+        .translation_calls_plainly(&[
+            0x00ec_a228,
+            0x00ed_9b1e,
+            0x0040_19d0,
+            0x0053_f1e0,
+            0x0053_a700,
+        ])
         .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
         .control_words(&ROUNDING_BY_THREAD)
         .max_cases(4000)
@@ -485,6 +481,17 @@ fn sound_save_writes_optional_music_and_incidentals_and_each_battle_and_sound_re
         .assert_same();
 }
 
+fn expected_sound_id(e: &Engine, file: u32) -> u32 {
+    let original = e.mem.u32(file + WORD_SIZE);
+    if e.mem.u32(file + ACTUAL_CHUNK_SIZE) <= WORD_SIZE {
+        original
+    } else if e.mem.u8(file + FILE_SWAPPED_AT) == 0 {
+        original & 0x00ff_ffff
+    } else {
+        original & 0xffff_ff00
+    }
+}
+
 #[test]
 fn sound_load_handles_every_tag_swaps_resolves_ids_and_discards_missing_sounds() {
     use engine_core::extend::{Owner, SiteSlot};
@@ -496,7 +503,7 @@ fn sound_load_handles_every_tag_swaps_resolves_ids_and_discards_missing_sounds()
     let setup = |e: &mut Engine, case: &engine_core::typed::diff::Case| {
         let mode = case.word(1);
         let this = sound_io_fixture(e, 0, case.word(2) != 0, case.word(3));
-        let file = dirty_region(e, 0x410);
+        let file = region_file(e, 0);
         e.mem.set_u8(file + 0x40c, 0x45);
         let chunk = case.word(0);
         file_tag(e, file, chunk);
@@ -510,10 +517,11 @@ fn sound_load_handles_every_tag_swaps_resolves_ids_and_discards_missing_sounds()
         } else {
             engine_core::extend::jip_patches::FIXES
         });
+        let swaps = case.word(2);
         e.on_site(SiteSlot::new(Owner::Jip, 0x004f_49ab), |e, a| {
             assert_eq!(a[0], e.mem.u32(a[0]));
             assert_eq!(e.mem.u32(a[0] + MEMBER), SOUND_INCIDENTAL_CHUNK);
-            assert_eq!(e.mem.u32(a[1]), e.mem.u32(a[0] + WORD_SIZE));
+            assert_eq!(e.mem.u32(a[1]), expected_sound_id(e, a[0]));
             e.mem.set_u32(a[0] + COPY_VALUE, 1);
             e.mem.set_u32(a[1], INCIDENTAL_ID);
             None
@@ -521,14 +529,12 @@ fn sound_load_handles_every_tag_swaps_resolves_ids_and_discards_missing_sounds()
         e.on_site(SiteSlot::new(Owner::Jip, 0x004f_49d2), |e, a| {
             assert_eq!(a[0], e.mem.u32(a[0]));
             assert_eq!(e.mem.u32(a[0] + MEMBER), SOUND_BATTLE_CHUNK);
-            assert_eq!(e.mem.u32(a[1]), e.mem.u32(a[0] + WORD_SIZE));
+            assert_eq!(e.mem.u32(a[1]), expected_sound_id(e, a[0]));
             e.mem.set_u32(a[0] + COPY_VALUE, 1);
             e.mem.set_u32(a[1], BATTLE_ID);
             None
         });
-        let swaps = case.word(2);
         e.mem.set_u8(file + FILE_SWAPPED_AT, swaps.to_le_bytes()[0]);
-        e.register(0x0047_1a10, |_, _| 0u32.into_ret());
         let size = match mode {
             0 => 0,
             1 => WORD_SIZE,
@@ -536,11 +542,14 @@ fn sound_load_handles_every_tag_swaps_resolves_ids_and_discards_missing_sounds()
             _ => SOUND_RECORD_SIZE * 3 + 1,
         };
         e.mem.set_u32(file + ACTUAL_CHUNK_SIZE, size);
-        e.register_double(READ_CHUNK, move |e, a| {
-            if a[2] == WORD_SIZE {
+        chunks::read_data(e, move |e, a| {
+            if matches!(
+                chunk,
+                SOUND_TYPE_CHUNK | SOUND_INCIDENTAL_CHUNK | SOUND_BATTLE_CHUNK
+            ) {
                 let id: u32 = if mode == 0 { 0 } else { 0x45aa_1234 };
                 let id = if swaps == 0 { id } else { id.swap_bytes() };
-                e.mem.set_u32(a[1], id);
+                e.mem.write(a[1], &id.to_le_bytes()[..a[2] as usize]);
                 return Ret::default();
             }
             for index in 0..a[2] / WORD_SIZE {
@@ -914,7 +923,6 @@ fn grass_record_fixture(e: &mut Engine, loading: u32, object_kind: u32, parent_k
         (if loading < 2 { 0 } else { region }).into_ret()
     });
     e.register_double(HAS_NAME, move |_, _| (loading == 3).into_ret());
-    e.register(0x0047_1a10, |_, _| 0u32.into_ret());
     e.register(0x005b_5e40, |_, _| Ret::default());
     let map = e.mem.u32(FORM_MAP);
     let buckets = e.mem.u32(map + MEMBER);
@@ -995,7 +1003,7 @@ fn grass_data_loading_checks_tag_size_and_allocation_and_keeps_only_valid_object
                 _ => 3 * POINT_SIZE,
             };
 
-            e.register_double(READ_CHUNK, move |e, a| {
+            chunks::read_data(e, move |e, a| {
                 for index in 0..a[2] / POINT_SIZE {
                     e.mem.set_u32(a[1] + index * POINT_SIZE, e.mem.u32(record));
                     e.mem.set_u32(
@@ -1498,7 +1506,7 @@ fn point_loader_checks_size_and_updates_all_four_bounds() {
             let file = region_file(e, size);
             file_tag(e, file, tag);
             let mode = case.word(1);
-            e.register_double(READ_CHUNK, move |e, a| {
+            chunks::read_data(e, move |e, a| {
                 for (index, (x, y)) in [(-7.0f32, 9.0f32), (2.5, -1.25), (11.0, -13.0)]
                     .into_iter()
                     .enumerate()
@@ -1752,7 +1760,7 @@ fn imposter_insert_and_load_walk_ids_and_preserve_duplicates() {
                 };
                 let file = region_file(e, size);
                 file_tag(e, file, tag);
-                e.register(READ_CHUNK, |e, a| {
+                chunks::read_data(e, |e, a| {
                     for index in 0..a[2] / WORD_SIZE {
                         e.mem
                             .set_u32(a[1] + index * WORD_SIZE, 0x1234_0000 + index % 2);
@@ -1849,7 +1857,7 @@ fn manager_load_dispatches_each_chunk_and_keeps_current_data() {
                     Ret::default()
                 });
                 let swaps = case.word(1);
-                e.register_double(READ_CHUNK, move |e, a| {
+                chunks::read_data(e, move |e, a| {
                     e.mem
                         .set_u32(a[1], if swaps != 0 { 7u32.swap_bytes() } else { 7 });
                     e.mem.set_u32(a[1] + WORD_SIZE, 0x1122_3344);
@@ -2702,9 +2710,9 @@ fn map_and_landscape_loaders_keep_their_different_unknown_chunk_results() {
             .setup(|e, case| {
                 install_record_resources(e, 0);
 
-                e.register(READ_CHUNK, |e, a| {
-                    assert_eq!(a[2], 0);
+                chunks::read_data(e, |e, a| {
                     let size = e.mem.u32(a[0] + ACTUAL_CHUNK_SIZE);
+                    assert_eq!(a[2], size);
                     for index in 0..size {
                         e.mem.set_u8(a[1] + index, 0x41 + index as u8);
                     }
@@ -3426,6 +3434,7 @@ trait RegionDiff {
 impl RegionDiff for Diff {
     fn record(self) -> Diff {
         self.family(&FORMS)
+            .goes_by_address(&[chunks::READ_DATA])
             .goes_by_address(&[LIST_REMOVE_HEAD, 0x0048_3710, 0x0054_9580, HEADER_PRIORITY])
             .ignore_calls(&[0x0040_2d30])
             .translation_calls_plainly(&[0x00ed_4563])
@@ -3845,8 +3854,12 @@ fn file_tag(e: &mut Engine, file: u32, tag: u32) {
 }
 
 fn region_file(e: &mut Engine, size: u32) -> u32 {
-    let file = dirty_region(e, FILE_SWAPPED_AT + 1);
+    const MASTER_COUNT: u32 = 0x3fc;
+    const FILE_SIZE: u32 = 0x410;
+    let file = dirty_region(e, FILE_SIZE);
+    e.mem.set_u32(file + MASTER_COUNT, 0);
     e.mem.set_u8(file + FILE_SWAPPED_AT, 0);
+    chunks::record(e, file, 0, vec![], 0);
     e.mem.set_u32(file + ACTUAL_CHUNK_SIZE, size);
     file
 }

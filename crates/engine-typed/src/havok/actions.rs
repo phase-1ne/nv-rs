@@ -36,8 +36,6 @@ pub(super) fn count_up(e: &mut Engine, counter: u32) {
 
 /// `bhkWorld` functions: `Add_ov3` (Xbox PDB, `(world, action)`) and the unnamed
 /// `bhkworld.obj` function `00c69580` (`(world, action)`, answers a byte).
-const WORLD_ADD_ACTION: u32 = 0x00c6_b3c0;
-const WORLD_REMOVE_ACTION: u32 = 0x00c6_9580;
 /// `bhkAction` class vtable and object counter.
 const VTABLE_ACTION: u32 = 0x0102_016c;
 const COUNT_ACTION: u32 = 0x0126_8154;
@@ -112,7 +110,15 @@ pub fn bhk_action_add(e: &mut Engine, this: Ptr, world: Ptr) -> bool {
             let current = e.vcall(this.addr(), 0x94, &args![]).u32();
             if current != e.mem.u32(world.addr() + 8) {
                 e.vcall(this.addr(), 0xa0, &args![]);
-                e.call(WORLD_ADD_ACTION, &args![world, action]);
+                engine_core::typed_call!(
+                    crate::havok::FAMILY,
+                    0x00c6_b3c0,
+                    crate::havok::world_queries::bhk_world_add_ov3(
+                        e,
+                        crate::word_as(world),
+                        crate::word_as(action)
+                    )
+                );
                 added = true;
             }
         }
@@ -134,7 +140,16 @@ pub fn bhk_action_remove(e: &mut Engine, this: Ptr) -> u8 {
         0
     } else {
         let action = e.mem.u32(this.addr() + 8);
-        e.call(WORLD_REMOVE_ACTION, &args![world, action]).u8()
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00c6_9580,
+            crate::havok::world_queries::remove_action(
+                e,
+                crate::word_as(world),
+                crate::word_as(action)
+            )
+        ))
+        .u8()
     };
     e.mem.set_u32(word, saved);
     removed
@@ -205,7 +220,7 @@ fn cinfo_of(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 /// `this ? [this + 8] : 0`: the Havok action.
-fn havok_action(e: &Engine, this: u32) -> u32 {
+pub(super) fn havok_action(e: &Engine, this: u32) -> u32 {
     if this == 0 {
         0
     } else {

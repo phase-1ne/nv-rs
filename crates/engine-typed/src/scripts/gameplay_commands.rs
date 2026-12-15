@@ -570,7 +570,7 @@ pub fn script_refresh_npc_base_values(e: &mut Engine, a: ScriptArgs) -> bool {
                         crate::word_as(value)
                     )
                 );
-                e.call(0x0060_3be0, &args![npc, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0060_3be0, crate::forms::actor_inventory::tesnpc_init_values(e, crate::word_as(npc), crate::word_as(0u32)); registers npc, 0u32);
             }
         }
     }
@@ -1000,7 +1000,7 @@ pub fn script_update_destructible_flag(e: &mut Engine, a: ScriptArgs) -> bool {
         let wanted = u8::from(flag != 0);
         let mut current = 0u8;
         let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this_obj));
-        let destruction = e.call(0x0047_5400, &args![base]).u32();
+        let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
         if destruction != 0 {
             current = typed_call!(crate::cell_refs::FAMILY, 0x0057_6100, crate::cell_refs::methods::tesobjectrefr_get_offset_2(e, crate::word_as(destruction)); registers destruction).u8();
         }

@@ -345,7 +345,7 @@ pub fn tesdatahandler_close_tes(e: &mut Engine, this: Ptr) {
             engine_core::typed::leaf::same_word(e, node)
         );
         let file = e.mem.u32(head_item);
-        e.call(0x0047_1130, &args![file]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_1130, crate::forms::plugin_loading::close_tes(e, crate::word_as(file)); registers file);
         node = engine_core::typed_call!(
             engine_core::typed::leaf::FAMILY,
             0x0072_6070,
@@ -392,7 +392,7 @@ pub fn initialize_npc_values(e: &mut Engine, this: Ptr) {
                 )
             )
         {
-            e.call(0x0060_3be0, &args![npc, 0u32]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0060_3be0, crate::forms::actor_inventory::tesnpc_init_values(e, crate::word_as(npc), crate::word_as(0u32)); registers npc, 0u32);
         }
         object = engine_core::typed_call!(
             engine_core::typed::leaf::FAMILY,
@@ -428,7 +428,16 @@ pub fn tes_data_handler_get_cell_by_editor_id(e: &mut Engine, this: Ptr, name: P
     while node != 0 {
         let world = component_list_item(e, node);
         if world != 0 {
-            let cell = e.call(0x0058_8560, &args![world, name]).u32();
+            let cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_8560,
+                crate::cell_refs::world_terrain::cell_by_editor_id(
+                    e,
+                    crate::word_as(world),
+                    crate::word_as(name)
+                )
+            ))
+            .u32();
             if cell != 0 {
                 return Ptr::<()>::new(cell);
             }
@@ -746,7 +755,7 @@ pub fn tes_container_copy_component(e: &mut Engine, this: Ptr, other: Ptr) {
     if source == 0 {
         return;
     }
-    e.inline_helper().call(0x0048_1700, &args![this]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0048_1700, crate::forms::actor_inventory::tes_container_free_object_list(e, crate::word_as(this)); inline);
     let mut node = component_list_head(e, source);
     while (node != 0) && (!component_node_is_empty(e, node)) {
         let item = component_list_item(e, node);
@@ -902,8 +911,7 @@ pub fn tescontainer_invoke_offset(e: &mut Engine, this: Ptr, other: Ptr) {
             let extra = e.mem.u32(item + FIELD_8);
             let count = e.mem.i32(item);
             let object = e.mem.u32(item + FIELD_4);
-            e.inline_helper()
-                .call(0x0048_18e0, &args![this, object, count, extra]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(this), crate::word_as(object), crate::word_as(count), crate::word_as(extra)); inline);
         }
         node = engine_core::typed_call!(
             engine_core::typed::leaf::FAMILY,
@@ -4122,7 +4130,7 @@ pub fn tescreature_update_offset(e: &mut Engine, this: Ptr, biped: u32) {
                 if engine_core::typed_call!(crate::forms::FAMILY, 0x0046_e8c0, crate::forms::fields::tesdatahandler_test_bit_5_at_100(e, crate::word_as(weapon))) {
                     let value = e.call(0x0052_2c00, &args![weapon]).u32();
                     if engine_core::typed_call!(crate::dispatch::FAMILY, 0x004a_ae30, crate::dispatch::forward::bipedanim_forward_find_object_by_name(e, crate::word_as(biped), crate::word_as(value))).addr() == 0 {
-                        e.call(0x0048_1790, &args![base + FIELD_64, entry]);
+                        engine_core::typed_call!(crate::forms::FAMILY, 0x0048_1790, crate::forms::actor_inventory::remove_item(e, crate::word_as(base + FIELD_64), crate::word_as(entry)); registers base + FIELD_64, entry);
                         node = e.call(0x0071_7e50, &args![base + FIELD_64]).u32();
                         removed = true;
                     }

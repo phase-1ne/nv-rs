@@ -90,7 +90,6 @@ const SOUND_HANDLE_PLAY: u32 = 0x00ad_8830;
 /// list's entry, the hit record's construction and the cell's hit, the collision record, the
 /// object of a collidable, the spurt.
 const PLAYER_STATISTIC_STEP: u32 = 0x004e_0330;
-const COMBATANT_COUNT: u32 = 0x0099_31c0;
 const HIT_EFFECT_VISIBLE: u32 = 0x004b_61d0;
 const RANDOM_ANGLE: u32 = 0x004a_4240;
 const RANDOM_FLOAT: u32 = 0x0047_6b70;
@@ -102,7 +101,7 @@ const COLLECTOR_CONSTRUCT: u32 = 0x0062_d350;
 const COLLECTOR_DESTROY: u32 = 0x0062_d4b0;
 const LIST_ENTRY: u32 = 0x0062_e150;
 const HIT_RECORD_CONSTRUCT: u32 = 0x004a_37b0;
-const PLAY_HIT_SPURT: u32 = 0x0068_90b0;
+
 const PICK_CONSTRUCT: u32 = 0x004a_3c20;
 const PICK_SET_START: u32 = 0x004a_3da0;
 const PICK_SET_END: u32 = 0x004a_3eb0;
@@ -833,23 +832,7 @@ fn blood_spurt(
     let [px, py, pz] = vector_words(e, point);
     let name = e.vcall(member, VSLOT_SOUND_NAME, &args![]).u32();
     let cell = parent_cell(e, this.addr());
-    e.call(
-        PLAY_HIT_SPURT,
-        &args![
-            cell,
-            1.0f32,
-            name,
-            nx,
-            ny,
-            nz,
-            px,
-            py,
-            pz,
-            1.0f32,
-            7u32,
-            collidable_3d
-        ],
-    );
+    engine_core::typed_call!(crate::magic::FAMILY, 0x006890b0, crate::magic::effect_updates::create_particle(e, crate::word_as(cell), crate::word_as(1.0f32), crate::word_as(name), crate::word_as(nx), crate::word_as(ny), crate::word_as(nz), crate::word_as(px), crate::word_as(py), crate::word_as(pz), crate::word_as(1.0f32), crate::word_as(7u32), crate::word_as(collidable_3d)); registers cell, 1.0f32, name, nx, ny, nz, px, py, pz, 1.0f32, 7u32, collidable_3d);
     true
 }
 
@@ -866,7 +849,17 @@ fn hit_is_visible(e: &mut Engine, actor: u32, target: u32, position: u32, differ
         return true;
     }
     let manager = e.mem.u32(COMBAT_MANAGER_POINTER);
-    let combatants = e.call(COMBATANT_COUNT, &args![manager, 0u32, 0u32]).u32();
+    let combatants = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0099_31c0,
+        crate::ai::combat_decisions::combat_manager_get_combatant_count(
+            e,
+            crate::word_as(manager),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
+        )
+    ))
+    .u32();
     let limit = typed_call!(
         multibound::FAMILY,
         0x0043_d4d0,

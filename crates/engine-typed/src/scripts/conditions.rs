@@ -3231,8 +3231,6 @@ const ACTOR_GET_PACKAGE_SET_AS_CURRENT: u32 = 0x0088_1510;
 const ACTOR_IS_CONTINUING_PACKAGE_FOR_PC: u32 = 0x008a_69d0;
 const ANIMATION_SPECIAL_IDLE_DONE_PLAYING: u32 = 0x0049_85f0;
 const BODY_PART_DATA_GET_BODY_PART: u32 = 0x005e_5130;
-const COLLISION_GET_FACE_UP: u32 = 0x00c6_b7b0;
-const COLLISION_GET_LEFT_UP: u32 = 0x00c6_b860;
 const EXTRA_DATA_CAST: u32 = 0x0065_3270;
 const EXTRA_DATA_LIST_GET_LEV_CREA_ORIGINAL_BASE: u32 = 0x0042_16f0;
 const GLOBAL_GET_VALUE: u32 = 0x0052_6ac0;
@@ -3243,7 +3241,6 @@ const RANDOM_UNSIGNED_INT: u32 = 0x00aa_5230;
 const REF_FIND_NODE: u32 = 0x0057_1530;
 const REF_FIND_NODE_BY_NAME: u32 = 0x0049_0310;
 const REF_GET_MOBILE_OBJECT_EXTRA: u32 = 0x0057_8970;
-const REF_HAS_ADDON_NODES: u32 = 0x0057_8400;
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 
 /// Globals and exe data the condition functions read.
@@ -4358,7 +4355,13 @@ pub fn script_is_facing_up_condition_function(
                 .call(REF_FIND_NODE_BY_NAME, &args![actor, key, SPINE_NODE_NAME])
                 .ptr();
         }
-        if node.is_null() || e.call(COLLISION_GET_FACE_UP, &args![node, 0u32]).bool() {
+        if node.is_null()
+            || typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_b7b0,
+                crate::havok::shape_resources::bhk_ni_collision_object_get_face_up(e, node, 0)
+            )
+        {
             set_result(e, result, 1.0);
         }
     }
@@ -4395,7 +4398,13 @@ pub fn script_is_left_up_condition_function(
         let node = e
             .call(REF_FIND_NODE, &args![actor, key, suffix])
             .ptr::<()>();
-        if node.is_null() || e.call(COLLISION_GET_LEFT_UP, &args![node, 0u32]).bool() {
+        if node.is_null()
+            || typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_b860,
+                crate::havok::shape_resources::named_object_scale_positive(e, node, 0)
+            )
+        {
             set_result(e, result, 1.0);
         }
     }
@@ -5095,7 +5104,15 @@ pub fn script_has_flames_condition_function(
             let argument = e
                 .vcall(node.addr(), VSLOT_NODE_FLAMES_ARGUMENT, &args![])
                 .u32();
-            let has = e.call(REF_HAS_ADDON_NODES, &args![argument]).bool();
+            let has = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0057_8400,
+                crate::cell_refs::scene_effects::tes_object_refr_has_addon_nodes(
+                    e,
+                    crate::word_as(argument)
+                )
+            ))
+            .bool();
             set_result(e, result, if has { 1.0 } else { 0.0 });
         }
     }

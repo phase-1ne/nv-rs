@@ -1351,6 +1351,8 @@ mod references_map_tests {
             vec![dirty(e, 0x40), case.word(0), case.word(1)]
         })
         .goes_by_address(&[
+            0x0084_3750,
+            0x0084_38b0,
             0x0084_9280,
             0x0084_95d0,
             0x0084_e730,
@@ -2265,6 +2267,7 @@ fn global_data_0084bcd0_save_global_data() {
         0x0097_5840,
     ])
     .goes_by_address(&[0x0082_ec40])
+    .goes_by_address(&[0x0099_32d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1000, 99])])
     .setup(|e, case| {
         global_data_world(e);

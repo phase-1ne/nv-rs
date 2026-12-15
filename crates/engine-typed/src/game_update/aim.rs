@@ -78,9 +78,6 @@ const PICK_DATA_NEW: u32 = 0x004a_3c20;
 const FILTER_NEW: u32 = 0x0062_a190;
 const Z_ROTATION: u32 = 0x004a_0c90;
 const LOOKING: u32 = 0x0093_1d70;
-const X_ROTATION: u32 = 0x0052_4ac0;
-const MATRIX_ROW: u32 = 0x005d_f560;
-const MATRIX_SET_COLUMN: u32 = 0x005d_f510;
 const PICK_FROM: u32 = 0x004a_3da0;
 const PICK_TO: u32 = 0x004a_3eb0;
 const LAYER_OF: u32 = 0x0093_1ed0;
@@ -442,7 +439,11 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         let heading = e.vcall(this, 0x2bc, &args![0u32]).f32();
         e.call(Z_ROTATION, &args![f.at(0xffff_fde4), heading]);
         let looking = e.call(LOOKING, &args![this]).f32();
-        e.call(X_ROTATION, &args![f.at(0xffff_fdc0), looking]);
+        {
+            let arg0 = f.at(0xffff_fdc0);
+            let arg1 = looking;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+        };
         let product = typed_call!(
             dispatch::FAMILY,
             0x0043_f8d0,
@@ -466,19 +467,27 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         );
         copy_words(e, matrix, f.at(0xffff_fd60), 9);
         for axis in 0..3u32 {
-            e.call(
-                MATRIX_ROW,
-                &args![
-                    f.at(0xffff_fd60),
-                    axis,
-                    f.at(0xffff_fd34),
-                    f.at(0xffff_fd38),
-                    f.at(0xffff_fd30)
-                ],
+            typed_call!(
+                crate::scripts::FAMILY,
+                0x005d_f560,
+                crate::scripts::command_queries::read_element_vector(
+                    e,
+                    crate::word_as(f.at(0xffff_fd60)),
+                    axis as i32,
+                    crate::word_as(f.at(0xffff_fd34)),
+                    crate::word_as(f.at(0xffff_fd38)),
+                    crate::word_as(f.at(0xffff_fd30))
+                )
             );
-            e.call(
-                MATRIX_SET_COLUMN,
-                &args![f.at(0xffff_fd3c), axis, f.at(0xffff_fd30)],
+            typed_call!(
+                crate::scripts::FAMILY,
+                0x005d_f510,
+                crate::scripts::command_queries::write_element_vector(
+                    e,
+                    crate::word_as(f.at(0xffff_fd3c)),
+                    axis as i32,
+                    crate::word_as(f.at(0xffff_fd30))
+                )
             );
         }
         let at = typed_call!(

@@ -28,9 +28,16 @@ mod tes_buffers;
 #[path = "typed_game_update/tes_cells.rs"]
 mod tes_cells;
 
-/// The forms, scene and AI families' functions these tests reach through `typed_call!`: their own
-/// tests run them, so here they go by address.
-const NATIVES_BY_ADDRESS: &[u32] = &[0x0045_6610, 0x0046_1130, 0x0046_ffb0, 0x0098_69a0];
+/// Other families' functions these tests reach through `typed_call!`: their own tests
+/// run them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[
+    0x0045_6610,
+    0x0046_1130,
+    0x0046_ffb0,
+    0x005d_f510,
+    0x005d_f560,
+    0x0098_69a0,
+];
 
 /// Knobs and the stand-ins' hashes.
 const CONFIG: u32 = 0x0300_0000;
@@ -154,6 +161,7 @@ const OTHER_FAMILIES: &[u32] = &[
     0x0041_9f80,
     0x0041_1fd0,
     0x0044_1110,
+    0x0044_1130,
     0x0048_3710,
     0x0045_bc00,
     0x0043_b4a0,
@@ -2696,6 +2704,7 @@ fn game_update_player() {
             let main = player_scene(e, case.word(0), case.word(1), case.word(2), case.word(3));
             vec![main]
         })
+        .goes_by_address(&[0x0054_8230])
         .run()
         .assert_same();
 }
@@ -3185,6 +3194,8 @@ const PW_OTHER: &[u32] = &[
     0x0094_4300,
     0x0094_4380,
     0x009a_b9a0,
+    // The combat manager's combatant count: the AI family's own tests run it.
+    0x0099_31c0,
     // The AI family's VATS multipliers and the player character's clear, which its own tests run.
     0x009c_8cc0,
     0x009c_8d60,
@@ -3799,8 +3810,10 @@ fn game_update_player_update() {
         })
         .goes_by_address(&[0x0094_df80])
         .goes_by_address(NATIVES_BY_ADDRESS)
-        .goes_by_address(&[0x004a_3f70, 0x0054_74b0])
+        .goes_by_address(&[0x004a_3f70, 0x0054_74b0, 0x007d_0a70])
         .goes_by_address(&[0x0093_a740, 0x0095_00a0])
+        .goes_by_address(&[0x0048_18e0, 0x0048_21a0])
+        .goes_by_address(&[0x0052_4ac0, 0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0095_0340])
         .run()
         .assert_same();
@@ -3827,6 +3840,7 @@ fn game_update_auto_aim() {
         })
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70])
+        .goes_by_address(&[0x0052_4ac0])
         .run()
         .assert_same();
 }
@@ -4104,6 +4118,7 @@ fn game_update_auto_aim_candidates() {
         })
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70])
+        .goes_by_address(&[0x0052_4ac0])
         .run()
         .assert_same();
 }
@@ -4161,6 +4176,7 @@ fn game_update_player_update_aims() {
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70])
         .goes_by_address(&[0x0093_a740])
+        .goes_by_address(&[0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0095_0340])
         .run()
         .assert_same();
@@ -4435,6 +4451,7 @@ fn game_update_player_update_activation() {
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70, 0x0054_74b0])
         .goes_by_address(&[0x0093_a740, 0x0095_00a0])
+        .goes_by_address(&[0x0052_4ac0, 0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0057_5d10, 0x0095_0340])
         .run()
         .assert_same();
@@ -4621,6 +4638,7 @@ fn game_update_player_update_waits() {
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70])
         .goes_by_address(&[0x0093_a740, 0x0095_00a0])
+        .goes_by_address(&[0x0052_4ac0, 0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0057_5d10, 0x0095_0340])
         .run()
         .assert_same();
@@ -4821,6 +4839,7 @@ fn game_update_player_update_extenders() {
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70])
         .goes_by_address(&[0x0093_a740, 0x0095_00a0])
+        .goes_by_address(&[0x0052_4ac0, 0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0057_5d10, 0x0095_0340])
         .run()
         .assert_same();
@@ -4906,6 +4925,7 @@ fn game_update_player_update_asks_the_jg_pre_update_seam() {
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70])
         .goes_by_address(&[0x0093_a740, 0x0095_00a0])
+        .goes_by_address(&[0x0052_4ac0, 0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0057_5d10, 0x0095_0340])
         .run()
         .assert_same();
@@ -5025,6 +5045,7 @@ fn game_update_player_update_through_its_slot() {
         .goes_by_address(NATIVES_BY_ADDRESS)
         .goes_by_address(&[0x004a_3f70, 0x0054_74b0])
         .goes_by_address(&[0x0093_a740, 0x0095_00a0])
+        .goes_by_address(&[0x0052_4ac0, 0x0052_99a0, 0x0052_9c90])
         .goes_by_address(&[0x0043_9f50, 0x004c_0c90, 0x0095_0340])
         .run()
         .assert_same();
@@ -8708,6 +8729,7 @@ fn grid_cell_array_init_and_kill_all() {
         let _ = case;
         vec![grid_cell_array(e, 2, &[0, 0, 0, 0])]
     })
+    .goes_by_address(&[0x0054_1b80])
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -8724,6 +8746,7 @@ fn grid_cell_array_init_and_kill_all() {
         e.mem.set_u32(0x011c_3f2c, owner);
         vec![grid_cell_array(e, 2, &[0, 0, 0, 0])]
     })
+    .goes_by_address(&[0x0054_1c00])
     .run()
     .assert_same();
 }
@@ -8835,6 +8858,7 @@ fn grid_cell_array_walks() {
             vec![filled_grid(e, case.word(0))]
         })
         .goes_by_address(&[0x0054_6fb0])
+        .goes_by_address(&[0x0054_00e0])
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -8849,6 +8873,7 @@ fn grid_cell_array_walks() {
         let g = filled_grid(e, case.word(0));
         vec![g, 0x0800_0000, case.word(1), case.word(2)]
     })
+    .goes_by_address(&[0x0055_2970])
     .run()
     .assert_same();
     Diff::new(entry!(0x004b_aca0, grid_cell_array::fn_004baca0(u32, u8)))
@@ -8859,6 +8884,7 @@ fn grid_cell_array_walks() {
             vec![filled_grid(e, case.word(0)), case.word(1)]
         })
         .goes_by_address(&[0x0054_6fb0])
+        .goes_by_address(&[0x0053_fa40])
         .run()
         .assert_same();
     Diff::new(entry!(0x004b_ad40, grid_cell_array::fn_004bad40(u32)))

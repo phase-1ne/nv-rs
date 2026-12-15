@@ -163,6 +163,7 @@ pub mod actor_base;
 pub mod actor_base_data;
 pub mod actor_data_factions;
 pub mod actor_forms;
+pub mod actor_inventory;
 pub mod actorcause;
 pub mod actorvalue;
 pub mod ai_form;
@@ -206,6 +207,7 @@ pub mod fields;
 pub mod file_records;
 pub mod form_components;
 pub mod globals;
+pub mod impact_records;
 pub mod inventory_stacks;
 pub mod inventory_updates;
 pub mod leveled_list;
@@ -223,6 +225,7 @@ pub mod package_place;
 pub mod package_record;
 pub mod package_save;
 pub mod package_target;
+pub mod plugin_loading;
 pub mod queued_maps;
 pub mod record_streams;
 pub mod record_values;
@@ -1404,6 +1407,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_ef40, component_parts::anim_sequence_base_construct(u32) -> u32),
     ];
     all.extend(actionpoints::funcs());
+    all.extend(actor_inventory::funcs());
     all.extend(actor_forms::funcs());
     all.extend(actorcause::funcs());
     all.extend(actorvalue::funcs());
@@ -1422,6 +1426,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(entry_conditions::funcs());
     all.extend(fields::funcs());
     all.extend(file_records::funcs());
+    all.extend(impact_records::funcs());
     all.extend(inventory_updates::funcs());
     all.extend(inventory_stacks::funcs());
     all.extend(lifecycle::funcs());
@@ -1429,6 +1434,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(operations::funcs());
     all.extend(record_streams::funcs());
     all.extend(record_values::funcs());
+    all.extend(plugin_loading::funcs());
     all.extend(components::funcs());
     all.extend(records::funcs());
     all

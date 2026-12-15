@@ -116,6 +116,7 @@ impl Frame for Diff {
             .family(&leaf::LEAVES)
             .goes_by_address(by_address)
             .goes_by_address(&[
+                0x00c7_d630,
                 0x0040_ab30,
                 0x0048_f810,
                 0x0049_0330,
@@ -522,7 +523,7 @@ fn actor_p2_frame_3d_position() {
     ))
     .ai(POSITION_BY_ADDRESS)
     .ignore_calls(&[0x0043_0830])
-    .goes_by_address(&[0x005d_43c0])
+    .goes_by_address(&[0x005d_43c0, 0x0043_f850])
     .inputs(&[Input::Of(&POSITION_CASES)])
     .setup(|e, case| {
         let s = case.word(0);
@@ -590,6 +591,7 @@ fn actor_p2_frame_3d_position() {
         vec![w.actor]
     })
     .goes_by_address(&[0x0043_fa80, 0x0056_09b0])
+    .goes_by_address(&[0x0052_4ac0, 0x00c8_02d0])
     .run()
     .assert_same();
 }

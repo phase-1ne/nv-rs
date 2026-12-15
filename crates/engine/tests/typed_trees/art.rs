@@ -247,7 +247,11 @@ fn art_world(e: &mut Engine, case: &Case) {
     }
     stand_in(e, 0x00b5_5560, 1, |_, a| (a[0] + 0x1000).into_ret());
     stand_in(e, PACK_GEOMETRY, 2, |_, a| (a[0] ^ a[1]).into_ret());
-    stand_in(e, CREATE_TREE_BODY, 2, |e, _| counted(e, 1).into_ret());
+    stand_in(e, CREATE_TREE_BODY, 2, |e, _| {
+        let body = counted(e, 1);
+        e.mem.set_u32(body + 8, 0);
+        body.into_ret()
+    });
     stand_in(e, UPDATE, 1, |e, a| {
         log_words(e, UPDATE, a[1], 2);
         let last = u32::from(e.mem.u8(a[1] + 8));
@@ -266,6 +270,9 @@ fn art_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
     art_world(e, case);
     let missing = case.word(3);
     let body = if missing == 2 { 0 } else { counted(e, 2) };
+    if body != 0 {
+        e.mem.set_u32(body + 8, 0);
+    }
     let counts = [1, 2].map(|i| levels(case.word(i)).len() as u16);
     let model = model(e, 2, counts, body);
     e.mem.set_u32(model + TYPE, case.word(0));
@@ -333,10 +340,22 @@ fn art_create() {
         0x0066_9fd0,
         tree_art::create_art(Ptr<_>, f32) -> Ptr
     ))
-    .constructs_node()
+    .constructs_node_over_create_tree()
     .locals(ART_LOCALS)
     .locals(LEAVES_LOCALS)
-    .goes_by_address(&[0x0062_99a0, 0x00a8_0fa0])
+    .goes_by_address(&[
+        0x0062_99a0,
+        0x00a8_0fa0,
+        0x0062_2290,
+        0x0062_6870,
+        0x00c6_b910,
+        0x00c6_b950,
+        0x00c6_b980,
+        0x00c8_5750,
+        0x00c8_7c30,
+        0x00c8_c5b0,
+        0x00c8_1380,
+    ])
     .goes_by_address(&[0x0056_ea40])
     .inputs(ART)
     .float_sweep(FLOAT_SWEEP)
@@ -417,10 +436,22 @@ fn art_create_rounding() {
         0x0066_9fd0,
         tree_art::create_art(Ptr<_>, f32) -> Ptr
     ))
-    .constructs_node()
+    .constructs_node_over_create_tree()
     .locals(ART_LOCALS)
     .locals(LEAVES_LOCALS)
-    .goes_by_address(&[0x0062_99a0, 0x00a8_0fa0])
+    .goes_by_address(&[
+        0x0062_99a0,
+        0x00a8_0fa0,
+        0x0062_2290,
+        0x0062_6870,
+        0x00c6_b910,
+        0x00c6_b950,
+        0x00c6_b980,
+        0x00c8_5750,
+        0x00c8_7c30,
+        0x00c8_c5b0,
+        0x00c8_1380,
+    ])
     .goes_by_address(&[0x0056_ea40])
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(ROUNDING)

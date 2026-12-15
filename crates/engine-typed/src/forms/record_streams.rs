@@ -50,7 +50,7 @@ pub(super) fn component_health_percentage(e: &mut Engine, health: f32, max: u32)
     const HUNDRED: u32 = 0x0101_7a40;
     let hundred = e.mem.f64(HUNDRED);
     let ratio = crate::native::to_float((f64::from(health) * hundred) / f64::from(max));
-    let rounded = e.inline_helper().call(0x0047_6b20, &args![ratio]).f32();
+    let rounded = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0047_6b20, crate::forms::impact_records::round_health_up(e, crate::word_as(ratio)); inline)).f32();
     engine_core::x87::fistp_chop(f64::from(rounded)).to_le_bytes()[0]
 }
 
@@ -62,7 +62,7 @@ fn component_scope_enter(e: &mut Engine, kind: u32, line: u32) -> Ptr {
     scope
 }
 
-fn component_scope_leave(e: &mut Engine, scope: Ptr) {
+pub(super) fn component_scope_leave(e: &mut Engine, scope: Ptr) {
     engine_core::typed_call!(
         crate::scene::FAMILY,
         0x0040_4ee0,
@@ -292,7 +292,7 @@ pub fn tes_data_handler_new_cell(
     )
     .addr();
     let cell = if block != 0 {
-        e.call(0x0054_15b0, &args![block]).u32()
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005415b0, crate::cell_refs::cell_state::tes_object_cell_tes_object_cell(e, crate::word_as(block)); registers block).u32()
     } else {
         0u32
     };
@@ -313,7 +313,7 @@ pub fn tes_data_handler_new_cell(
     }
     engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0054_4300, crate::cell_refs::methods::tes_object_cell_set_interior(e, crate::word_as(cell), false); words cell, 0u32);
     engine_core::typed_call!(crate::forms::FAMILY, 0x0046_1310, crate::forms::unplaced_members::set_byte_24(e, crate::word_as(cell), crate::word_as(ARGUMENT_4)); words cell, ARGUMENT_4);
-    e.call(0x0054_4630, &args![cell]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00544630, crate::cell_refs::cell_state::tes_object_cell_create_cell_data(e, crate::word_as(cell)); registers cell);
     engine_core::typed_call!(
         crate::cell_refs::FAMILY,
         0x0054_4c90,
@@ -324,7 +324,12 @@ pub fn tes_data_handler_new_cell(
             crate::word_as(y)
         )
     );
-    let added = e.call(0x0058_7670, &args![world, cell]).bool();
+    let added = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0058_7670,
+        crate::cell_refs::world_terrain::add_cell(e, crate::word_as(world), crate::word_as(cell))
+    ))
+    .bool();
     let result = if added {
         e.vcall(cell, SLOT_3, &args![]);
         Ptr::<()>::new(cell)
@@ -350,9 +355,7 @@ pub fn bgsdestructibleobjectform_query_get_extra_list(e: &mut Engine, reference:
         0x007a_f430,
         engine_core::typed::leaf::word_at_20(e, reference)
     );
-    let component = e
-        .inline_helper()
-        .call(0x0047_5400, &args![Ptr::<()>::new(form)])
+    let component = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(Ptr::<()>::new(form))); inline))
         .ptr::<()>();
     let data = if component.is_null() {
         Ptr::<()>::NULL
@@ -383,10 +386,7 @@ pub fn bgsdestructibleobjectform_query_get_extra_list(e: &mut Engine, reference:
     if f64::from(health) == no_health {
         return u32::MAX;
     }
-    let max = e
-        .inline_helper()
-        .call(0x0047_5ab0, &args![component, reference])
-        .u32();
+    let max = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5ab0, crate::forms::impact_records::total_actor_health(e, crate::word_as(component), crate::word_as(reference)); inline)).u32();
     let percentage = component_health_percentage(e, health, max);
     let count = u32::from(e.mem.u8(data.byte_add(C_NUM_STAGES).addr()));
     for index in 0..count {

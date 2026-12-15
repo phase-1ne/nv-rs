@@ -7,6 +7,7 @@
 //! as the helpers do them: the translations and these natives must round at the same points, so
 //! each `FLD`/`FSTP`/`FMUL`/`FDIV` is the same helper call with the same words.
 
+use super::blackjack_menu::load_model;
 use crate::interface::interface_cpp::in_place as cpp_in_place;
 use crate::interface::interface_ranges::in_place;
 use engine_core::prelude::*;
@@ -176,10 +177,6 @@ const PAYOUT_STEP: u32 = 0x0102_90b0;
 const MENU_START_FADE_OUT: u32 = 0x00a1_d910;
 const GET_PICK_UP_SOUND_NAME: u32 = 0x008a_dcf0;
 const SHOW_MESSAGE_FN: u32 = 0x0070_52f0;
-/// The local container the winnings go through: constructor (`00481610`), add (`004818e0`,
-/// `RET 0xc`), give (`004821a0`, `RET 8`) and destructor (`00481680`).
-const CONTAINER_ADD: u32 = 0x0048_18e0;
-const CONTAINER_GIVE: u32 = 0x0048_21a0;
 /// The `BSString` helpers: destroy (`004037d0`) and format (`00406f60`, `cdecl`).
 const STRING_FORMAT: u32 = 0x0040_6f60;
 /// The message box's icon (`01049638`) and the float it is given (`010162c0`).
@@ -226,11 +223,10 @@ const SEQUENCE_NAME_C: u32 = 0x0107_602c;
 /// `NiControllerManager::DeactivateAll` (`0048fef0`, `RET 4`), `NiTimeController::StartAnimations`
 /// (`00a6d2d0`, `cdecl`), `ShadowSceneNode::AddAllLightsFromNode_Recurse` (`00b5ca70`,
 /// `RET 8`) and the slot machine's camera maker (`007c2180`, `thiscall`).
-const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
 const NI_OBJECT_CLONE: u32 = 0x00a5_d680;
 const SEQUENCE_BY_NAME: u32 = 0x0047_a520;
 const START_ANIMATIONS: u32 = 0x00a6_d2d0;
-const MAKE_CAMERA: u32 = 0x007c_2180;
+
 /// The raised geometry height (`0101e2bc`) and the light radius scale (`0101db80`).
 const RAISED_HEIGHT: u32 = 0x0101_e2bc;
 const LIGHT_SCALE: u32 = 0x0101_db80;
@@ -1960,10 +1956,7 @@ fn idle_closing(e: &mut Engine, this: Ptr) {
                 0x0073_16d0,
                 crate::interface::interface_ranges::fn_007316d0(e, crate::word_as(casino))
             );
-            e.call(
-                CONTAINER_ADD,
-                &args![container, item, difference as u32, 0u32],
-            );
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(container), crate::word_as(item), crate::word_as(difference as u32), crate::word_as(0u32)); registers container, item, difference as u32, 0u32);
             let casino = e.global::<u32>(CASINO);
             let limit = engine_core::abi::RetVal::into_ret(typed_call!(
                 crate::interface::FAMILY,
@@ -1974,10 +1967,10 @@ fn idle_closing(e: &mut Engine, this: Ptr) {
             let data = e.global::<u32>(CASINO_DATA);
             if (e.mem.u32(data.wrapping_add(4)) as i32) < limit {
                 let player = e.global::<u32>(PLAYER);
-                e.call(CONTAINER_GIVE, &args![container, player, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(container), crate::word_as(player), crate::word_as(0u32)); registers container, player, 0u32);
             } else {
                 let player = e.global::<u32>(PLAYER);
-                e.call(CONTAINER_GIVE, &args![container, player, 1u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(container), crate::word_as(player), crate::word_as(1u32)); registers container, player, 1u32);
                 e.with_stack(8, |e, text| {
                     cpp_in_place::empty_string(e, text.addr());
                     let last = in_place::setting_text(e, WON_LAST_SETTING);
@@ -2725,16 +2718,6 @@ fn idle_betting(e: &mut Engine, this: Ptr, x: u32, y: u32) {
     }
 }
 
-/// `ModelLoader::LoadFile(path, 0, 1, 0, 0, 0)` on the loader at `011c3b3c`.
-fn load_model(e: &mut Engine, path: u32) -> u32 {
-    let loader = e.global::<u32>(MODEL_LOADER);
-    e.call(
-        MODEL_LOADER_LOAD_FILE,
-        &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
-    )
-    .u32()
-}
-
 // Typed from 007b94c0
 pub fn roulette_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
     let base = this.addr();
@@ -2920,7 +2903,7 @@ pub fn roulette_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
         e.call(START_ANIMATIONS, &args![table]);
     }
     if e.mem.u32(CAMERA_NODE) == 0 {
-        let camera = e.call(MAKE_CAMERA, &args![this]).u32();
+        let camera = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007c_2180, crate::interface::character_menus::create_slot_camera(e, crate::word_as(this)); words this)).u32();
         typed_call!(
             crate::scene::FAMILY,
             0x0066_b0d0,

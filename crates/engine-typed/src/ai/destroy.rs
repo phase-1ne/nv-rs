@@ -177,7 +177,11 @@ pub fn creature_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32
 
 // Typed from 008d9890
 pub fn high_process_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x008d_98e0, &args![this]);
+    engine_core::typed_call!(
+        super::FAMILY,
+        0x008d_98e0,
+        super::active_process::destructor(e, this.cast())
+    );
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 
@@ -204,7 +208,7 @@ pub fn highprocess_scalar_deleting_destructor_1(e: &mut Engine, this: Ptr, flags
 
 // Typed from 008f25e0
 pub fn highprocess_scalar_deleting_destructor_2(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x009e_b660, &args![this]);
+    engine_core::typed_call!(crate::ai::FAMILY, 0x009e_b660, crate::ai::combat_coordination::crime_destructor(e, crate::word_as(this)); registers this);
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 
@@ -609,7 +613,11 @@ pub fn explosion_scalar_deleting_destructor_2(e: &mut Engine, this: Ptr, flags: 
 // Typed from 009ae250
 pub fn explosion_scalar_deleting_destructor_3(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     const OBJECT_BYTES: u32 = 0x40;
-    e.call(0x00cb_c920, &args![this]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cb_c920,
+        crate::havok::shape_resources::bhk_liquid_action_destruct(e, this.cast())
+    );
     release_after_destruction(e, this, flags, Storage::Sized(OBJECT_BYTES))
 }
 
@@ -738,7 +746,11 @@ pub fn detailed_actor_path_handler_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    e.call(0x009e_03e0, &args![this]);
+    engine_core::typed_call!(
+        super::FAMILY,
+        0x009e_03e0,
+        super::detailed_paths::destroy_body(e, crate::word_as(this))
+    );
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 

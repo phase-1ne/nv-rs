@@ -86,8 +86,6 @@ pub(super) const VALUE_CALCULATE: u32 = 0x00a0_9410;
 const TILE_ADD_NEEDS_UPDATE: u32 = 0x00a0_7530;
 /// A tile's byte at +0x35 (`0071aa80` reads it, `0071aa60` stores it).
 pub(super) const TILE_BYTE_35: u32 = 0x35;
-/// `ListBox<StartMenu::Option *>::InitTilePosition` (thiscall on the list box: the tile).
-pub(super) const INIT_TILE_POSITION: u32 = 0x0072_69d0;
 /// `SetTotalListHeight`'s rounding (`004e4430`, cdecl: a float, in `ST0`).
 pub(super) const ROUND_FLOAT: u32 = 0x004e_4430;
 
@@ -935,7 +933,7 @@ pub(super) fn synchronize(e: &mut Engine, of: Of, this: Ptr) {
             let tile = e.mem.u32(item);
             tile_set_int(e, tile, TRAIT_INDEX, i32::from(index));
             let tile = e.mem.u32(e.mem.u32(node));
-            e.call(INIT_TILE_POSITION, &args![this, tile]);
+            engine_core::typed_call!(crate::interface::FAMILY, 0x007269d0, crate::interface::menu_selection::list_box_init_tile_position(e, crate::word_as(this), crate::word_as(tile)); registers this, tile);
         }
         node = e.mem.u32(node.wrapping_add(4));
     }

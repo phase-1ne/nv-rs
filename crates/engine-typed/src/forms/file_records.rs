@@ -30,7 +30,12 @@ fn component_controller_manager(e: &mut Engine, reference: u32) -> u32 {
     )
 }
 
-fn component_new_array(e: &mut Engine, element_size: u32, count: u32, constructor: u32) -> u32 {
+pub(super) fn component_new_array(
+    e: &mut Engine,
+    element_size: u32,
+    count: u32,
+    constructor: u32,
+) -> u32 {
     let block = engine_core::typed_call!(
         crate::crt::FAMILY,
         0x0040_1000,
@@ -536,8 +541,7 @@ pub fn tes_file_get_thread_safe_file(e: &mut Engine, this: Ptr) -> Ptr {
         0x0040_fc90,
         crate::dispatch::refs::current_thread(e)
     );
-    e.inline_helper()
-        .call(0x0047_3ae0, &args![root, thread])
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0047_3ae0, crate::forms::plugin_loading::get_thread_safe_file_for_thread(e, crate::word_as(root), crate::word_as(thread)); inline))
         .ptr::<()>()
 }
 
@@ -2922,7 +2926,11 @@ pub fn tes_object_ligh_init_item(e: &mut Engine, this: Ptr) {
             crate::word_as(this)
         )
     );
-    e.call(0x0047_8be0, &args![base + FIELD_94, this]);
+    {
+        let arg0 = base + FIELD_94;
+        let arg1 = this;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_8be0, crate::forms::impact_records::bgs_destructible_object_form_init_item(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     e.call(0x0048_aa80, &args![base + FIELD_3C, this]);
     if e.mem.u32(base + FIELD_B8) != 0 {
         e.with_stack(FRAME_BYTES, |e, id_at| {
@@ -3739,7 +3747,11 @@ pub fn tes_object_misc_init_item(e: &mut Engine, this: Ptr) {
             crate::word_as(this)
         )
     );
-    e.call(0x0047_8be0, &args![base + FIELD_84, this]);
+    {
+        let arg0 = base + FIELD_84;
+        let arg1 = this;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_8be0, crate::forms::impact_records::bgs_destructible_object_form_init_item(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     e.call(0x0048_aa80, &args![base + FIELD_3C, this]);
     e.call(0x0047_b6a0, &args![base + FIELD_9C, this]);
     let loaded = e.mem.u32(base + FIELD_A8);

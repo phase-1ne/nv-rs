@@ -75,11 +75,9 @@ const POS_KEY_CURVATURES: u32 = 0x011f_3d38;
 /// product (`004b3800`), the rotation about an axis (`004168a0`), `NiMatrix3::operator*`
 /// (`0043f8d0`) and `_CIatan` (`00ec9050`).
 const POS_KEY_FRAME: u32 = 0x00a2_77c0;
-const POINT_UNIT_CROSS: u32 = 0x0053_d1a0;
 const POINT_SCALE: u32 = 0x004a_3760;
 const POINT_ADD: u32 = 0x0043_9e90;
 const POINT_UNITIZE: u32 = 0x004a_0c10;
-const POINT_CROSS: u32 = 0x004b_3800;
 const MATRIX_MAKE_ROTATION: u32 = 0x0041_68a0;
 const MATRIX_MULTIPLY: u32 = 0x0043_f8d0;
 const CI_ATAN: u32 = 0x00ec_9050;
@@ -444,16 +442,17 @@ fn blend_finish<R: Real>(e: &mut Engine, b: u32, sum: u32) {
     let other = load::<R>(e, b.wrapping_add(0x28)) * load::<R>(e, b.wrapping_add(0x30));
     let own = load::<R>(e, b.wrapping_add(0x1c)) * load::<R>(e, b.wrapping_add(0x24));
     e.mem.set_u32(b.wrapping_add(0x24), (other + own).store());
-    let cross = e
-        .call(
-            POINT_CROSS,
-            &args![
-                b.wrapping_add(0x70),
-                b.wrapping_add(0x8c),
-                b.wrapping_add(0x40)
-            ],
+    let cross = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x004b_3800,
+        crate::forms::impact_records::compute_cross_product(
+            e,
+            crate::word_as(b.wrapping_add(0x70)),
+            crate::word_as(b.wrapping_add(0x8c)),
+            crate::word_as(b.wrapping_add(0x40))
         )
-        .u32();
+    ))
+    .u32();
     for word in 0..3u32 {
         let value = e.mem.u32(cross.wrapping_add(4 * word));
         e.mem
@@ -664,7 +663,16 @@ fn build_frame<R: Real>(
         for (to, from) in COLUMN_0.into_iter().zip([0x70u32, 0x74, 0x78]) {
             copy(e, to, from);
         }
-        e.call(POINT_UNIT_CROSS, &args![REF_FRAME_UP, l(0x34), l(0x70)]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0053_d1a0,
+            crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                e,
+                crate::word_as(REF_FRAME_UP),
+                crate::word_as(l(0x34)),
+                crate::word_as(l(0x70))
+            )
+        ));
         for (to, from) in COLUMN_1.into_iter().zip([0x34u32, 0x38, 0x3c]) {
             copy(e, to, from);
         }

@@ -4,16 +4,15 @@ use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
 use super::calls::{
-    ALPHA_PROPERTY_TYPE, ALPHA_SET_TEST_FUNCTION, BS_SHADER_MANAGER_GET_SHADER,
-    BS_SHADER_PROPERTY_SET_FLAG, BS_STREAM_DESTRUCT, BS_STREAM_LOAD, BYTE_AT_24,
-    CELL_ALL_3D_FADING_IN, GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
-    GEOMETRY_SET_CONSISTENCY, LIST_APPEND, LIST_REMOVE_ITEM, LOD_OBJECTS_OBJECT,
-    LOD_PATH_HOOK_SITE, NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY,
-    NI_AV_OBJECT_REMOVE_PROPERTY, NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL,
-    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
-    QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER, RENDERER_AFTER_QUEUE,
-    SHADER_ID, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, TASK_MANAGER_CANCEL_TASK,
-    WORLD_GET_CELL_FROM_WORLD_COORD,
+    ALPHA_PROPERTY_TYPE, ALPHA_SET_TEST_FUNCTION, BS_SHADER_MANAGER_GET_SHADER, BS_STREAM_DESTRUCT,
+    BS_STREAM_LOAD, BYTE_AT_24, CELL_ALL_3D_FADING_IN, GEOMETRY_DATA_SET_BYTE_38,
+    GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA, GEOMETRY_SET_CONSISTENCY, LIST_APPEND,
+    LIST_REMOVE_ITEM, LOD_OBJECTS_OBJECT, LOD_PATH_HOOK_SITE, NI_ALPHA_PROPERTY_CONSTRUCT,
+    NI_AV_OBJECT_ATTACH_PROPERTY, NI_AV_OBJECT_REMOVE_PROPERTY, NI_POINTER_DIFFERS, PRINT_WARNING,
+    QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
+    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME,
+    RENDERER, RENDERER_AFTER_QUEUE, SHADER_ID, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT,
+    TASK_MANAGER_CANCEL_TASK, WORLD_GET_CELL_FROM_WORLD_COORD,
 };
 use super::layout::*;
 use super::{call_loaded_list, init_update_data, world_names};
@@ -1152,18 +1151,36 @@ fn prepare_regular_geometry(e: &mut Engine, block: Ptr<BGSDistantObjectBlock>, m
         0x00a5_9d30,
         cell_refs::scenegraph::get_property(e, target, kind)
     );
-    e.call(
-        BS_SHADER_PROPERTY_SET_FLAG,
-        &args![shader_property, SHADER_FLAG_22, 1u32],
-    );
-    e.call(
-        BS_SHADER_PROPERTY_SET_FLAG,
-        &args![shader_property, SHADER_FLAG_21, 0u32],
-    );
-    e.call(
-        BS_SHADER_PROPERTY_SET_FLAG,
-        &args![shader_property, 0u32, 0u32],
-    );
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_1130,
+        crate::cell_refs::model_requests::bs_shader_property_set_flag(
+            e,
+            crate::word_as(shader_property),
+            crate::word_as(SHADER_FLAG_22),
+            crate::word_as(1u32)
+        )
+    ; words shader_property, SHADER_FLAG_22, 1u32);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_1130,
+        crate::cell_refs::model_requests::bs_shader_property_set_flag(
+            e,
+            crate::word_as(shader_property),
+            crate::word_as(SHADER_FLAG_21),
+            crate::word_as(0u32)
+        )
+    ; words shader_property, SHADER_FLAG_21, 0u32);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_1130,
+        crate::cell_refs::model_requests::bs_shader_property_set_flag(
+            e,
+            crate::word_as(shader_property),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
+        )
+    ; words shader_property, 0u32, 0u32);
     let target = |e: &mut Engine| held(e, Ptr::new(mesh));
     let shader_property = clone_shader_property(e, &target, shader_property);
     prepare_geometry_for_renderer(e, block, target, shader_property);
@@ -1211,14 +1228,26 @@ pub fn prepare_stinger_subtree(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>,
     e.call(NI_AV_OBJECT_REMOVE_PROPERTY, &args![geometry, kind]);
     let property = create_lod_property(e);
     e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![geometry, property]);
-    e.call(
-        BS_SHADER_PROPERTY_SET_FLAG,
-        &args![shader_property, SHADER_FLAG_22, 1u32],
-    );
-    e.call(
-        BS_SHADER_PROPERTY_SET_FLAG,
-        &args![shader_property, SHADER_FLAG_37, 1u32],
-    );
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_1130,
+        crate::cell_refs::model_requests::bs_shader_property_set_flag(
+            e,
+            crate::word_as(shader_property),
+            crate::word_as(SHADER_FLAG_22),
+            crate::word_as(1u32)
+        )
+    ; words shader_property, SHADER_FLAG_22, 1u32);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_1130,
+        crate::cell_refs::model_requests::bs_shader_property_set_flag(
+            e,
+            crate::word_as(shader_property),
+            crate::word_as(SHADER_FLAG_37),
+            crate::word_as(1u32)
+        )
+    ; words shader_property, SHADER_FLAG_37, 1u32);
     let target = |_: &mut Engine| geometry;
     let shader_property = clone_shader_property(e, &target, shader_property);
     prepare_geometry_for_renderer(e, this, target, shader_property);

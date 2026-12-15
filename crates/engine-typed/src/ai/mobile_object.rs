@@ -494,7 +494,7 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
                 if slot_224(e, object) {
                     // `00931d70`: the looking angle (+0x24), in place.
                     let looking = quiet(e.mem.f32(object.wrapping_add(0x24)));
-                    e.call(0x0052_4ac0, &args![at(0x2d8), looking]);
+                    { let arg0 = at(0x2d8); let arg1 = looking; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1) };
                     turn(e, at(0x2d8), at(0x2e4), input);
                 }
                 heading_matrix(e, object, at(0x2d8));
@@ -1881,7 +1881,15 @@ pub fn sync_controller_world(e: &mut Engine, this: Ptr, _unused: u32) {
                 && typed_call!(FAMILY, 0x0087_eeb0, movement::turret_behavior(e, this)) == 0
             {
                 let process = process_of(e, object);
-                e.call(0x008e_4e50, &args![process, object]);
+                typed_call!(
+                    FAMILY,
+                    0x008e_4e50,
+                    super::active_process::attach_shape_phantom(
+                        e,
+                        Ptr::new(process),
+                        Ptr::new(object)
+                    )
+                );
             }
         }
         let held = typed_call!(
@@ -1984,7 +1992,7 @@ pub fn sync_controller_world(e: &mut Engine, this: Ptr, _unused: u32) {
                 }
                 if typed_call!(FAMILY, 0x0087_eeb0, movement::turret_behavior(e, this)) != 0 {
                     let ragdoll = e.mem.u32(at(object, 0xac));
-                    e.call(0x00c7_c150, &args![ragdoll, 1u32]);
+                    typed_call!(crate::havok::FAMILY, 0x00c7_c150, crate::havok::ragdoll_motion::disable_ragdoll_anim(e, Ptr::new(ragdoll), 1u8); words ragdoll, 1u32);
                 }
             }
         }

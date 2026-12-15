@@ -11,6 +11,9 @@
 //! world-space getters, the heap, the scrap heap) and the interlocked imports. Everything else runs
 //! translated.
 
+#[allow(dead_code)]
+#[path = "typed_cell_refs/terrain_fixture.rs"]
+mod terrain_fixture;
 #[path = "speedtree/trig_fixture.rs"]
 mod trig_fixture;
 use engine as _;
@@ -288,11 +291,7 @@ fn stand_ins(e: &mut Engine) {
     // navmesh at +0x54 itself.
     // The heights in and near a triangle: a float from the triangle's index, found for all but every
     // third.
-    // The water's height.
-    e.register(0x0054_7250, |e, a| {
-        e.mem.set_u32(a[2], TEN);
-        ret(1)
-    });
+    e.register(0x0070_58c0, |_, _| ret(0));
     // A map lookup: the map's word at +0x10 is the value, found when the key is odd.
     e.register(0x0085_3130, |e, a| {
         log(e, 0x3130, a[1]);
@@ -302,10 +301,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0046_4f30, |_, a| ret(a[0] | 1));
     e.register(0x00ec_43fb, |_, a| ret(a[0]));
     e.register(0x0048_39c0, |_, a| ret(a[0] ^ 0x100));
-    e.register(0x0058_7630, |e, a| {
-        log(e, 0x7630, a[1]);
-        ret(a[1] & 0xff0)
-    });
     e.register(0x0054_4c60, |_, a| ret(a[0] & 0xff));
     e.register(0x0054_4c30, |_, a| ret(a[0] >> 8 & 0xff));
     e.register(0x0042_5fd0, |e, a| ret(e.mem.u32(a[0] + 0x24) & 1));
@@ -1347,6 +1342,8 @@ impl Common for Diff {
         REAL_QUEUES.with(|p| p.set(false));
         self.family(&pathing::PATHING)
             .family(&leaf::LEAVES)
+            // The position copy's direct branch is covered by typed_scripts::quest_commands.
+            .goes_by_address(&[0x005c_3420])
             // The CRT square root runs against the same stand-in on both sides.
             .goes_by_address(&[0x00ec_6054])
             // The array clear the pathing family's typed calls reach is in the dispatch family,
@@ -1358,6 +1355,14 @@ impl Common for Diff {
             .goes_by_address(OTHER_FAMILIES)
             // Forms natives whose direct branches typed_forms runs.
             .goes_by_address(&[0x005f_65d0])
+            .goes_by_address(&[
+                0x0053_d1a0,
+                0x0053_d280,
+                0x0058_6400,
+                0x0058_7520,
+                0x0058_7630,
+                0x0085_3130,
+            ])
             .max_calls(MAX_CALLS)
     }
 
@@ -1366,8 +1371,13 @@ impl Common for Diff {
         if let Some((_, more)) = PLAIN.iter().find(|(f, _)| *f == function) {
             callees.extend_from_slice(more);
         }
+        let self_ = if function == 0x0069_6a50 {
+            self.goes_by_address(&[0x0042_5fd0, 0x0045_18e0, 0x0054_7250, 0x0070_58c0])
+        } else {
+            self
+        };
         callees.retain(|c| *c != function);
-        let mut d = self.translation_calls_plainly(&callees);
+        let mut d = self_.translation_calls_plainly(&callees);
         if MAIN_WORD_DIFFERS.contains(&function) {
             d = d.control_words(&[0x027f]);
         }
@@ -2352,7 +2362,8 @@ fn triangle_for() {
             if case.word(3) == 0 {
                 e.mem.set_u32(w.mesh + 0x24, 0);
             } else {
-                e.mem.set_u32(w.mesh + 0x24, w.info);
+                let cell = cell_with_water(e);
+                e.mem.set_u32(w.mesh + 0x24, cell);
             }
             let p = case_point(e, case, 0);
             // No callback: the now-real `00697810` would call its virtual slot 0 through it (the
@@ -2709,6 +2720,28 @@ fn cell(e: &mut Engine, interior: bool) -> u32 {
     e.mem.set_u32(world_space + 0xc, 0x0000_3c01);
     e.mem.set_u32(c + CELL_WORLD_SPACE, world_space);
     c
+}
+
+/// The map double only needs an identity, so the world's cell-map slot points back to it.
+fn lookup_world(e: &mut Engine, world: u32) {
+    const CELL_MAP: u32 = 0x30;
+    if !e.mem.is_mapped(world) {
+        e.map(world & !0xfff, 0x1000);
+    }
+    e.mem.set_u32(world + CELL_MAP, world);
+}
+
+fn cell_with_water(e: &mut Engine) -> u32 {
+    const FLAGS: u32 = 0x24;
+    const HAS_WATER: u8 = 2;
+    const HEIGHT: u32 = 0x50;
+    const UNSET_HEIGHT: u32 = 0x0102_31b0;
+    e.map(0x0102_3000, 0x1000);
+    e.mem.set_u64(UNSET_HEIGHT, f64::from(f32::MAX).to_bits());
+    let cell = cell(e, false);
+    e.mem.set_u8(cell + FLAGS, HAS_WATER);
+    e.mem.set_u32(cell + HEIGHT, TEN);
+    cell
 }
 
 #[test]
@@ -5143,6 +5176,8 @@ fn location_cell() {
         ])
         .setup(|e, case| {
             let w = world(e);
+            lookup_world(e, 0x0400_0000);
+            terrain_fixture::world_lookup_with(e, false, |_, a| ret(a[1] & 0xff0));
             e.mem.set_u32(w.location + 0x18, case.word(0));
             e.mem.set_u32(w.location + 0x1c, case.word(1));
             e.mem.set_u32(w.location + 0x20, case.word(2));
@@ -5911,7 +5946,8 @@ fn triangle_for_under_water() {
         .inputs(&FIXED)
         .setup(|e, _| {
             let w = world(e);
-            e.mem.set_u32(w.mesh + 0x24, w.info);
+            let cell = cell_with_water(e);
+            e.mem.set_u32(w.mesh + 0x24, cell);
             let p = point(e, [TWO, TWO, 0]);
             // No callback: the now-real `00697810` would call its virtual slot 0 through it.
             vec![w.mesh, p, 0]
@@ -6731,7 +6767,8 @@ fn triangle_for_game_size() {
                 g + 0x18,
                 [(min_x + 20.0).to_bits(), (min_y + 20.0).to_bits(), TEN],
             );
-            e.mem.set_u32(w.mesh + 0x24, w.info);
+            let cell = cell_with_water(e);
+            e.mem.set_u32(w.mesh + 0x24, cell);
             let p = point(e, [FAR_X.to_bits(), FAR_Y.to_bits(), 0x3e99_999a]);
             vec![w.mesh, p, 0x1234]
         })
@@ -7100,6 +7137,7 @@ fn los_location_position() {
     Diff::new(entry!(0x006a_abd0, los::location_position(Ptr, Ptr) -> Ptr))
         .goes_by_address(LOCKFREE_HELPERS)
         .family(&pathing::PATHING)
+        .goes_by_address(&[0x005c_3420])
         .inputs(&[Input::Word, Input::Word, Input::Word])
         .setup(|e, case| {
             // The location's position into `out`: three words copied.
@@ -13400,7 +13438,7 @@ fn om_deep_stubs(e: &mut Engine) {
         ret(0)
     });
     // The cell and world walk of `006c1ea0`/`006c2050`.
-    e.register(0x0058_75a0, |e, a| {
+    terrain_fixture::world_lookup_with(e, true, |e, a| {
         log(e, 0x0058_75a0, a[0]);
         log(e, 0x0058_75a0 + 1, a[1]);
         log(e, 0x0058_75a0 + 2, a[2]);
@@ -13473,12 +13511,7 @@ fn om_deep_stubs(e: &mut Engine) {
         log(e, 0x0040_1050 + 3, a[3]);
         ret(0)
     });
-    e.register(0x0053_d1a0, |e, a| {
-        log(e, 0x0053_d1a0, a[0]);
-        log(e, 0x0053_d1a0 + 1, a[1]);
-        log(e, 0x0053_d1a0 + 2, a[2]);
-        ret(a[1])
-    });
+
     e.register(0x004b_3800, |e, a| {
         log(e, 0x004b_3800, a[0]);
         log(e, 0x004b_3800 + 1, a[1]);
@@ -14094,7 +14127,7 @@ fn reregister_obstacle() {
     .translation_calls_plainly(&[0x006c_8c70])
     // The navmesh holder constructor the operations element's constructor reaches: another
     // family's member, doubled by `obstacle_manager_stubs` here.
-    .goes_by_address(&[0x0042_fb00])
+    .goes_by_address(&[0x0042_fb00, 0x004b_2eb0])
     .goes_by_address(&[0x0046_4ff0])
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -14505,7 +14538,7 @@ fn replace_reference_obstacles() {
     .translation_calls_plainly(&[0x006c_8c70])
     // The navmesh holder constructor the operations element's constructor reaches: another
     // family's member, doubled by `obstacle_ops_stubs` here.
-    .goes_by_address(&[0x0042_fb00])
+    .goes_by_address(&[0x0042_fb00, 0x004b_2eb0])
     .goes_by_address(&[0x0046_4ff0, 0x006c_6200])
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -22832,7 +22865,7 @@ fn pb_build() {
     .goes_by_address(OPEN_QUEUE_POP)
     .common()
     .cell_refs()
-    .goes_by_address(&[0x00ec_7595, 0x00ec_75b1, 0x0040_6d90])
+    .goes_by_address(&[0x00ec_7595, 0x00ec_75b1, 0x0040_6d90, 0x0099_6840])
     .plain(0x006c_8f50)
     .translation_calls_plainly(&tds_plain(0x006f_3460))
     // `006b7850` is reached both plainly (`006b77e0`, unlogged, so its callee `0084e3a0` stays
@@ -22871,6 +22904,7 @@ fn pb_build() {
         vec![this, case.word(0), case.word(1)]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .goes_by_address(&[0x009f_6540])
     .run()
     .assert_same();
@@ -23146,7 +23180,6 @@ fn rc_ins(e: &mut Engine) {
         ret_f(f64::from(length))
     });
     e.register(0x0048_d150, |_, a| ret(a[0] + 0xc));
-    e.register_double(0x0054_71e0, |e, a| ret_f(f64::from(e.mem.f32(a[0] + 4))));
     e.register(0x0045_43c0, |e, a| ret(e.mem.u32(a[0])));
     // `006cedd0` (`last_location`), `006cedf0`/`006cee10` (the edge elements) and `006cb900`
     // (`edge_copy`) are pathing members now and run for real over the arrays' buffers.
@@ -23359,6 +23392,7 @@ fn rc_build_path() {
             0x0043_7c10,
             0x0046_4ff0,
             0x004a_39f0,
+            0x0055_3320,
             0x0055_33c0,
             0x0062_86d0,
         ])
@@ -23501,7 +23535,13 @@ fn rc_init_ray_casts() {
     .goes_by_address(&[0x008c_71b0, 0x004a_3e00])
     .plain(0x006e_6c00)
     .goes_by_address(&[0x0059_ce80, 0x0059_ceb0])
-    .goes_by_address(&[0x0043_7c10, 0x004a_39f0, 0x0055_33c0, 0x0062_86d0])
+    .goes_by_address(&[
+        0x0043_7c10,
+        0x004a_39f0,
+        0x0055_3320,
+        0x0055_33c0,
+        0x0062_86d0,
+    ])
     .goes_by_address(&[0x0054_1c80])
     .inputs(&[
         Input::Word,
@@ -24920,7 +24960,13 @@ fn slp_run_c220() {
         // translation calls `009a3d00` for them (twice with 0, 0).
         .ignore_calls(&[0x009a_3d00])
         .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
-        .goes_by_address(&[0x0040_1020, 0x0040_3d30, 0x0040_fc90, 0x00b0_0a00])
+        .goes_by_address(&[
+            0x0040_1020,
+            0x0040_3d30,
+            0x0040_fc90,
+            0x00b0_0a00,
+            0x0099_6840,
+        ])
         .goes_by_address(&[0x0052_ce20, 0x0099_6800])
         .inputs(SLP_RUN_INPUTS)
         .setup(|e, case| slp_request_case(e, case)[..4].to_vec())
@@ -24938,7 +24984,13 @@ fn slp_run_word_c340() {
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
     .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
-    .goes_by_address(&[0x0040_1020, 0x0040_3d30, 0x0040_fc90, 0x00b0_0a00])
+    .goes_by_address(&[
+        0x0040_1020,
+        0x0040_3d30,
+        0x0040_fc90,
+        0x00b0_0a00,
+        0x0099_6840,
+    ])
     .goes_by_address(&[0x0052_ce20, 0x0099_6800])
     .inputs(SLP_RUN_INPUTS)
     .setup(|e, case| slp_request_case(e, case).to_vec())
@@ -24969,20 +25021,7 @@ fn slp_case(e: &mut Engine, _clear: bool, _height: u32) -> (World, u32) {
         Ret::default()
     });
     // `0053d1a0`: the unit cross with the up vector (0, 0, 1): (y, -x, 0) unitized.
-    e.register(0x0053_d1a0, |e, a| {
-        let (x, y) = (e.mem.f32(a[0]), e.mem.f32(a[0] + 4));
-        let (cx, cy) = (y, -x);
-        let len = (cx * cx + cy * cy).sqrt();
-        let (cx, cy) = if len > 0.0 {
-            (cx / len, cy / len)
-        } else {
-            (0.0, 0.0)
-        };
-        e.mem.set_f32(a[1], cx);
-        e.mem.set_f32(a[1] + 4, cy);
-        e.mem.set_f32(a[1] + 8, 0.0);
-        ret(a[1])
-    });
+
     // `006dd0d0`: the location at out, the other location's fields, the point and the triangle 1.
     e.register(0x006d_d0d0, |e, a| {
         for i in 0..10u32 {
@@ -27197,7 +27236,7 @@ fn tds_stand_ins(e: &mut Engine) {
     e.register(0x005e_04c0, |_, _| ret(0));
     e.register(0x005e_04f0, |_, _| ret(0));
     e.register(RESET_VTABLE, |_, _| ret(0));
-    e.register(0x0058_6400, |_, _| ret(0));
+
     e.register(0x0040_fc90, |_, _| ret(5));
     e.register(0x0040_fca0, |_, _| ret(0));
     e.register(0x005c_3420, |_, a| ret(a[0].wrapping_add(4)));
@@ -27507,6 +27546,7 @@ fn tds_find_or_make_node() {
             0x006f_3e30,
             teleport_door::find_or_make_node(Ptr, u32, f32, Ptr) -> u32
         ))
+        .goes_by_address(&[0x0099_6840])
         .goes_by_address(LOCKFREE_HELPERS)
         .common()
         .by(base)
@@ -27538,6 +27578,7 @@ fn tds_add_start_node() {
             0x006f_3d00,
             teleport_door::add_start_node(Ptr, u32, Ptr, f32) -> u32
         ))
+        .goes_by_address(&[0x0099_6840])
         .goes_by_address(LOCKFREE_HELPERS)
         .common()
         .by(base)
@@ -27707,19 +27748,19 @@ fn tds_is_goal_node() {
         .setup(|e, case| {
             tds_stand_ins(e);
             let search = tds_search(e, 100.0);
+            let world = e.mem.alloc(0xec);
             let mode = case.word(0);
             e.mem.set_u32(search + 0x2098, mode);
             e.mem.set_u8(search + 0x208c, 1);
-            e.mem.set_u32(search + 0x2090, 0x4000);
+            e.mem.set_u32(search + 0x2090, world);
             let node = tds_node(e, 0.0, 0.0);
             e.mem.set_u8(node + 8, 1);
-            e.mem.set_u32(node + 0xc, 0x4000);
+            e.mem.set_u32(node + 0xc, world);
             if mode == 3 {
-                let map = e.mem.alloc(8);
+                let map = world + 0x80;
                 let words = if case.word(1) != 0 { [1u32, 1] } else { [0, 1] };
                 e.mem.set_u32(map, words[0]);
                 e.mem.set_u32(map + 4, words[1]);
-                e.register_double(0x0058_6400, move |_, _| ret(map));
             }
             vec![search, node]
         })
@@ -27917,7 +27958,7 @@ fn tds_build_node_path() {
                 case.word(4),
             ]
         })
-        .goes_by_address(&[0x00b0_0a00])
+        .goes_by_address(&[0x00b0_0a00, 0x0099_6840])
         .run()
         .assert_same();
     }
@@ -27955,7 +27996,7 @@ fn tds_get_node_connections() {
             0x006f_36d0,
             teleport_door::get_node_connections(Ptr, u32, Ptr) -> bool
         ))
-        .goes_by_address(&[0x0041_8460])
+        .goes_by_address(&[0x0041_8460, 0x0099_6840])
         .goes_by_address(LOCKFREE_HELPERS)
         .common()
         .cell_refs()
@@ -29439,6 +29480,7 @@ fn losm_debug_geometry() {
         })
         .goes_by_address(&[0x00aa_13e0])
         .goes_by_address(&[0x0043_9410])
+        .goes_by_address(&[0x004b_6e90])
         .run()
         .assert_same();
     }
@@ -30766,6 +30808,7 @@ fn infos_node_for_key() {
         0x006b_8fe0,
         info_search::node_for_key(Ptr, u32, f32, Ptr) -> u32
     ))
+    .goes_by_address(&[0x0099_6840])
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
     .plain(0x006b_8fe0)
@@ -30797,6 +30840,7 @@ fn infos_add_start_node() {
         0x006b_8ec0,
         info_search::add_start_node(Ptr, u32, Ptr, f32) -> u32
     ))
+    .goes_by_address(&[0x0099_6840])
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
     .plain(0x006b_8ec0)
@@ -31062,6 +31106,7 @@ fn infos_run() {
         vec![this, case.word(0), case.word(1), case.word(2)]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .run()
     .assert_same();
 }
@@ -31075,7 +31120,7 @@ fn infos_run_from_locations() {
     .goes_by_address(LOCKFREE_HELPERS)
     .goes_by_address(OPEN_QUEUE_POP)
     .common()
-    .goes_by_address(&[0x0040_fc90])
+    .goes_by_address(&[0x0040_fc90, 0x0099_6840])
     .plain(0x006b_8c50)
     .allow_nan_payloads()
     // `00690800`'s translation calls `00690830` plainly, where the typed one calls it by address.
@@ -31123,6 +31168,7 @@ fn infos_run_from_locations() {
         ]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .run()
     .assert_same();
 }
@@ -31233,7 +31279,7 @@ fn infos_get_node_connections() {
         0x006b_8490,
         info_search::get_node_connections(Ptr, Ptr, Ptr) -> bool
     ))
-    .goes_by_address(&[0x0056_8e50])
+    .goes_by_address(&[0x0056_8e50, 0x0099_6840])
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
     .goes_by_address(&[0x007d_f1f0, 0x0042_e2a0])
@@ -31628,7 +31674,7 @@ fn mc_build_node_path() {
     ))
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
-    .goes_by_address(&[0x0042_fb00, 0x0042_fa40])
+    .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0099_6840])
     .plain(0x006a_b4a0)
     // `GetCenter`'s translation calls `GetTriangle`/`GetVertex` plainly, where the typed one
     // calls them by address; in this chain they are only reached through `GetCenter`.
@@ -31691,7 +31737,7 @@ fn mc_search_point() {
     ))
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
-    .goes_by_address(&[0x0042_fb00, 0x0042_fa40])
+    .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0099_6840])
     .plain(0x006a_b670)
     .allow_nan_payloads()
     // The local scrap node array's base constructor clears its words where the translation calls
@@ -32565,8 +32611,10 @@ fn solver_request(e: &mut Engine, case: &Case) -> u32 {
     let vt = vtable(e);
     e.mem.set_u32(request, vt);
     // A real worldspace object (its id at +0xc), which the navmesh info map's lookup reads.
-    let world = e.mem.alloc(0x10);
+    let world = e.mem.alloc(0xec);
     e.mem.set_u32(world + 0xc, 0x1234);
+    let cell_map = e.mem.alloc(0x40);
+    e.mem.set_u32(world + 0x30, cell_map);
     for (off, base) in [(0x0cu32, 0usize), (0x34, 3)] {
         let loc = request + off;
         e.mem.set_u32(loc, 0x0102_583c);
@@ -32989,7 +33037,7 @@ fn fn_006d2c80_covered_move() {
     .plain(0x006d_2c80)
     // The node slots' and queue's `memset` (CRT) go by address: the CRT family is not named
     // here (its `sqrt` is stood in), and the memset tests run it directly.
-    .goes_by_address(&[0x0040_3d30])
+    .goes_by_address(&[0x0040_3d30, 0x0099_6840])
     // The A* base constructor, its node pool, the start node insert, the node lookup, the
     // pool node, the open list's operations and the path write: the search's translation
     // reaches them plainly.
@@ -34273,7 +34321,7 @@ fn pathfind_paths_build_low_path() {
     // are dispatch/CRT members, but the shared `stand_ins` doubles other members of those
     // families (the map lookup, the point normalize, the square root), so the families can't be
     // named here: these go by address, running their translations on both typed runs.
-    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710, 0x0099_6840])
     .plain(0x006d_4f70)
     // The teleport fallback's A* base (`006f3bd0`), its node pool (`006f4320`) and its
     // destructor (`006f3c80`) are plain Rust calls in the translation, while the typed version
@@ -34318,6 +34366,7 @@ fn pathfind_paths_build_low_path() {
         vec![from, to, path, case.word(3), case.word(4)]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .run()
     .assert_same();
 }
@@ -36269,7 +36318,7 @@ fn reregister_all() {
         .translation_calls_plainly(&[0x006c_8c70])
         // The navmesh holder constructor the operations element's constructor reaches: the
         // extra_data family's `navmesh_ptr_null`, doubled by `obstacle_manager_stubs` here.
-        .goes_by_address(&[0x0042_fb00])
+        .goes_by_address(&[0x0042_fb00, 0x004b_2eb0])
         .goes_by_address(&[0x0046_4ff0])
         .inputs(&[
             Input::Of(&[0, 1]),
@@ -36653,6 +36702,7 @@ fn prepare_obstacle() {
         .goes_by_address(&[0x0045_8620])
         .goes_by_address(&[0x0043_7c10])
         .goes_by_address(&[0x004b_1500])
+        .goes_by_address(&[0x00c8_d390])
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Word])
         .setup(|e, case| {
             batch24c_stubs(e);
@@ -36668,6 +36718,7 @@ fn prepare_obstacle() {
             }
             vec![data]
         })
+        .goes_by_address(&[0x004b_3800])
         .run()
         .assert_same();
 }
@@ -36803,6 +36854,7 @@ fn run_update_cycle() {
             0x0070_ec90,
             0x00a5_9c60,
             0x00a5_a040,
+            0x0058_75a0,
         ])
         .goes_by_address(&[0x005e_04c0, 0x005e_04f0])
         .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Flag])
@@ -37010,7 +37062,7 @@ fn draw_obstacles() {
         .goes_by_address(LOCKFREE_HELPERS)
         .common()
         .plain(0x006c_5460)
-        .goes_by_address(&[0x0068_c9f0])
+        .goes_by_address(&[0x0068_c9f0, 0x004b_2eb0])
         .goes_by_address(&[0x0043_91c0])
         .goes_by_address(&[0x0043_9410])
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
@@ -37066,7 +37118,7 @@ fn create_bounding_box3d_node() {
         e.mem.set_u32(obstacle, data);
         vec![e.mem.alloc(4), obstacle, e.mem.alloc(4)]
     })
-    .goes_by_address(&[0x0043_fa80])
+    .goes_by_address(&[0x0043_fa80, 0x004b_2eb0])
     .run()
     .assert_same();
 }
@@ -37095,7 +37147,7 @@ fn add_bounding_box_node() {
         e.mem.set_u32(obstacle, data);
         vec![manager, obstacle]
     })
-    .goes_by_address(&[0x0043_fa80])
+    .goes_by_address(&[0x0043_fa80, 0x004b_2eb0])
     .run()
     .assert_same();
 }
@@ -38643,22 +38695,7 @@ fn pb26_search(e: &mut Engine, found: u32) {
         e.mem.set_f32(a[1] + 8, p[2] * s);
         ret(a[1])
     }); // point times scalar
-    e.register(0x0053_d1a0, |e, a| {
-        let (p, q) = (
-            [e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8)],
-            [e.mem.f32(a[2]), e.mem.f32(a[2] + 4), e.mem.f32(a[2] + 8)],
-        );
-        let c = [
-            p[1] * q[2] - p[2] * q[1],
-            p[2] * q[0] - p[0] * q[2],
-            p[0] * q[1] - p[1] * q[0],
-        ];
-        let n = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
-        e.mem.set_f32(a[1], c[0] / n);
-        e.mem.set_f32(a[1] + 4, c[1] / n);
-        e.mem.set_f32(a[1] + 8, c[2] / n);
-        ret(a[1])
-    }); // unit cross
+        // unit cross
 }
 
 // ---- Batch 26a: the PathBuilder's coarse builds, the detailed path and its segments, the
@@ -38678,7 +38715,7 @@ fn pb26_build_nav_mesh_info_path() {
     .plain(0x006c_94c0)
     // The cross-family calls the info search reaches: the memset wrapper, the thread query and
     // the performance timer step.
-    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710, 0x0099_6840])
     .goes_by_address(&[0x0073_cb80])
     .goes_by_address(&[0x0050_1cd0])
     .goes_by_address(&[0x005e_0540])
@@ -38701,6 +38738,7 @@ fn pb26_build_nav_mesh_info_path() {
         vec![this, case.word(0), case.word(1)]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .run()
     .assert_same();
 }
@@ -38718,7 +38756,7 @@ fn pb26_build_teleport_door_path() {
     .common()
     .plain(0x006c_9b20)
     .translation_calls_plainly(&tds_plain(0x006f_3460))
-    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710, 0x0099_6840])
     .goes_by_address(&[0x0045_af00, 0x0073_cb80])
     .goes_by_address(&[0x0050_1cd0])
     .goes_by_address(&[0x005e_04c0, 0x005e_04f0, 0x005e_0540])
@@ -38734,6 +38772,7 @@ fn pb26_build_teleport_door_path() {
         vec![this]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .goes_by_address(&[0x009f_6540])
     .run()
     .assert_same();
@@ -38787,7 +38826,7 @@ fn pb26_build_nav_mesh_info_path_in_space() {
     .translation_calls_plainly(&[0x006f_4ed0])
     // The cross-family calls the search reaches: the memset wrapper, the thread query and the
     // performance timer step.
-    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710])
+    .goes_by_address(&[0x0040_3d30, 0x0040_fc90, 0x0048_3710, 0x0099_6840])
     .goes_by_address(&[0x0045_af00])
     .goes_by_address(&[0x0050_1cd0])
     .goes_by_address(&[0x005e_0540, 0x007c_b2e0])
@@ -38823,6 +38862,7 @@ fn pb26_build_nav_mesh_info_path_in_space() {
         vec![this, start, goal, space, door]
     })
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(&[0x0099_6ae0])
     .run()
     .assert_same();
 }
@@ -40824,6 +40864,7 @@ fn navmesh_door_portal() {
 /// The stand-ins `check_mesh` reaches: the string, the debug print, `_finite`, the portal
 /// holder chain and the neighbour-cell lookups (no neighbour cell).
 fn check_mesh_stubs(e: &mut Engine, cell: u32) {
+    lookup_world(e, e.mem.u32(cell + CELL_WORLD_SPACE));
     e.register(0x0040_37b0, |e, a| {
         e.mem.set_u32(a[0], 0);
         e.mem.set_u32(a[0] + 4, 0);
@@ -40856,7 +40897,7 @@ fn check_mesh_stubs(e: &mut Engine, cell: u32) {
     e.register(0x0042_fa40, |_, _| Ret::default());
     e.register_double(0x0059_bb30, move |_, _| ret(cell));
     // The cross-cell check finds no neighbour cell.
-    e.register(0x0058_75a0, |_, _| ret(0));
+    terrain_fixture::world_lookup_with(e, true, |_, _| ret(0));
     e.mem.set_u64(0x0101_7a10, 4096.0f64.to_bits());
 }
 
@@ -40936,6 +40977,7 @@ fn navmesh_check_neighbour_cells() {
         let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell, 0x304);
         e.mem.set_u32(cell + CELL_WORLD_SPACE, 0x6000);
+        lookup_world(e, 0x6000);
         e.mem.set_u32(cell + 0x24, case.word(0) & 1);
         e.register_double(0x0059_bb30, move |_, _| ret(cell));
         e.mem.set_u32(w.mesh + 0x24, cell);
@@ -40945,7 +40987,7 @@ fn navmesh_check_neighbour_cells() {
         e.mem.set_u32(arr, 0x7000);
         e.mem
             .set_u32(neighbour + 0x64, if case.word(2) == 0 { 0 } else { arr });
-        e.register_double(0x0058_75a0, move |_, _| ret(neighbour));
+        terrain_fixture::world_lookup_with(e, true, move |_, _| ret(neighbour));
         e.register(0x0070_ec90, |e, a| ret(e.mem.u32(a[0] + 0x64)));
         e.register(0x0062_0b80, |_, _| ret(2));
         e.register(0x0046_4f60, |e, a| {
@@ -42858,7 +42900,7 @@ fn find_closest_reachable_location() {
         .goes_by_address(BATCH24B_BY_ADDRESS)
         // `00413f40` is an extra-data member, but that family can't be named here: the
         // location stand-ins double its array helpers. Its own test runs it.
-        .goes_by_address(&[0x0041_3f40])
+        .goes_by_address(&[0x0041_3f40, 0x0099_6840])
         .by(base)
         .plain(0x006d_7a40)
         // The typed node array's base constructor clears its three words itself, where the
@@ -43059,9 +43101,7 @@ fn batch24b_collect_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
         e.mem.set_u32(a[0] + 8, size + 1);
         ret(size)
     });
-    e.register(0x0058_75a0, |e, a| {
-        ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2])
-    });
+    terrain_fixture::world_lookup_with(e, true, |e, a| ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2]));
     e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
     e.map(0x7000, 0x1000);
     e.mem.set_u32(0x7000 + 0x40, cell);
@@ -43119,7 +43159,7 @@ fn collect_navmeshes() {
                 e.mem.set_u32(a[0] + 8, size + 1);
                 ret(size)
             });
-            e.register(0x0058_75a0, |e, a| {
+            terrain_fixture::world_lookup_with(e, true, |e, a| {
                 ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2])
             });
             e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
@@ -43327,7 +43367,7 @@ fn no_open_edge_near() {
                     e.mem.set_u32(a[0] + 8, size + 1);
                     ret(size)
                 });
-                e.register(0x0058_75a0, |e, a| {
+                terrain_fixture::world_lookup_with(e, true, |e, a| {
                     ret(e.mem.u32(a[0] + 0x40) + a[1] + a[2])
                 });
                 e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
@@ -43407,14 +43447,7 @@ fn batch24b_tangent_stubs(e: &mut Engine) {
         }
         ret(m)
     });
-    e.register(0x0053_d1a0, |e, a| {
-        let (x, y, z) = (e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8));
-        let (u, v, w) = (e.mem.f32(a[2]), e.mem.f32(a[2] + 4), e.mem.f32(a[2] + 8));
-        e.mem.set_f32(a[1], y * w - z * v);
-        e.mem.set_f32(a[1] + 4, z * u - x * w);
-        e.mem.set_f32(a[1] + 8, x * v - y * u);
-        ret(a[1])
-    });
+
     e.register(0x0045_7910, |e, a| {
         let s = e.mem.f32(a[0]) * e.mem.f32(a[0])
             + e.mem.f32(a[0] + 4) * e.mem.f32(a[0] + 4)
@@ -47688,7 +47721,7 @@ fn slos_build_node_path() {
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
     .family(&engine_typed::extra_data::EXTRA_DATA)
-    .goes_by_address(&[0x0049_68b0])
+    .goes_by_address(&[0x0049_68b0, 0x0099_6840])
     .plain(0x006a_a780)
     .translation_calls_plainly(&[0x0068_f1d0, 0x0068_f200, 0x0068_f2c0])
     .allow_nan_payloads() // 004579e0 picks another NaN than the x87
@@ -47786,7 +47819,7 @@ fn slos_get_node_connections() {
     .translation_calls_plainly(&[0x0068_f1d0, 0x0068_f200, 0x0068_f2c0])
     .allow_nan_payloads() // 004579e0 picks another NaN than the x87
     .float_ulps(1) // the typed length rounds to f32 where the exe keeps the sqrt ST0 wider
-    .goes_by_address(&[0x007c_b2e0])
+    .goes_by_address(&[0x007c_b2e0, 0x0099_6840])
     .inputs(&[
         Input::Word,
         Input::Word,
@@ -47975,7 +48008,7 @@ fn sflee_build_node_path() {
     .translation_calls_plainly(&[0x0068_f1d0, 0x0068_f200, 0x0068_f2c0])
     .allow_nan_payloads() // 004579e0 picks another NaN than the x87
     .float_ulps(1) // the typed length rounds to f32 where the exe keeps the sqrt ST0 wider
-    .goes_by_address(&[0x0040_1020, 0x0040_fc90, 0x00b0_0a00])
+    .goes_by_address(&[0x0040_1020, 0x0040_fc90, 0x00b0_0a00, 0x0099_6840])
     .inputs(&[
         Input::Flag,
         Input::Word,
@@ -48065,7 +48098,7 @@ fn sflee_get_node_connections() {
     .translation_calls_plainly(&[0x0068_f1d0, 0x0068_f200, 0x0068_f2c0])
     .allow_nan_payloads() // 004579e0 picks another NaN than the x87
     .float_ulps(1) // the typed length rounds to f32 where the exe keeps the sqrt ST0 wider
-    .goes_by_address(&[0x007c_b2e0])
+    .goes_by_address(&[0x007c_b2e0, 0x0099_6840])
     .inputs(&[
         Input::Word,
         Input::Word,
@@ -48658,22 +48691,6 @@ fn util_query_dispatch_stubs(e: &mut Engine) {
         ret(a[1])
     });
     // `0053d1a0` (`this`, out, other): out = unit(this x other).
-    e.register(0x0053_d1a0, |e, a| {
-        let (x1, y1, z1) = (e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8));
-        let (x2, y2, z2) = (e.mem.f32(a[2]), e.mem.f32(a[2] + 4), e.mem.f32(a[2] + 8));
-        let (cx, cy, cz) = (y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2);
-        let l = (cx * cx + cy * cy + cz * cz).sqrt();
-        if l > 0.0 {
-            e.mem.set_f32(a[1], cx / l);
-            e.mem.set_f32(a[1] + 4, cy / l);
-            e.mem.set_f32(a[1] + 8, cz / l);
-        } else {
-            e.mem.set_f32(a[1], 0.0);
-            e.mem.set_f32(a[1] + 4, 0.0);
-            e.mem.set_f32(a[1] + 8, 0.0);
-        }
-        ret(a[1])
-    });
 }
 
 /// `0x00697010`: the closest border edge of a point.
@@ -49066,6 +49083,7 @@ fn util_query_random_point() {
             let r = e.mem.alloc(0xc);
             vec![w.mesh, p, bits(case, 3), r]
         })
+        .goes_by_address(&[0x004b_3800])
         .run()
         .assert_same();
     }
@@ -49115,6 +49133,7 @@ fn util_query_push_from_border() {
             let r = e.mem.alloc(0xc);
             vec![w.mesh, r, p, bits(case, 3)]
         })
+        .goes_by_address(&[0x004b_3800])
         .run()
         .assert_same();
     }
@@ -52803,6 +52822,7 @@ fn oc_fill_cut() {
             // `006ad2f0` (the side field pack) runs for real into the triangle block.
             vec![this]
         })
+        .goes_by_address(&[0x004b_3800])
         .goes_by_address(&[0x0064_4490])
         .run()
         .assert_same();
@@ -53774,7 +53794,7 @@ fn b28_draw_arc() {
         // The native stores the rotation's products as floats where the exe keeps the x87's
         // double in the local: 1 ulp apart under the other threads' 53 bits.
         .float_ulps(1)
-        .goes_by_address(&[0x004e_4470, 0x004e_44b0])
+        .goes_by_address(&[0x004e_4470, 0x004e_44b0, 0x004b_3890])
         .inputs(&[
             Input::F32,
             Input::F32,
@@ -53862,6 +53882,7 @@ fn b28_draw_ins(e: &mut Engine) {
 #[test]
 fn b28_draw_line() {
     Diff::new(entry!(0x006a_1330, pov_search::draw_line(Ptr, Ptr, u32)))
+        .goes_by_address(&[0x004b_3890])
         .goes_by_address(LOCKFREE_HELPERS)
         .common()
         .plain(0x006a_1330)
@@ -54377,6 +54398,7 @@ fn b28_run_pov_search() {
         })
         .goes_by_address(&[0x00b0_0a00])
         .goes_by_address(&[0x00aa_1070])
+        .goes_by_address(&[0x0099_6840])
         .run()
         .assert_same();
     }
@@ -55723,6 +55745,7 @@ fn pov29_build_povs() {
         .max_cases(64)
         .float_sweep(FLOAT_SWEEP)
         .setup(pov29_avoid_args)
+        .goes_by_address(&[0x004b_3800])
         .run()
         .assert_same();
 }
@@ -55808,6 +55831,7 @@ fn pov29_corner_pov() {
     .max_cases(128)
     .float_sweep(FLOAT_SWEEP)
     .setup(pov29_corner_args)
+    .goes_by_address(&[0x004b_3800])
     .run()
     .assert_same();
 }
@@ -55850,6 +55874,7 @@ fn pov29_edge_verts() {
         .max_cases(64)
         .float_sweep(FLOAT_SWEEP)
         .setup(pov29_setup(2, 2))
+        .goes_by_address(&[0x004b_3800])
         .run()
         .assert_same();
 }
@@ -55908,6 +55933,7 @@ fn pov29_get_node_connections() {
         vec![s, node, connections]
     })
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x004b_3800, 0x0099_6840])
     .run()
     .assert_same();
 }
@@ -56364,6 +56390,7 @@ fn pov29_run() {
     .goes_by_address(&[0x00b0_0a00])
     .goes_by_address(NATIVES_BY_ADDRESS)
     .goes_by_address(&[0x0084_b5c0])
+    .goes_by_address(&[0x004b_3800, 0x0099_6840])
     .run()
     .assert_same();
 }
@@ -56860,6 +56887,7 @@ fn pov29_triple_check_segment() {
             share,
         ]
     })
+    .goes_by_address(&[0x004b_3800])
     .run()
     .assert_same();
 }
@@ -56913,6 +56941,7 @@ fn pov29_try_connection() {
         vec![s, node, goal_pov, connections]
     })
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x004b_3800, 0x0099_6840])
     .run()
     .assert_same();
 }
@@ -57426,6 +57455,7 @@ fn smoother_add_start_node() {
         }
         vec![s, key, data, case.word(3)]
     })
+    .goes_by_address(&[0x0099_6840])
     .run()
     .assert_same();
 }
@@ -57642,6 +57672,7 @@ fn smoother_find_or_add_node() {
         let out = e.mem.alloc(4);
         vec![s, key, case.word(2), out]
     })
+    .goes_by_address(&[0x0099_6840])
     .run()
     .assert_same();
 }
@@ -58488,6 +58519,7 @@ fn nls_nav_mesh_load() {
         e.mem.set_u32(file + 0x90, 1); // a master file: the check is skipped
         vec![mesh, file]
     })
+    .goes_by_address(&[0x0047_2890])
     .goes_by_address(&[0x005a_6b10])
     .run()
     .assert_same();
@@ -59139,6 +59171,7 @@ fn nls_group_record_for() {
     .goes_by_address(LOCKFREE_HELPERS)
     .common()
     .plain(0x0069_41c0)
+    .goes_by_address(&[0x0054_4210])
     .inputs(&[
         Input::Of(&[2, 3, 5, 6]),   // the record's group type
         Input::Of(&[0x21, 0x3c3c]), // the record's label
@@ -59150,8 +59183,13 @@ fn nls_group_record_for() {
         e.map(0x0118_7000, 0x1000);
         e.mem.set_u32(0x0118_7020, 0x5055_5247);
         e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
-        e.register(0x0054_4210, |_, _| ret(0x21)); // the cell's key
-        let cell = e.mem.alloc(0x40);
+        let cell = cell(e, false);
+        const CELL_DATA: u32 = 0x48;
+        const SUB_BLOCK_WIDTH: u32 = 8;
+        let grid = e.mem.alloc(8);
+        e.mem.set_u32(grid, 0);
+        e.mem.set_u32(grid + 4, 0x21 * SUB_BLOCK_WIDTH);
+        e.mem.set_u32(cell + CELL_DATA, grid);
         let vt = nls_vtable(e);
         e.mem.set_u32(cell, vt);
         e.mem.set_u32(cell + 0xc, 0x0000_3c3c); // the cell's form id
@@ -60570,9 +60608,15 @@ fn im_cell_of() {
         .inputs(&[Input::Of(&[0x100, 0])])
         .setup(|e, case| {
             stand_ins_maps(e);
-            e.register(0x0058_7630, |_, a| ret(a[0].wrapping_add(a[1])));
+            terrain_fixture::world_lookup_with(e, false, |_, a| ret(a[0].wrapping_add(a[1])));
             e.register(0x0048_39c0, |_, _| ret(0x8000));
-            let world = case.word(0);
+            let world = if case.word(0) == 0 {
+                0
+            } else {
+                let world = e.mem.alloc(0xec);
+                lookup_world(e, world);
+                world
+            };
             e.register_double(0x00ec_43fb, move |_, a| {
                 // The cell cast (target 01183fb4) succeeds; the worldspace cast answers the case.
                 ret(if a[2] == 0x0118_3fb4 {
@@ -60768,11 +60812,7 @@ fn nim_info_array_rebuild() {
 /// portal triangle array and the rebuild.
 fn im_check_map_world(e: &mut Engine) -> u32 {
     let this = im_filing(e);
-    e.register(0x0058_7520, |e, a| {
-        e.mem.set_u16(a[1], (a[0] >> 16) as u16);
-        e.mem.set_u16(a[2], a[0] as u16);
-        ret(0)
-    });
+
     e.register_double(0x0042_fb00, |e, a| {
         e.mem.set_u32(a[0], 0);
         ret(a[0])
@@ -62677,9 +62717,10 @@ fn navmeshrender_render_constructor() {
         0x0063_3c90,
         0x0066_b0d0,
         0x00aa_13e0,
+        0x004b_29b0,
     ])
     .goes_by_address(&[0x0068_c9f0])
-    .goes_by_address(&[0x0043_91c0])
+    .goes_by_address(&[0x0043_91c0, 0x0044_1130])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         navmeshrender_doubles(e, case.word(0) == 0);
@@ -62704,9 +62745,10 @@ fn navmeshrender_init_sdm() {
             0x0063_3c90,
             0x0066_b0d0,
             0x00aa_13e0,
+            0x004b_29b0,
         ])
         .goes_by_address(&[0x0068_c9f0])
-        .goes_by_address(&[0x0043_91c0])
+        .goes_by_address(&[0x0043_91c0, 0x0044_1130])
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             navmeshrender_doubles(e, false);
@@ -63001,7 +63043,7 @@ fn render_for_update(e: &mut Engine, interior: u32, draw: bool) -> Ptr<NavMeshRe
     e.register(0x0054_4c30, |_, _| ret(0u32));
     e.register(0x0054_4c60, |_, _| ret(0u32));
     e.register(0x0054_ddd0, |_, _| ret(0x1000));
-    e.register(0x0058_75a0, |_, _| ret(0u32));
+    terrain_fixture::world_lookup_with(e, true, |_, _| ret(0u32));
     let render = e.new_object::<NavMeshRender>();
     e.mem
         .set_u8(render.addr() + NavMeshRender::bDraw.off, u8::from(draw));
@@ -63017,7 +63059,13 @@ fn navmeshrender_redraw() {
     ))
     .common()
     .translation_calls_plainly(&navmesh_render_plain(0x006a_5ca0))
-    .goes_by_address(&[0x0043_d410, 0x0045_7070, 0x00a5_9c60, 0x00a5_a040])
+    .goes_by_address(&[
+        0x0043_d410,
+        0x0045_7070,
+        0x00a5_9c60,
+        0x00a5_a040,
+        0x0058_75a0,
+    ])
     .goes_by_address(&[
         0x0042_5fd0,
         0x0054_4c30,
@@ -63062,7 +63110,7 @@ fn navmeshrender_add_draw_only_nav_meshes() {
     ))
     .common()
     .translation_calls_plainly(&navmesh_render_plain(0x006a_37a0))
-    .goes_by_address(&[0x0041_4430])
+    .goes_by_address(&[0x0041_4430, 0x0044_1130])
     .goes_by_address(&[
         0x0040_1000,
         0x0040_1050,
@@ -63243,6 +63291,7 @@ fn navmeshrender_add_draw_only_nav_meshes() {
         vec![render.addr(), cell, case.word(1)]
     })
     .goes_by_address(&[0x0043_9410, 0x009f_6540])
+    .goes_by_address(&[0x004b_6e90])
     .run()
     .assert_same();
 }
@@ -63864,6 +63913,7 @@ fn navmesh_search_get_or_create_node_creates_updates_or_leaves() {
         0x006a_7e00,
         navmesh_search::get_or_create_node(Ptr<_>, u32, f32, Ptr) -> u32
     ))
+    .goes_by_address(&[0x0099_6840])
     .common()
     .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 5, 7, 9]), Input::F32])
@@ -63896,6 +63946,7 @@ fn navmesh_search_add_start_node_creates_queues_and_remembers_it() {
         0x006a_7c90,
         navmesh_search::add_start_node(Ptr<_>, u32, Ptr, f32) -> Ptr<_>
     ))
+    .goes_by_address(&[0x0099_6840])
     .common()
     .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 5]), Input::F32])
@@ -64207,7 +64258,13 @@ fn navmesh_search_get_node_connections_expands_edges() {
     ))
     .common()
     .family(&engine_typed::extra_data::EXTRA_DATA)
-    .goes_by_address(&[0x0040_3e20, 0x0048_39c0, 0x0049_5460, 0x0071_9b20])
+    .goes_by_address(&[
+        0x0040_3e20,
+        0x0048_39c0,
+        0x0049_5460,
+        0x0071_9b20,
+        0x0099_6840,
+    ])
     .translation_calls_plainly(&[
         0x0040_19d0,
         0x006a_78d0,
@@ -64480,6 +64537,7 @@ fn navmesh_search_run_search_fills_start_and_goal_and_builds_the_path() {
         0x0040_fc90,
         0x00b0_0a00,
         0x0052_ce20,
+        0x0099_6840,
     ])
     .translation_calls_plainly(&[0x0040_19d0, 0x006a_6eb0])
     .goes_by_address(&[

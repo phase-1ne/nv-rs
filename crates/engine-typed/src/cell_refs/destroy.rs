@@ -1,6 +1,6 @@
 //! Scalar deleting destructors.
 use crate::draw_f::memory::{release_after_destruction, Storage};
-use engine_core::{args, entry, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 // Typed from 00439290
 pub fn ni_property_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
@@ -373,7 +373,11 @@ pub fn bs_temp_node_manager_scalar_deleting_destructor(
 
 // Typed from 00450b90
 pub fn tes_scalar_deleting_destructor_1(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x0044_2aa0, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_2aa0,
+        super::model_requests::model_loader_destructor(e, this.cast())
+    );
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 
@@ -391,7 +395,7 @@ pub fn tes_scalar_deleting_destructor_3(e: &mut Engine, this: Ptr, flags: u32) -
 
 // Typed from 00450c20
 pub fn tes_scalar_deleting_destructor_4(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x0045_d970, &args![this]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0045_d970, crate::forms::plugin_loading::destroy_handler(e, crate::word_as(this)); registers this);
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 
@@ -800,7 +804,7 @@ pub fn ni_t_map_base_grass_scalar_deleting_destructor(
 
 // Typed from 005417e0
 pub fn tesobjectcell_scalar_deleting_destructor_1(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x0054_1810, &args![this]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00541810, crate::cell_refs::cell_state::destroy_exterior_cell(e, crate::word_as(this)); registers this);
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 
@@ -816,7 +820,7 @@ pub fn tesobjectcell_scalar_deleting_destructor_2(e: &mut Engine, this: Ptr, fla
 
 // Typed from 005451d0
 pub fn tesobjectcell_scalar_deleting_destructor_3(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x0054_5200, &args![this]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00545200, crate::cell_refs::cell_state::destroy_loaded_members(e, crate::word_as(this)); registers this);
     release_after_destruction(e, this, flags, Storage::Operator)
 }
 

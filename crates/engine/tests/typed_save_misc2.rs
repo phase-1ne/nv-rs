@@ -311,6 +311,7 @@ fn memory_00878250_frees_released_objects() {
         0x0065_1e30,
         0x0065_1f40,
         0x00b5_fd60,
+        0x0044_8620,
     ])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
@@ -1442,6 +1443,7 @@ fn history_0084ded0_constructs() {
             Ptr<engine_core::types::BSSimpleArray>,
         ) -> Ptr<engine_core::types::BSSimpleArray>
     ))
+    .goes_by_address(&[0x0082_2600])
     .setup(|e, _| {
         let log: Log = Default::default();
         recording(e, &log, 0x0082_2600, 0);
@@ -2193,7 +2195,7 @@ fn initial_0084e610_gets_the_location_cell_and_world() {
             Ptr,
         ) -> bool
     ))
-    .goes_by_address(&[0x0040_6d90, 0x0048_39c0])
+    .goes_by_address(&[0x0040_6d90, 0x0048_39c0, 0x0058_75a0])
     .setup(|e, _| {
         let this = e.mem.alloc(0x2d);
         e.mem.set_u32(this, 0x1234);
@@ -2224,7 +2226,7 @@ fn initial_0084e6a0_gets_the_original_location_cell_and_world() {
             Ptr,
         ) -> bool
     ))
-    .goes_by_address(&[0x0048_39c0])
+    .goes_by_address(&[0x0048_39c0, 0x0058_75a0])
     .setup(|e, _| {
         let this = e.mem.alloc(0x2d);
         e.mem.set_u32(this + 8, 0x1234);

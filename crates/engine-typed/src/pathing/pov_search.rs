@@ -171,7 +171,6 @@ const POINT3_PLUS: u32 = 0x0043_9e90;
 const POINT3_MINUS: u32 = 0x0043_9ef0;
 const LENGTH_SQUARED: u32 = 0x004a_7290;
 const LENGTH: u32 = 0x0045_7990;
-const MAKE_LINE: u32 = 0x004b_3890;
 const POINTER_SET: u32 = 0x0063_3c90;
 const POINTER_RELEASE: u32 = 0x0045_cec0;
 const THREE_WORD_CTOR: u32 = 0x0043_d410;
@@ -198,7 +197,6 @@ const LOCATION_ASSIGN: u32 = 0x006d_cce0;
 const RESOLVE_INFO: u32 = 0x006d_d6f0;
 const LOCATION_RESOLVED: u32 = 0x006d_d6a0;
 const GET_NAVMESH_AND_TRIANGLE: u32 = 0x006d_d640;
-const LOCATION_POSITION: u32 = 0x005c_3420;
 const LOCATION_CTOR: u32 = 0x006d_cf20;
 const NAVMESH_INFO: u32 = 0x0068_efb0;
 const LINK_AT: u32 = 0x006b_30e0;
@@ -211,12 +209,10 @@ const ROOT_SET: u32 = 0x0066_b0d0;
 const COLOUR: u32 = 0x0041_4430;
 const CREATE_SPHERE: u32 = 0x00c5_6680;
 const SET_TRANSLATE: u32 = 0x0044_0460;
-const NO_LIGHTING: u32 = 0x004b_6e90;
 const PREPARE_OBJECT: u32 = 0x00b5_7e30;
 const PARENT_LINK: u32 = 0x007d_6bb0;
 const LENGTH_2D: u32 = 0x0059_5c80;
 const TANGENTS: u32 = 0x006b_b570;
-const CROSS: u32 = 0x004b_3800;
 const ABS: u32 = 0x0040_8840;
 const NODE_COST: u32 = 0x006b_9130;
 const HOLDER_CTOR: u32 = 0x0042_fb00;
@@ -1005,9 +1001,19 @@ pub fn check_arc_against_navmesh2(
 /// the smart pointer at `011d6ddc` (vtable slot +0xDC with the line and 1) and releases the
 /// pointer (`0045cec0`).
 pub fn draw_line(e: &mut Engine, from: Ptr, to: Ptr, colour: u32) {
-    let line = e
-        .call(MAKE_LINE, &args![from, colour, to, colour, 1u32])
-        .u32();
+    let line = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x004b_3890,
+        crate::forms::impact_records::build_segment(
+            e,
+            crate::word_as(from),
+            crate::word_as(colour),
+            crate::word_as(to),
+            crate::word_as(colour),
+            crate::word_as(1u32)
+        )
+    ; words from, colour, to, colour, 1u32))
+    .u32();
     with_frame(e, 0x20, &[from.addr(), to.addr(), colour], |e, ebp| {
         let pointer = ebp - 0x10;
         let zero = ebp - 0x1c;
@@ -1867,7 +1873,10 @@ fn draw_pov(e: &mut Engine, ebp: u32, lists: u32, list: u32, index: u32) {
         )
     );
     let object = e.call(FIRST_WORD, &args![pointer]).u32();
-    e.call(NO_LIGHTING, &args![object]);
+    {
+        let arg0 = object;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x004b_6e90, crate::forms::impact_records::add_no_lighting_property_recurse(e, crate::word_as(arg0)); registers arg0)
+    };
     let object = e.call(FIRST_WORD, &args![pointer]).u32();
     e.call(PREPARE_OBJECT, &args![object, 0u32, 0u32]);
     let object = e.call(FIRST_WORD, &args![pointer]).u32();
@@ -1898,7 +1907,12 @@ fn place_end_pov(
     e.mem.set_u32(base + field, pov);
     let pov = e.mem.u32(base + field);
     e.mem.set_u32(pov, kind);
-    let position = e.call(LOCATION_POSITION, &args![location, temp]).u32();
+    let position = typed_call!(
+        crate::scripts::FAMILY,
+        0x005c_3420,
+        crate::scripts::quest_commands::copy_position_words(e, Ptr::new(location), Ptr::new(temp))
+    )
+    .addr();
     let pov = e.mem.u32(base + field);
     copy_words(e, pov + 4, position, 3);
     let pov = e.mem.u32(base + field);
@@ -2006,12 +2020,26 @@ pub fn run_pov_search(
         e.mem.set_u32(start_data, start_pov);
         e.mem.set_u32(start_data + 4, 0);
         e.mem.set_u32(start_data + 8, 0);
-        let from = e
-            .call(LOCATION_POSITION, &args![base + 0x2088, ebp - 0xfc])
-            .u32();
-        let to = e
-            .call(LOCATION_POSITION, &args![base + 0x20b0, ebp - 0xf0])
-            .u32();
+        let from = typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                Ptr::new(base + 0x2088),
+                Ptr::new(ebp - 0xfc)
+            )
+        )
+        .addr();
+        let to = typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                Ptr::new(base + 0x20b0),
+                Ptr::new(ebp - 0xf0)
+            )
+        )
+        .addr();
         let difference = e.call(POINT3_MINUS, &args![to, ebp - 0x108, from]).u32();
         let distance = e.call(LENGTH, &args![difference]).f64();
         let scale = double_global(e, GOAL_DISTANCE_SCALE);
@@ -2230,13 +2258,29 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         e.mem.set_u32(ebp - 0x15c, 0.0f32.to_bits());
         copy_words(e, ebp - 0x158, other + 0x20, 3);
         e.mem.set_u32(ebp - 0x150, 0.0f32.to_bits());
-        let cross = e
-            .call(CROSS, &args![ebp - 0x164, ebp - 0x1bc, tangent])
-            .u32();
+        let cross = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::forms::FAMILY,
+            0x004b_3800,
+            crate::forms::impact_records::compute_cross_product(
+                e,
+                crate::word_as(ebp - 0x164),
+                crate::word_as(ebp - 0x1bc),
+                crate::word_as(tangent)
+            )
+        ))
+        .u32();
         copy_words(e, ebp - 0xec, cross, 3);
-        let cross = e
-            .call(CROSS, &args![ebp - 0x158, ebp - 0x1c8, tangent])
-            .u32();
+        let cross = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::forms::FAMILY,
+            0x004b_3800,
+            crate::forms::impact_records::compute_cross_product(
+                e,
+                crate::word_as(ebp - 0x158),
+                crate::word_as(ebp - 0x1c8),
+                crate::word_as(tangent)
+            )
+        ))
+        .u32();
         copy_words(e, ebp - 0xa0, cross, 3);
         let one = f64::from(f32::from_bits(e.mem.u32(ebp - 0x168)));
         if one < f64::from(f32::from_bits(e.mem.u32(ebp - 0xe4)))
@@ -2288,9 +2332,16 @@ fn connect_tangent(e: &mut Engine, this: Ptr, c: &Connection, k: u32) -> bool {
         let triangle = e.mem.u16(ebp - 0x16c);
         e.mem.set_u16(from + 4, triangle);
         e.mem.set_u32(from + 8, 0xffff_ffff);
-        let position = e
-            .call(LOCATION_POSITION, &args![base + 0x2088, ebp - 0x1d8])
-            .u32();
+        let position = typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                Ptr::new(base + 0x2088),
+                Ptr::new(ebp - 0x1d8)
+            )
+        )
+        .addr();
         copy_words(e, from + 0xc, position, 3);
         e.call(HOLDER_DTOR, &args![holder]);
     } else {

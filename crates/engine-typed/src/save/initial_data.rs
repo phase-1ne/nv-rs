@@ -29,8 +29,6 @@ const TES_POINTER: u32 = 0x011d_ea10;
 
 /// `GetLocationCellOrWorld(form, &cell, &world)`.
 const GET_LOCATION_CELL_OR_WORLD: u32 = 0x0084_6190;
-/// `TESWorldSpace::GetCellFromCellCoord(this, x, y)`.
-const WORLD_GET_CELL_FROM_CELL_COORD: u32 = 0x0058_75a0;
 
 /// A bool asked when slot 0xfc answers true.
 const REFERENCE_FLAG_TEST: u32 = 0x0057_4900;
@@ -46,7 +44,6 @@ const CAST_TARGET_TYPE: u32 = 0x0118_3108;
 /// Sets a reference's location and angle.
 const REFERENCE_SET_LOCATION: u32 = 0x0057_5830;
 /// Places a created reference.
-const DATA_HANDLER_PLACE_REFERENCE: u32 = 0x0046_98a0;
 /// A bound object's name.
 /// `"UNKNOWN"`.
 const UNKNOWN_TEXT: u32 = 0x0101_5890;
@@ -276,9 +273,17 @@ pub fn reference_initial_data_get_location_cell_and_world(
         let x = cell_coordinate(e, this.addr() + REFERENCE_DATA_LOCATION);
         let y = cell_coordinate(e, this.addr() + REFERENCE_DATA_LOCATION + 4);
         let world_space = e.mem.u32(world.addr());
-        let grid_cell = e
-            .call(WORLD_GET_CELL_FROM_CELL_COORD, &args![world_space, x, y])
-            .u32();
+        let grid_cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_75a0,
+            crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                e,
+                crate::word_as(world_space),
+                crate::word_as(x),
+                crate::word_as(y)
+            )
+        ))
+        .u32();
         e.mem.set_u32(cell.addr(), grid_cell);
     }
     found
@@ -306,9 +311,17 @@ pub fn reference_initial_data_get_original_location_cell_and_world(
         let y = e.get(this, ReferenceInitialData::iOriginalCellY);
         let x = e.get(this, ReferenceInitialData::iOriginalCellX);
         let world_space = e.mem.u32(world.addr());
-        let grid_cell = e
-            .call(WORLD_GET_CELL_FROM_CELL_COORD, &args![world_space, x, y])
-            .u32();
+        let grid_cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_75a0,
+            crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                e,
+                crate::word_as(world_space),
+                crate::word_as(x),
+                crate::word_as(y)
+            )
+        ))
+        .u32();
         e.mem.set_u32(cell.addr(), grid_cell);
     }
     found
@@ -1204,20 +1217,7 @@ fn load_created_reference(
     } else {
         let data_handler: u32 = e.global(DATA_HANDLER_POINTER);
         let (cell_form, world_space) = (e.mem.u32(cell), e.mem.u32(world));
-        e.call(
-            DATA_HANDLER_PLACE_REFERENCE,
-            &args![
-                data_handler,
-                bound,
-                data.addr() + REFERENCE_DATA_LOCATION,
-                data.addr() + REFERENCE_DATA_ANGLE,
-                cell_form,
-                world_space,
-                reference,
-                0u32,
-                0u32
-            ],
-        );
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0046_98a0, crate::forms::plugin_loading::place_reference_in_world(e, crate::word_as(data_handler), crate::word_as(bound), crate::word_as(data.addr() + REFERENCE_DATA_LOCATION), crate::word_as(data.addr() + REFERENCE_DATA_ANGLE), crate::word_as(cell_form), crate::word_as(world_space), crate::word_as(reference), crate::word_as(0u32), crate::word_as(0u32)); registers data_handler, bound, data.addr() + REFERENCE_DATA_LOCATION, data.addr() + REFERENCE_DATA_ANGLE, cell_form, world_space, reference, 0u32, 0u32);
     }
     if e.mem.u32(cell) == 0 && e.mem.u32(world) == 0 {
         let name = if bound != 0 {

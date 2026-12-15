@@ -388,6 +388,7 @@ fn calculate_cover_positions() {
         let right = e.mem.alloc(12);
         args![controller, cover, left, right].to_vec()
     })
+    .goes_by_address(&[0x004b_3800])
     .run();
     report.assert_same();
 }
@@ -424,6 +425,7 @@ fn calculate_cover_edge_positions() {
         let right = e.mem.alloc(12);
         args![controller, edge, info, left, right].to_vec()
     })
+    .goes_by_address(&[0x004b_3800])
     .run();
     report.assert_same();
 }
@@ -477,6 +479,7 @@ fn calculate_cover_edge_positions_for_radius() {
         e.register_double(0x006e_4820, move |_, _| ret_u(height_is_2));
         args![radius, edge, info, left, right].to_vec()
     })
+    .goes_by_address(&[0x004b_3800])
     .run();
     report.assert_same();
 }
@@ -939,6 +942,7 @@ fn add_los_debug_geomtry() {
         0x009a_9f20,
         sectors::combat_utilities_add_los_debug_geomtry(Ptr, Ptr, u32, f32, Ptr, Ptr)
     ))
+    .goes_by_address(&[0x004b_29b0, 0x004b_3890])
     .family(&AI)
     .goes_by_address(NATIVES_BY_ADDRESS)
     .control_words(&ROUNDING_BY_THREAD)

@@ -299,6 +299,9 @@ const BY_ADDRESS: &[u32] = &[
     0x004a_aff0,
     0x004c_0bf0,
     0x004d_5c60,
+    0x004c_0cf0,
+    0x004b_ffe0,
+    0x0060_61b0,
 ];
 
 fn ret(eax: u32) -> Ret {
@@ -768,6 +771,7 @@ fn actor_p2_equip_queues_or_equips_at_once() {
     ))
     .goes_by_address(&[0x004b_f220])
     .queued(&QUEUE_UN_EQUIP)
+    .goes_by_address(&[0x0040_b800])
     .run()
     .assert_same();
 }
@@ -877,12 +881,14 @@ fn actor_p2_equip_takes_items_off_and_adds_worn_ones() {
     .on_world(&REMOVE, false, |w, _| {
         vec![w.actor, w.item, 2, w.list, 1, 1]
     })
+    .goes_by_address(&[0x0040_b800])
     .run()
     .assert_same();
     Diff::new(entry!(
         0x0088_db20,
         actor_p2_equip::add_worn_item(Ptr, Ptr, i32, Ptr, u8) -> u8
     ))
+    .goes_by_address(&[0x0040_a420])
     .goes_by_address(&[0x004b_f220])
     .on_world(&ADD_WORN, false, |w, _| vec![w.actor, w.item, 1, w.list, 1])
     .goes_by_address(&[0x004b_d880])

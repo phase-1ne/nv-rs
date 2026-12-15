@@ -146,7 +146,7 @@ pub(super) fn component_operator_delete_block(e: &mut Engine, block: u32) {
     );
 }
 
-fn component_set_targeted(e: &mut Engine, reference: u32) {
+pub(super) fn component_set_targeted(e: &mut Engine, reference: u32) {
     engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0056_4db0, crate::cell_refs::refr_lifecycle::set_targeted(e, crate::word_as(reference), 1u8); words reference, 1u32);
 }
 
@@ -333,7 +333,7 @@ fn component_update_strength_and_threat_ratio(e: &mut Engine, this: Ptr) {
     }
     let ratio_timer = this.addr().wrapping_add(ARGUMENT_2);
     if component_timer_expired(e, ratio_timer) {
-        e.call(0x009a_1060, &args![this]);
+        engine_core::typed_call!(crate::ai::FAMILY, 0x009a_1060, crate::ai::combat_coordination::combat_state_update_threat_ratio(e, crate::word_as(this)); registers this);
         let delay = component_setting_bits(e, RECORD_2);
         component_timer_start(e, ratio_timer, delay);
     }
@@ -1332,9 +1332,17 @@ pub fn player_character_position_player_exterior(
             0x0040_6d90,
             crate::crt::game_wrappers::round_to_int(e, crate::word_as(position_y))
         ) >> SHIFT;
-        cell = e
-            .call(0x0058_75a0, &args![world_space, cell_x, cell_y])
-            .u32();
+        cell = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0058_75a0,
+            crate::cell_refs::world_terrain::get_cell_from_cell_coord(
+                e,
+                crate::word_as(world_space),
+                crate::word_as(cell_x),
+                crate::word_as(cell_y)
+            )
+        ))
+        .u32();
         e.call(0x0093_d500, &args![this, Ptr::<()>::new(cell), world_space]);
         if cell == 0 {
             cell = e
@@ -1763,7 +1771,7 @@ pub fn combatactions_get_stride_4(e: &mut Engine, this: Ptr, index: u32) -> u32 
 // Typed from 009800e0
 pub fn combatcontroller_test_in_order(e: &mut Engine, this: Ptr, action: u32, out: Ptr) -> bool {
     let attacker = component_attacker_of(e, this);
-    e.call(0x0097_fd80, &args![Ptr::<()>::new(attacker), action, out])
+    engine_core::typed_call!(crate::ai::FAMILY, 0x0097_fd80, crate::ai::combat_coordination::scale_attack_movement(e, crate::word_as(Ptr::<()>::new(attacker)), crate::word_as(action), crate::word_as(out)); registers Ptr::<()>::new(attacker), action, out)
         .bool()
 }
 
@@ -1878,7 +1886,15 @@ pub fn combatcontroller_invoke_p_combat_plan(e: &mut Engine, this: Ptr) {
             super::lifecycle::combatcontroller_reserve_cover_location(e, crate::word_as(state))
         );
     } else {
-        e.call(0x009a_03d0, &args![state, 0u32]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x009a_03d0,
+            crate::ai::combat_decisions::combat_state_clear_cover_location(
+                e,
+                crate::word_as(state),
+                crate::word_as(0u32)
+            )
+        );
     }
 }
 

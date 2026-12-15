@@ -22,7 +22,10 @@
 //! extra data's zone, the parent cell's and the world space's stand in) and the marker's owner set
 //! (`00567ad0`: the extra data's owner set stands in and counts, the reference's slot 0x48 too).
 
-use super::{give_persistence, nothing, persistence_stand_ins, ret, Draw, CELL_SET_FLAGS, VT_FN};
+use super::{
+    give_persistence, nothing, persistence_stand_ins, ret, terrain_fixture, Draw, CELL_SET_FLAGS,
+    VT_FN,
+};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
@@ -70,7 +73,6 @@ const DETACH_CLEARED: u32 = 25;
 const ATEXITS: u32 = 26;
 const DROPS: u32 = 27;
 const DISTANCES: u32 = 29;
-const ADDED: u32 = 30;
 const OWNED: u32 = 31;
 const MARKED_CHANGED: u32 = 32;
 const STEPS: usize = 33;
@@ -221,6 +223,7 @@ fn counted(e: &Engine, k: u32) -> u32 {
         DROPS => super::calls_to(e, DROP),
         ROTATED => super::calls_to(e, ROTATE),
         LOCKED_AGAIN => super::calls_to(e, LOCK),
+        WORLD_WALKS => super::calls_to(e, 0x0058_85f0),
         _ => e.mem.u32(COUNTS + 4 * k),
     }
 }
@@ -300,12 +303,9 @@ fn stand_ins(e: &mut Engine) {
     // Teleport data.
     e.register(0x0041_8460, of_list::<R_TELEPORT>);
     e.register(0x0071_7e50, |_, a| ret(a[0] + T_POSITION));
-    // The land, its height (`(land, point, out)`) and the cell's water height.
-    e.register(0x0053_f180, |e, a| {
-        let h = e.mem.u32(a[0]);
-        e.mem.set_u32(a[2], h);
-        Ret::default()
-    });
+
+    // The cell's water height.
+
     // The distance test (`cdecl(position, point, radius)`): out of range (0 or 1) when the x is
     // above the radius; the radius kept.
     e.register(0x004b_5440, |e, a| {
@@ -346,7 +346,7 @@ fn stand_ins(e: &mut Engine) {
         count::<ATEXITS>(e, a);
         ret(0)
     });
-    e.register(0x0058_85f0, count::<WORLD_WALKS>);
+
     // The door lists: the array's append (`{data, capacity, size}`), the flags test, the filter
     // and the linked list's front insert.
     e.register(0x007c_b2e0, |e, a| {
@@ -432,6 +432,11 @@ fn stand_ins(e: &mut Engine) {
         if a[0] == LIST_NODE_BYTES {
             return ret(e.mem.alloc(LIST_NODE_BYTES));
         }
+        // Only the new reference's block fails; the add's extra data (`AddReference`) has its own.
+        const REFERENCE_BYTES: u32 = 0x68;
+        if a[0] != REFERENCE_BYTES {
+            return ret(junk(e, a[0]));
+        }
         let n = e.mem.u32(BLOCKS);
         e.mem.set_u32(BLOCKS, n + 1);
         ret(if n % 3 == 2 {
@@ -442,9 +447,13 @@ fn stand_ins(e: &mut Engine) {
             reference
         })
     });
+    // `EnterCriticalSection` and `LeaveCriticalSection`: the world space's persistent data
+    // (004538eb).
+    for import in [0x00fd_f05c, 0x00fd_f100] {
+        e.register(import, |_, _| Ret::default());
+    }
     e.register(0x0041_9700, count::<OWNED>);
     e.register(VT_FN + 0x48, count::<MARKED_CHANGED>);
-    e.register(0x0054_8230, count::<ADDED>);
     e.register(0x0046_f070, at::<B_TEST>);
     e.register(0x0048_1f30, |_, a| ret(a[0] & 1));
     e.register(0x0057_4b30, |e, a| {
@@ -458,7 +467,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0043_b480, at::<0>);
     e.register(0x0043_b4a0, |e, a| ret(e.mem.u32(a[0] + 4 + 4 * a[1])));
     e.register(0x0056_f930, at::<0>);
-    e.register(0x0055_2470, at::<4>);
     e.register(0x0093_3840, at::<R_DIALOGUE>);
     e.register(0x00c6_c3d0, count::<SYNCHRONIZED>);
 }
@@ -750,6 +758,10 @@ fn world(e: &mut Engine, seed: u32, interior: bool) -> World {
         }
     });
     e.map(WORLDS[0], 0x1000);
+    for world in WORLDS {
+        terrain_fixture::world_map(e, world, &[(0x0001_0002, main)]);
+        terrain_fixture::persistent_ref_map(e, world);
+    }
     let count = 1 + d.next(7);
     let refs: Vec<u32> = (0..count)
         .map(|_| {
@@ -791,12 +803,8 @@ fn world(e: &mut Engine, seed: u32, interior: bool) -> World {
     let land = if d.next(3) == 0 {
         0
     } else {
-        let l = junk(e, 8);
-        e.mem.set_u32(
-            l,
-            [0x4120_0000, 0xc2c8_0000, 0x4348_0001][d.next(3) as usize],
-        );
-        l
+        let height = f32::from_bits([0x4120_0000, 0xc2c8_0000, 0x4348_0001][d.next(3) as usize]);
+        terrain_fixture::land(e, height, 0, 0, 0)
     };
     e.mem.set_u32(main + CELL_LAND, land);
     // A cell without a land is persistent: `00546fb0` makes one for any other exterior cell.
@@ -869,6 +877,15 @@ impl WalksCase for Diff {
     fn walks_case(self) -> Diff {
         self.family(&CELL_REFS)
             .family(&leaf::LEAVES)
+            .translation_calls_plainly(&[0x0053_f1e0])
+            .goes_by_address(&[
+                0x0085_3130,
+                0x00ec_62c0,
+                0x005f_36f0,
+                0x0040_6d90,
+                0x0045_cb90,
+                0x0043_9e90,
+            ])
             .goes_by_address(&[0x0045_18e0, 0x006b_8310])
             // The other families' functions run as their translations or stand in.
             .goes_by_address(&[
@@ -902,6 +919,7 @@ impl WalksCase for Diff {
                 0x0049_c680,
                 0x0043_b480,
                 0x0043_b4a0,
+                0x0045_6630,
                 0x0043_9ef0,
                 0x004a_7290,
                 0x0048_4610,
@@ -919,6 +937,7 @@ impl WalksCase for Diff {
                 // `GetEncounterZone`'s extra data zone and `SetOwner`'s owner set.
                 0x0042_1c30,
                 0x0041_9700,
+                0x0048_1f30,
             ])
             // Read in place: the cell's list, a form's type, the reference's extra list.
             .ignore_calls(&[0x0096_04f0, 0x0040_1170, 0x005d_43c0])
@@ -1413,6 +1432,7 @@ fn reattach_references() {
             jip(e, case.word(1));
             vec![w.cell]
         })
+        .goes_by_address(&[0x0047_5400, 0x0047_7090])
         .goes_by_address(&[0x004b_1480, 0x004d_0360])
         .run()
         .assert_same();
@@ -1502,6 +1522,20 @@ fn new_marker_reference() {
         cell_walks::new_marker_reference(u32, u32) -> u32
     ))
     .walks_case()
+    // `AddToPersistentRefData`'s translation runs the key helper (`00587440`, called at 00587d99)
+    // as a plain function.
+    // What `AddToPersistentRefData` (`00587d10`) reaches in the other families.
+    .goes_by_address(&[
+        0x0040_77c0,
+        0x0045_38a0,
+        0x0040_1170,
+        0x0096_a2d0,
+        0x0084_4700,
+        0x0045_38c0,
+        0x0041_f020,
+        0x00ec_7595,
+        0x00ec_75b1,
+    ])
     .goes_by_address(&[0x005d_43c0])
     .goes_by_address(&[
         0x0040_3d30,
@@ -1511,6 +1545,20 @@ fn new_marker_reference() {
         0x0048_3370,
         0x0048_46a0,
     ])
+    // What the cell's `AddReference` (`00548230`) reaches in the other families.
+    .goes_by_address(&[
+        0x0056_4e60,
+        0x0096_04f0,
+        0x0045_0ff0,
+        0x0040_5430,
+        0x0094_df60,
+        0x0057_28c0,
+        0x0088_5a30,
+        0x0041_d390,
+        0x0040_fbf0,
+        0x004f_1540,
+        0x0040_fba0,
+    ])
     .inputs(&[Input::Of(SEEDS), Input::Of(SOURCES), Input::Flag])
     .expect_stops(|case| case.word(0) % 3 == 2)
     .setup(|e, case| {
@@ -1519,7 +1567,31 @@ fn new_marker_reference() {
         const REFERENCE_VTABLE: u32 = 0x0102_f55c;
         const CHECK: u32 = 0xfc;
         const FALSE: u32 = 0x00ff_abf4;
-        e.map(REFERENCE_VTABLE, CHECK + 4);
+        const NO_TIMER: u32 = 0x0101_2054;
+        e.map(NO_TIMER, 4);
+        e.mem.set_f32(NO_TIMER, -1.0);
+        const VTABLE_SIZE: u32 = 0x400;
+        e.map(REFERENCE_VTABLE, VTABLE_SIZE);
+        for slot in (0..VTABLE_SIZE).step_by(4) {
+            e.mem.set_u32(REFERENCE_VTABLE + slot, VT_FN + slot);
+        }
+        for slot in [0xc8, 0x1d0, 0x1c4, 0x1cc, 0x240, 0x24c] {
+            e.register(VT_FN + slot, super::nothing);
+        }
+        // `SetParentCell`: the cell the add hands it (00548355) is the one it then tests for an
+        // interior (0054867c).
+        const SET_PARENT_CELL: u32 = 0x228;
+        e.register(VT_FN + SET_PARENT_CELL, |e, a| {
+            e.mem.set_u32(a[0] + R_CELL, a[1]);
+            Ret::default()
+        });
+        for cell in [w.cell, w.other] {
+            let vt = ref_vtable(e);
+            let loaded = e.mem.alloc(CELL_SIZE);
+            e.mem.set_u32(cell, vt);
+            e.mem.set_u32(cell + 0xc4, loaded);
+        }
+        super::empty_queued_attach_map(e);
         const MARK_CHANGED: u32 = 0x48;
         e.mem.set_u32(REFERENCE_VTABLE + CHECK, FALSE);
         e.mem
@@ -1591,19 +1663,22 @@ fn marker_seeds_reach_every_branch() {
     assert_eq!(total[TAKEN as usize], total[PICKED_UP as usize]);
 }
 
-/// A scene node whose children are the seed's references' 3D: `{count, children...}`, each child
-/// `{reference, flag}`.
+/// A scene node whose children hold their reference and the real scene flags at +0x30.
 fn scene_node(e: &mut Engine, d: &mut Draw, w: &World) -> u32 {
     let refs: Vec<u32> = w.refs.iter().copied().filter(|r| *r != 0).collect();
     let node = junk(e, 4 + 4 * (refs.len() as u32 + 1));
     e.mem.set_u32(node, refs.len() as u32 + 1);
     for (i, r) in refs.iter().enumerate() {
-        let child = junk(e, 8);
+        const SCENE_FLAGS: u32 = 0x30;
+        const CELL_WORLD_FLAG: u32 = 0x0010_0000;
+        let child = junk(e, SCENE_FLAGS + 4);
         words(
             e,
             child,
             &[[*r, 0][usize::from(d.next(6) == 0)], d.next(4) / 3],
         );
+        e.mem
+            .set_u32(child + SCENE_FLAGS, e.mem.u32(child + 4) * CELL_WORLD_FLAG);
         e.mem.set_u32(node + 4 + 4 * i as u32, child);
     }
     e.mem.set_u32(node + 4 + 4 * refs.len() as u32, 0);

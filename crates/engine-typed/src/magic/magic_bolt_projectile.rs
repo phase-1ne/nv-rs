@@ -58,7 +58,6 @@ const BOLT_GLOBAL: u32 = 0x011a_e61c;
 const AIM_DISABLED: u32 = 0x011d_c55c;
 /// The player (`011dea3c`).
 const PLAYER: u32 = 0x011d_ea3c;
-const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 /// `00570f70` (`RET 4`), `TESObjectREFR::SetLocationOnReference` (`00575830`, `RET 4`) and
 /// `00436aa0` (the reference's position, +0x30).
 const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
@@ -75,7 +74,6 @@ const BSX_FLAGS_CONSTRUCTOR: u32 = 0x00c4_2f70;
 const MATRIX_FROM_ANGLES: u32 = 0x00a5_9660;
 const MATRIX_FROM_EULER_ZYX: u32 = 0x00a5_9780;
 const COLOR_SET: u32 = 0x0041_4430;
-const VECTOR4_SET: u32 = 0x0055_32a0;
 /// `BoltShader::Start` (`00bc18d0`, `cdecl`: node, flag), `BoltShader::Stop` (`00bc1470`,
 /// `cdecl`: two words) and the shader's setters (`thiscall`).
 const BOLT_SHADER_START: u32 = 0x00bc_18d0;
@@ -91,8 +89,6 @@ const SHADER_UPDATE_SEGMENT: u32 = 0x00bc_2740;
 const SHADER_UPDATE: u32 = 0x00bc_28b0;
 const TRANSFORM_APPLY: u32 = 0x004b_4500;
 const EXPLOSION_OFFSET: u32 = 0x011a_9478;
-/// `006890b0` (`cdecl`, twelve words: a temporary effect) and `00689920` (`RET 4`).
-const MAKE_TEMP_EFFECT: u32 = 0x0068_90b0;
 const TEMP_EFFECT_SET_IDLE: u32 = 0x0068_9920;
 /// `"Bip01 Spine2"`, `"SpecialIdle_AreaEffect"`; fixed strings (`00438170` / `004381b0`).
 const TEXT_SPINE: u32 = 0x0101_f618;
@@ -676,10 +672,7 @@ pub fn magic_bolt_projectile_constructor(
         typed_call!(FAMILY, 0x0081_3f30, fn_00813f30(e, this));
         e.with_stack(0x10, |e, velocity| {
             let lowest = x87_store32(-x87_load32(e.mem.u32(FLOAT_MAX)));
-            e.call(
-                VECTOR4_SET,
-                &args![velocity, lowest, 0.0f32, 0.0f32, 0.0f32],
-            );
+            engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005532a0, crate::cell_refs::cell_state::create_vector(e, crate::word_as(velocity), crate::word_as(lowest), crate::word_as(0.0f32), crate::word_as(0.0f32), crate::word_as(0.0f32)); registers velocity, lowest, 0.0f32, 0.0f32, 0.0f32);
             let controller = typed_call!(
                 crate::ai::FAMILY,
                 0x0093_06d0,
@@ -700,7 +693,16 @@ pub fn magic_bolt_projectile_constructor(
             0x008d_6f30,
             crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
         );
-        e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_8230,
+            crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+                e,
+                crate::word_as(cell),
+                crate::word_as(this),
+                crate::word_as(0u32)
+            )
+        );
         typed_call!(FAMILY, 0x0081_33d0, fn_008133d0(e, this, 0));
         let form = typed_call!(
             crate::forms::FAMILY,
@@ -2085,14 +2087,26 @@ pub fn fn_008133f0(
             0x008d_6f30,
             crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
         );
-        let effect = e
-            .call(
-                MAKE_TEMP_EFFECT,
-                &args![
-                    cell, five, path, offset[0], offset[1], offset[2], x, y, z, 1.0f32, 7u32, 0u32
-                ],
+        let effect = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::magic::FAMILY,
+            0x0068_90b0,
+            crate::magic::effect_updates::create_particle(
+                e,
+                crate::word_as(cell),
+                crate::word_as(five),
+                crate::word_as(path),
+                crate::word_as(offset[0]),
+                crate::word_as(offset[1]),
+                crate::word_as(offset[2]),
+                crate::word_as(x),
+                crate::word_as(y),
+                crate::word_as(z),
+                crate::word_as(1.0f32),
+                crate::word_as(7u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ))
+        .u32();
         e.call(
             TEMP_EFFECT_SET_IDLE,
             &args![effect, TEXT_SPECIAL_IDLE_AREA_EFFECT],
@@ -3120,7 +3134,16 @@ pub fn magic_bolt_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u
         0x008d_6f30,
         crate::ai_queries::queries::word_at_40(e, crate::word_as(this))
     );
-    e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(this),
+            crate::word_as(0u32)
+        )
+    );
     let form = typed_call!(
         crate::forms::FAMILY,
         0x004f_d400,

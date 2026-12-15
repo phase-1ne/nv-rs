@@ -123,7 +123,6 @@ const TYPE_TES_AMMO: u32 = 0x0118_40c4;
 const TYPE_TES_OBJECT_WEAP: u32 = 0x0118_3998;
 const TYPE_TES_OBJECT_CLOT: u32 = 0x0118_6fcc;
 const TYPE_TES_OBJECT_ARMO: u32 = 0x0118_3a34;
-const CALC_WEAPON_DAMAGE: u32 = 0x0064_4ce0;
 const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 const KEY_DESIRABILITY: u32 = 0x0101_6410;
 /// The value the global picks over the default for the player (`005f0f80`).
@@ -602,12 +601,22 @@ pub fn get_desirability(e: &mut Engine, this: u32, form: u32) -> f32 {
                     at(this, OWNER_TO_BASE)
                 };
                 let one = 1.0f32.to_bits();
-                let damage = e
-                    .call(
-                        CALC_WEAPON_DAMAGE,
-                        &args![owner, weapon, one, one, 0u32, 0u32, 0u32, 0u32],
+                let damage = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0064_4ce0,
+                    crate::forms::impact_records::combat_formulas_calc_weapon_damage(
+                        e,
+                        crate::word_as(owner),
+                        crate::word_as(weapon),
+                        crate::word_as(one),
+                        crate::word_as(one),
+                        crate::word_as(0u32),
+                        crate::word_as(0u32),
+                        crate::word_as(0u32),
+                        crate::word_as(0u32)
                     )
-                    .f64();
+                ; words owner, weapon, one, one, 0u32, 0u32, 0u32, 0u32))
+                .f64();
                 return stored(damage);
             }
         }

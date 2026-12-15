@@ -476,7 +476,7 @@ fn dead_ragdoll(e: &mut Engine, actor: u32, collision: u32) {
         ) != 0)
     {
         let ragdoll = e.mem.u32(actor.wrapping_add(RAGDOLL));
-        e.call(0x00c7_c150, &args![ragdoll, 1u32]);
+        typed_call!(crate::havok::FAMILY, 0x00c7_c150, crate::havok::ragdoll_motion::disable_ragdoll_anim(e, Ptr::new(ragdoll), 1u8); words ragdoll, 1u32);
     }
     if e.mem.u32(actor.wrapping_add(PENETRATION)) != 0 {
         let shape = e.with_stack(4, |e, slot| {
@@ -695,7 +695,11 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
         );
         let word = e.vcall(body, 0x94, &[]).u32();
         let made = e.call(0x0062_1480, &args![word]).u32();
-        e.call(0x00c8_dac0, &args![body, made]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c8_dac0,
+            crate::havok::ragdoll_motion::add_act_con_to_world(e, Ptr::new(body), made)
+        );
         added = true;
     }
     let kind = e.with_stack(4, |e, slot| {
@@ -707,7 +711,15 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
         e.call(0x0043_b4d0, &args![slot]).u32()
     });
     if kind == 0x1d {
-        e.call(0x00c8_04d0, &args![skeleton, 8u32]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00c8_04d0,
+            crate::havok::world_queries::set_filter_layer(
+                e,
+                crate::word_as(skeleton),
+                crate::word_as(8u32)
+            )
+        );
     }
     typed_call!(crate::cell_refs::FAMILY, 0x0056_1580, crate::cell_refs::methods::tesobjectrefr_invoke_body_entity(e, crate::word_as(body), 1u8); words body, 1u32);
     // `006815c0` and `00559450` (the list's node, its word at 0) and `00726070` (the next, +4) in
@@ -724,7 +736,7 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
                 let first = typed_call!(crate::dispatch::FAMILY, 0x005b_9e80, crate::dispatch::forward::tesscriptfunctions_forward(e, crate::word_as(heading)); words heading; unused 0.0f32, 0.0f32);
                 let angle = typed_call!(crate::dispatch::FAMILY, 0x005c_53d0, crate::dispatch::forward::tesscriptfunctions_forward_ring_y(e, crate::word_as(heading)); words heading; unused first);
                 e.with_stack(0x10, |e, out| {
-                    e.call(0x0055_32a0, &args![out, angle, first, 0.0f32, 0.0f32]);
+                    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005532a0, crate::cell_refs::cell_state::create_vector(e, crate::word_as(out), crate::word_as(angle), crate::word_as(first), crate::word_as(0.0f32), crate::word_as(0.0f32)); registers out, angle, first, 0.0f32, 0.0f32);
                     typed_call!(FAMILY, 0x0088_7b40, set_proxy_byte(e, Ptr::new(found), 1));
                     typed_call!(
                         FAMILY,

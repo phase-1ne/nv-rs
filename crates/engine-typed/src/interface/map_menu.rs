@@ -34,9 +34,9 @@
 use super::interface_cpp::in_place;
 use super::menu_manager_p2::{
     self as template, first_node, ftol2, set_flag, static_trait, tile_float, tile_set_int,
-    trait_by_name, Of, CONTAINER, ENABLED_TEXT, FREE, HIGHLIGHTED, INIT_TILE_POSITION, ITEM_DATA,
-    ITEM_FILTERED, NEXT_INDEX, NUM_FILTERED_TEXT, SAVED_HIGHLIGHT_INDEX, SAVED_SCROLLBAR_VALUE,
-    SCROLL_BAR, TOTAL_HEIGHT, TRAIT_INDEX,
+    trait_by_name, Of, CONTAINER, ENABLED_TEXT, FREE, HIGHLIGHTED, ITEM_DATA, ITEM_FILTERED,
+    NEXT_INDEX, NUM_FILTERED_TEXT, SAVED_HIGHLIGHT_INDEX, SAVED_SCROLLBAR_VALUE, SCROLL_BAR,
+    TOTAL_HEIGHT, TRAIT_INDEX,
 };
 use crate::{dispatch, pathing};
 use engine_core::prelude::*;
@@ -159,7 +159,15 @@ fn filter(
                 .set_u16(at.wrapping_add(NEXT_INDEX), index.wrapping_add(1));
             tile_set_int(e, tile, TRAIT_INDEX, i32::from(index));
             let tile = e.mem.u32(e.mem.u32(node));
-            e.call(INIT_TILE_POSITION, &args![this, tile]);
+            engine_core::typed_call!(
+                crate::interface::FAMILY,
+                0x0072_69d0,
+                crate::interface::menu_selection::list_box_init_tile_position(
+                    e,
+                    crate::word_as(this),
+                    crate::word_as(tile)
+                )
+            );
         }
         node = e.mem.u32(node.wrapping_add(4));
     }

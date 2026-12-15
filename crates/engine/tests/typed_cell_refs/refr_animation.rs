@@ -43,9 +43,10 @@ const BASE_IDS: [u32; 16] = [
     7, 4, 0x3b, 0x3c, 0x1_2345, 3, 7, 0x10, 5, 6, 0x12, 0x15, 0x1f, 0x23, 0x24, 0x34,
 ];
 
-const SLOTS: [u32; 28] = [
+const SLOTS: [u32; 33] = [
     0, 0xc, 0x14, 0x48, 0x94, 0xa4, 0xc8, 0x100, 0x130, 0x148, 0x160, 0x18c, 0x1a0, 0x1cc, 0x1d0,
-    0x1e8, 0x218, 0x21c, 0x22c, 0x458, 0x474, 0x10, 0x4, 0x8, 0x88, 0x1e4, 0x4c, 0xfc,
+    0x1e8, 0x218, 0x21c, 0x22c, 0x458, 0x474, 0x10, 0x4, 0x8, 0x88, 0x1e4, 0x228, 0x1c4, 0x240,
+    0x24c, 0x1f4, 0x4c, 0xfc,
 ];
 /// The process's slot that `SetAnimation` (`00572e50`) hands the new animation to.
 const PROCESS_SET_ANIMATION: u32 = 0x820;
@@ -130,8 +131,6 @@ const CALLEES: &[(u32, Kind)] = &[
     (0x0047_c850, Bits),
     (0x0042_26e0, Bits),
     (0x0047_1c20, Bits),
-    (0x0054_8230, Fixed(NONE)),
-    (0x0054_ca90, Fixed(NONE)),
     (0x0040_5430, Bits),
     (0x00ec_43fb, Fixed(MAYBE_OBJECT)),
     (0x004b_f220, Fixed(&[Word(0), Object, Object, Object])),
@@ -195,8 +194,9 @@ const CALLEES: &[(u32, Kind)] = &[
     (0x0047_aa60, Fixed(NONE)),
     (0x0041_8200, Fixed(&[Word(0), Object, Object])),
     (0x0041_ae10, Fixed(NONE)),
-    (0x0044_7330, Fixed(&[Word(0x0b10_0000)])),
+    (0x0040_4eb0, Fixed(NONE)),
     (0x0044_7300, Fixed(&[Word(0x0b20_0000)])),
+    (0x0040_4ee0, Fixed(NONE)),
     (0x005a_e3d0, Fixed(NONE)),
     (0x0060_0700, Fixed(&[Word(0x0b30_0000)])),
     (0x008a_1710, Fixed(&[Word(0), Word(0x0b40_0000)])),
@@ -205,6 +205,8 @@ const CALLEES: &[(u32, Kind)] = &[
 
 /// The `typed_call!`s into families these Diffs do not name: here they go to their stand-ins.
 const BY_ADDRESS: &[u32] = &[
+    0x0040_4eb0,
+    0x0040_4ee0,
     0x005d_43c0,
     0x0041_8460,
     0x004f_8960,
@@ -292,6 +294,12 @@ fn write_buffer(e: &mut Engine, a: &[u32]) -> Ret {
 fn stand_ins(e: &mut Engine) {
     crate::locks::install(e);
     e.register(0x00a5_b690, |_, a| ret(a[0]));
+    e.register(0x0042_1c30, super::nothing);
+    // `EnterCriticalSection` and `LeaveCriticalSection`: the world space's persistent data
+    // (004538eb).
+    for import in [0x00fd_f05c, 0x00fd_f100] {
+        e.register(import, super::nothing);
+    }
     e.map(0x0109_b220, 4);
     for (i, &(addr, kind)) in (0u32..).zip(CALLEES) {
         let at = answer_at(addr);
@@ -470,6 +478,7 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
         0x0118_a000,
         0x0119_7000,
         0x011c_3000,
+        0x011c_a000,
         0x011c_b000,
         0x011d_d000,
         0x011d_e000,
@@ -477,7 +486,12 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
         e.map(page, 0x1000);
     }
     const WORLD_SPACE: u32 = 0x0d00_0000;
-    e.map(WORLD_SPACE, 0x100);
+    const WORLD_SPACE_SIZE: u32 = 0x100;
+    const WORLD_SPACES: [u32; 2] = [WORLD_SPACE, WORLD_SPACE + WORLD_SPACE_SIZE];
+    e.map(WORLD_SPACE, 2 * WORLD_SPACE_SIZE);
+    for world in WORLD_SPACES {
+        super::terrain_fixture::persistent_ref_map(e, world);
+    }
     const EQUIPPED: u32 = 0x0b40_0000;
     const WEAPON_SELECTOR: u32 = 0xf4;
     e.map(EQUIPPED, WEAPON_SELECTOR + 1);
@@ -541,6 +555,23 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
     }
     e.set_global(MODEL_LOADER, MODEL_LOADER_OBJECT);
     e.set_global(IDLE_MANAGER, 0x0b60_0000u32);
+    const DISK_LIST: u32 = 0x0b20_0000;
+    const ROOT_LIST: u32 = 0x0b30_0000;
+    const NODE_SIZE: u32 = 8;
+    const NEXT: u32 = 4;
+    e.map(DISK_LIST, NODE_SIZE);
+    e.map(ROOT_LIST, 2 * NODE_SIZE);
+    for (index, name) in [b"idle.kf".as_slice(), b"walk.kf".as_slice()]
+        .iter()
+        .enumerate()
+    {
+        let text = e.mem.alloc(name.len() as u32 + 1);
+        e.mem.set_cstr(text, name);
+        let node = ROOT_LIST + index as u32 * NODE_SIZE;
+        e.mem.set_u32(node, text);
+        e.mem
+            .set_u32(node + NEXT, if index == 0 { node + NODE_SIZE } else { 0 });
+    }
 
     let class = match d.next(3) {
         0 => vt,
@@ -553,15 +584,31 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
     let health = e.mem.u32(answer_at(0x004f_8960));
     e.mem.set_u32(r + ACTOR_VALUES, vt);
     answer(e, r + ACTOR_VALUES, VALUE_SLOT, health);
+    // The extra list holds only an `ExtraHealth` (type 0x25, its value at +0xc): the lookup
+    // (`00410220`, by type in its second word) finds it and no other type.
+    const EXTRA_HEALTH: u32 = 0x25;
+    const EXTRA_TYPE: u32 = 4;
     let extra = e.mem.alloc(0x10);
+    e.mem.set_u8(extra + EXTRA_TYPE, EXTRA_HEALTH as u8);
     e.mem.set_u32(extra + 0xc, health);
-    e.register_double(0x0041_0220, move |_, _| ret(extra));
+    e.register_double(0x0041_0220, move |_, a| {
+        ret(if a[1] & 0xff == EXTRA_HEALTH {
+            extra
+        } else {
+            0
+        })
+    });
     let idle = e.mem.u32(answer_at(0x0060_0700));
     e.map(idle, 8);
     e.mem.set_u32(idle, IDLE_A_TEXT);
     e.mem.set_u32(idle + 4, 0);
     e.register(0x0044_a670, |_, _| ret(7));
     e.mem.set_u32(REF_WORD, r);
+    // Its extra list (+0x44) empty, its head and type bitmap to +0x60: `AddLightToScene`
+    // (`005728c0`), which a persistent cell's add calls, looks a light up in it (`00418250`).
+    for offset in (0x48..0x64).step_by(4) {
+        e.mem.set_u32(r + offset, 0);
+    }
     // `SetAnimation`'s actor test (slot 0xfc): an actor's class or not.
     answer(
         e,
@@ -634,16 +681,37 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
             .set_u32(c + FORM_FLAGS, if persistent { PERSISTENT } else { 0 });
         e.mem
             .set_u8(c + CELL_FLAGS, u8::from(!persistent && seed & 1 != 0));
+        // Its reference lock free (owner and count): the removal takes it (`00541ac0`).
+        const CELL_LOCK: u32 = 0x80;
+        e.mem.set_u32(c + CELL_LOCK, 0);
+        e.mem.set_u32(c + CELL_LOCK + 4, 0);
+        // Its reference list (+0xac, item and next) empty, which the removal walks.
+        const REFERENCES: u32 = 0xac;
+        e.mem.set_u32(c + REFERENCES, 0);
+        e.mem.set_u32(c + REFERENCES + 4, 0);
+        // Not loaded (`pLoadedData`, +0xc4): the removal's list steps stop there.
+        const LOADED_DATA: u32 = 0xc4;
+        e.mem.set_u32(c + LOADED_DATA, 0);
         const CELL_WORLD: u32 = 0xc0;
         const WORLD_PERSISTENT_CELL: u32 = 0x34;
-        let world = [WORLD_SPACE + 0x10, WORLD_SPACE + 0x20][d.next(2) as usize];
+        let world = WORLD_SPACES[d.next(2) as usize];
         e.mem.set_u32(c + CELL_WORLD, world);
         e.mem.set_u32(world + WORLD_PERSISTENT_CELL, c);
         c
     };
     e.mem.set_u32(r + 0x18 + SLOT_ANSWERS, cell);
+    // `pParentCell`, the same cell: the removal's encounter zone reads it (00567d44).
+    const PARENT_CELL: u32 = 0x40;
+    e.mem.set_u32(r + PARENT_CELL, cell);
     let biped = [0, BIPEDS[0], BIPEDS[1]][d.next(3) as usize];
     answer(e, r, 0x1e8, biped);
+    // Its position (`GetPos`, +0x1f4), which a fixed persistent reference's removal keys its cell by
+    // (00587ea1).
+    let position = e.mem.alloc(12);
+    for (i, coordinate) in [4097.0f32, -1.0, 0.0].into_iter().enumerate() {
+        e.mem.set_f32(position + 4 * i as u32, coordinate);
+    }
+    answer(e, r, 0x1f4, position);
     answer(e, r, 0x100, [0, 1, 0x100, 1][d.next(4) as usize]);
     for slot in [0x218, 0x21c, 0x1a0, 0x22c] {
         answer(e, r, slot, d.next(4));
@@ -751,10 +819,34 @@ fn set_ref_persists() {
         refr_animation::set_ref_persists(u32, u8)
     ))
     .goes_by_address(BATCH_NATIVES)
+    // The persistent data add's and removal's translations run the key helper (`00587440`, called
+    // at 00587d99 and 00587eaa) as a plain function.
+    // What the world space's persistent add and removal reach through the cell's `AddReference`
+    // (`00548230`) and `RemoveReference` (`0054ca90`) in the other families.
+    .goes_by_address(&[
+        0x0056_4e60,
+        0x005d_43c0,
+        0x0042_1c30,
+        0x008d_6f30,
+        0x0046_10d0,
+        0x0054_1ac0,
+        0x0096_04f0,
+        0x0054_1ae0,
+        0x0045_0ff0,
+        0x0041_d390,
+        0x00ec_43fb,
+        0x0057_28c0,
+        0x0088_5a30,
+        0x0040_6d90,
+        0x0090_5330,
+        0x00ec_7595,
+        0x00ec_75b1,
+    ])
     .animation_case()
     .inputs(&seeds_and(&[0, 1, 0x80, 0x100]))
     .max_cases(SEEDS.len() * 4)
     .setup(|e, case| vec![world(e, case.word(0)), case.word(1)])
+    .goes_by_address(&[0x0045_38a0, 0x0045_38c0, 0x0085_3130])
     .run()
     .assert_same();
 }
@@ -813,7 +905,7 @@ fn has_script_or_inventory() {
 #[test]
 fn init_animation() {
     Diff::new(entry!(0x0056_59f0, refr_animation::init_animation(u32)))
-        .goes_by_address(&[0x00ec_43fb, 0x004b_f220])
+        .goes_by_address(&[0x00ec_43fb, 0x004b_f220, 0x0096_a2d0])
         .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .goes_by_address(&[
@@ -871,7 +963,7 @@ fn build_kf_file_list() {
     Diff::new(entry!(0x0056_6970, refr_animation::build_kf_file_list(u32, u32) -> u32))
         .goes_by_address(BATCH_NATIVES)
         .animation_case()
-        .goes_by_address(&[0x0040_ab30, 0x0044_7300])
+        .goes_by_address(&[0x0040_ab30, 0x0044_7300, 0x0096_a2d0])
         .inputs(&seeds_and(&[0, 1, 0x0e00_0007]))
         .max_cases(SEEDS.len() * 3)
         .setup(|e, case| vec![world(e, case.word(0)), case.word(1)])

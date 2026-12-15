@@ -11,6 +11,9 @@
 
 #[path = "typed_ai/locks.rs"]
 mod locks;
+#[allow(dead_code)]
+#[path = "typed_cell_refs/terrain_fixture.rs"]
+mod terrain_fixture;
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
@@ -778,6 +781,7 @@ fn tes_pick_runs_the_cell_pick() {
             vec![this, pick_data]
         })
         .goes_by_address(&[0x0045_43c0, 0x004b_5a80, 0x0055_9450, 0x00c6_6fb0])
+        .goes_by_address(&[0x00c6_6fd0])
         .run()
         .assert_same();
 }
@@ -841,6 +845,7 @@ fn tes_pick_ov2_chooses_the_pick() {
         vec![this, pick, case.word(1)]
     })
     .goes_by_address(&[0x0045_43c0, 0x004b_5a80, 0x00c6_6fb0])
+    .goes_by_address(&[0x00c6_6fd0])
     .run()
     .assert_same();
 }
@@ -1321,6 +1326,7 @@ fn tes_init_models_to_load_walks_the_grid() {
         0x0070_5e80,
         0x00ad_8780,
         0x00af_f100,
+        0x0085_3130,
     ])
     // `LoadCell`'s (`00585b30`) scope and its walk of the world space's files.
     .goes_by_address(&[
@@ -1360,12 +1366,12 @@ fn tes_init_models_to_load_walks_the_grid() {
         e.register(0x004b_a5a0, answer_control);
         e.register(0x004b_a490, answer_control_32);
         e.register(0x004f_d3e0, answer_control_8);
-        // `LoadCell` (`00585b30`) runs: the world space's lookup (`005875a0`) answers the cell or
-        // none, and the cell has its temp data (+0x24 bit 0x10, which 0055142a tests). The world
-        // space (0x5000) has two files (its list at +0x10, 0046014a; the count stands in), each its
-        // own thread-safe file (`004739b0`), and none holds a missing cell (`005854f0`), so it
-        // stays none.
-        e.register(0x0058_75a0, answer_control_12);
+        // `LoadCell` (`00585b30`) runs: the world space's lookup (`005875a0`) finds the cell or
+        // none in its map, and the cell has its temp data (+0x24 bit 0x10, which 0055142a tests).
+        // The world space (0x5000) has two files (its list at +0x10, 0046014a; the count stands
+        // in), each its own thread-safe file (`004739b0`), and none holds a missing cell
+        // (`005854f0`), so it stays none.
+        terrain_fixture::world_lookup_with(e, true, answer_control_12);
         e.register(0x0047_39b0, |_, a| ret(a[0]));
         e.register(0x0058_54f0, zero);
         e.mem.set_u8(CELL + 0x24, e.mem.u8(CELL + 0x24) | 0x10);
@@ -1910,11 +1916,34 @@ fn tes_ranged_node_visibility_changed_cb_calls_shown_or_hidden() {
         tes_p2::tes_ranged_node_visibility_changed_cb(u32, u8)
     ))
     .family(&CELL_REFS)
-    .inputs(&[Input::Word, Input::Flag])
+    // What the shown and hidden callbacks (00578060, 00578170), no longer stubbed, reach.
+    .goes_by_address(&[
+        0x0043_b300,
+        0x0045_6610,
+        0x0043_b480,
+        0x0043_b4a0,
+        0x0087_7a30,
+        0x0055_9450,
+    ])
+    .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case| {
-        e.register(0x0057_8060, zero);
-        e.register(0x0057_8170, zero);
-        vec![case.word(0), case.word(1)]
+        const NODE_BYTES: u32 = 0xac;
+        const RTTI_SLOT: u32 = 8;
+        const AS_NODE_SLOT: u32 = 0xc;
+        const CHILDREN: u32 = 0xa0;
+        const CHILD_COUNT: u32 = 0xa6;
+        let table = e.mem.alloc(0x10);
+        e.mem.set_u32(table + RTTI_SLOT, 0x00ac_bb70);
+        e.mem.set_u32(table + AS_NODE_SLOT, 0x0068_15c0);
+        let node = e.mem.alloc(NODE_BYTES);
+        let child = e.mem.alloc(NODE_BYTES);
+        let children = e.mem.alloc(4);
+        e.mem.set_u32(node, table);
+        e.mem.set_u32(child, table);
+        e.mem.set_u32(node + CHILDREN, children);
+        e.mem.set_u16(node + CHILD_COUNT, 1);
+        e.mem.set_u32(children, child);
+        vec![if case.word(0) == 0 { 0 } else { node }, case.word(1)]
     })
     .run()
     .assert_same();
@@ -2416,11 +2445,73 @@ fn tes_create_furniture_list_fills_the_list() {
     .assert_same();
 }
 
+const CELL_PREPARATION_CALLS: &[u32] = &[
+    0x0044_0d80,
+    0x0044_0da0,
+    0x0044_4850,
+    0x0044_ddc0,
+    0x0045_8be0,
+    0x0047_6ab0,
+    0x0043_fcd0,
+    0x0054_1ac0,
+    0x0054_1ae0,
+    0x0055_71a0,
+    0x0055_73e0,
+    0x0056_51e0,
+    0x0056_b250,
+    0x0068_15c0,
+    0x0072_6070,
+    0x007a_f430,
+    0x0096_04f0,
+];
+
+fn ready_cell(e: &mut Engine) -> u32 {
+    const REFERENCE_LIST: u32 = 0xac;
+    const MODEL: u32 = 0x30;
+    const GET_MODEL: u32 = 0x00ff_f100;
+    const TEST_MODEL: u32 = 0x00ff_f104;
+    let cell = e.mem.alloc(0xe0);
+    let vtable = e.mem.alloc(0x1d4);
+    e.mem.set_u32(vtable + 0x1d0, GET_MODEL);
+    e.mem.set_u32(vtable + 0x10, TEST_MODEL);
+    e.register(GET_MODEL, |e, a| ret(e.mem.u32(a[0] + MODEL)));
+    e.register(TEST_MODEL, |_, _| ret(1));
+    let model = e.mem.alloc(0x20);
+    e.mem.set_u32(model, vtable);
+    let mut node = cell + REFERENCE_LIST;
+    for loaded in [false, true] {
+        let reference = e.mem.alloc(0x40);
+        let base = e.mem.alloc(0x30);
+        e.mem.set_u32(reference, vtable);
+        e.mem.set_u32(reference + 0x20, base);
+        e.mem
+            .set_u32(reference + MODEL, if loaded { model } else { 0 });
+        e.mem.set_u32(node, reference);
+        if !loaded {
+            let next = e.mem.alloc(8);
+            e.mem.set_u32(node + 4, next);
+            node = next;
+        }
+    }
+    for address in [
+        0x0054_1ac0,
+        0x0054_1ae0,
+        0x0044_4850,
+        0x0047_6ab0,
+        0x00b6_bb30,
+    ] {
+        e.register(address, zero);
+    }
+    e.register(0x0045_8be0, zero);
+    e.register(0x0043_fcd0, |e, a| ret(e.mem.u32(a[0] + MODEL)));
+    cell
+}
+
 #[test]
 fn fn_00459920_queues_the_ready_cells() {
     Diff::new(entry!(0x0045_9920, tes_p2::fn_00459920(Ptr<TES>)))
-        .family(&CELL_REFS)
         .goes_by_address(&[0x0043_d4d0, 0x0045_0ff0, 0x004b_a490, 0x005f_36f0])
+        .goes_by_address(CELL_PREPARATION_CALLS)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             batch_pages(e);
@@ -2429,12 +2520,12 @@ fn fn_00459920_queues_the_ready_cells() {
             e.mem.set_u32(this + 0x08, grid);
             e.mem.set_u32(CONTROL + 0x100, 1);
             e.register(0x0043_d4d0, |_, _| ret(CONTROL + 0x100));
-            let cell = e.mem.alloc(0x10);
+            let cell = ready_cell(e);
             let slot = e.mem.alloc(0x10);
             e.mem.set_u32(slot, cell);
             e.mem.set_u32(CONTROL + 8, slot);
             e.register(0x004b_a490, answer_control_8);
-            let interior = e.mem.alloc(0x10);
+            let interior = ready_cell(e);
             if case.word(0) == 0 {
                 e.set_global(0x011c_3f2c, 0u32);
             } else {
@@ -2446,7 +2537,6 @@ fn fn_00459920_queues_the_ready_cells() {
                 e.register(0x005f_36f0, answer_control);
                 e.register(0x0045_0ff0, answer_control_4);
             }
-            e.register(0x0055_71a0, zero);
             vec![this]
         })
         .run()
@@ -2456,8 +2546,8 @@ fn fn_00459920_queues_the_ready_cells() {
 #[test]
 fn fn_00459a00_walks_the_ready_cells() {
     Diff::new(entry!(0x0045_9a00, tes_p2::fn_00459a00(Ptr<TES>)))
-        .family(&CELL_REFS)
         .goes_by_address(&[0x0043_d4d0, 0x0045_0ff0, 0x004b_a490, 0x005f_36f0])
+        .goes_by_address(CELL_PREPARATION_CALLS)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             batch_pages(e);
@@ -2466,12 +2556,12 @@ fn fn_00459a00_walks_the_ready_cells() {
             e.mem.set_u32(this + 0x08, grid);
             e.mem.set_u32(CONTROL + 0x100, 1);
             e.register(0x0043_d4d0, |_, _| ret(CONTROL + 0x100));
-            let cell = e.mem.alloc(0x10);
+            let cell = ready_cell(e);
             let slot = e.mem.alloc(0x10);
             e.mem.set_u32(slot, cell);
             e.mem.set_u32(CONTROL + 8, slot);
             e.register(0x004b_a490, answer_control_8);
-            let interior = e.mem.alloc(0x10);
+            let interior = ready_cell(e);
             if case.word(0) == 0 {
                 e.set_global(0x011c_3f2c, 0u32);
             } else {
@@ -2483,7 +2573,6 @@ fn fn_00459a00_walks_the_ready_cells() {
                 e.register(0x005f_36f0, answer_control);
                 e.register(0x0045_0ff0, answer_control_4);
             }
-            e.register(0x0055_73e0, zero);
             vec![this]
         })
         .run()
@@ -2498,6 +2587,7 @@ fn tes_init_distant_texture_blending_refreshes_scene_objects() {
     ))
     .family(&CELL_REFS)
     .goes_by_address(&[0x0043_d4d0, 0x0045_cb90, 0x004b_a490])
+    .goes_by_address(&[0x004f_d3e0, 0x0058_6170])
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         batch_pages(e);
@@ -2508,9 +2598,14 @@ fn tes_init_distant_texture_blending_refreshes_scene_objects() {
         e.register(0x0043_d4d0, |_, _| ret(CONTROL + 0x100));
         // An exterior cell that is not persistent, with the land `00546fb0` answers at +0x4c.
         const CELL_LAND: u32 = 0x4c;
-        const LAND: u32 = 0x6000;
+        let land = terrain_fixture::land(e, 8.0, 0, 0, 0);
+        e.map(0x011f_4000, 0x1000);
+        let data = e.mem.u32(land + 0x28);
+        e.mem.set_u32(data, 0);
+        e.set_global(0x011d_ea10, this);
+        e.register_double(0x004f_d3e0, zero);
         let cell = e.mem.alloc(CELL_LAND + 4);
-        e.mem.set_u32(cell + CELL_LAND, LAND);
+        e.mem.set_u32(cell + CELL_LAND, land);
         let slot = e.mem.alloc(0x10);
         e.mem
             .set_u32(slot, if case.word(0) == 0 { 0 } else { cell });
@@ -2518,7 +2613,7 @@ fn tes_init_distant_texture_blending_refreshes_scene_objects() {
         e.register(0x004b_a490, answer_control_8);
         e.mem.set_u32(CONTROL + 4, u32::from(case.word(0) == 1));
         e.register(0x0045_cb90, answer_control_4);
-        e.register(0x0054_00e0, zero);
+
         vec![this]
     })
     .goes_by_address(&[0x0042_5fd0, 0x0044_ddc0])
@@ -2755,6 +2850,27 @@ fn tes_add_temporary_particle_object_to_cache_links_an_entry() {
     .assert_same();
 }
 
+fn model_loader_with_loaded_object(e: &mut Engine, object: u32) {
+    const FIND_MODEL: u32 = 0x00ff_7080;
+    const MODEL_BYTES: u32 = 0x10;
+    const MODEL_REFERENCE_COUNT: u32 = 4;
+    const MODEL_OBJECT: u32 = 0xc;
+    let model = e.mem.alloc(MODEL_BYTES);
+    e.mem.set_u32(model + MODEL_REFERENCE_COUNT, 1);
+    e.mem.set_u32(model + MODEL_OBJECT, object);
+    let map = e.mem.alloc(8);
+    let vtable = vtable_with(e, 0xc, 8, FIND_MODEL);
+    e.mem.set_u32(map, vtable);
+    e.mem.set_u32(map + 4, model);
+    e.register(FIND_MODEL, |e, a| {
+        e.mem.set_u32(a[2], e.mem.u32(a[0] + 4));
+        ret(1)
+    });
+    let loader = e.mem.alloc(0x10);
+    e.mem.set_u32(loader, map);
+    e.set_global(0x011c_3b3c, loader);
+}
+
 #[test]
 fn tes_setup_temporary_particle_cache_fills_once() {
     Diff::new(entry!(
@@ -2763,6 +2879,7 @@ fn tes_setup_temporary_particle_cache_fills_once() {
     ))
     .family(&CELL_REFS)
     .goes_by_address(&[0x0044_ddc0])
+    .goes_by_address(&[0x0040_b460, 0x0043_b230, 0x0055_9450])
     .goes_by_address(&[
         0x0040_1000,
         0x0040_3df0,
@@ -2781,10 +2898,12 @@ fn tes_setup_temporary_particle_cache_fills_once() {
         e.register(0x0040_4ee0, zero);
         e.mem.set_u8(CONTROL + 0x100, 1);
         e.register(0x0040_3df0, |_, _| ret(CONTROL + 0x100));
-        let loader = e.mem.alloc(0x10);
-        e.set_global(0x011c_3b3c, loader);
-        e.mem.set_u32(CONTROL + 8, 0x9000);
-        e.register(0x0044_7080, answer_control_8);
+        model_loader_with_loaded_object(e, 0x9000);
+        e.register(engine_core::sync_direct::INTERLOCKED_INCREMENT, |e, a| {
+            let count = e.mem.u32(a[0]).wrapping_add(1);
+            e.mem.set_u32(a[0], count);
+            ret(count)
+        });
         vec![this]
     })
     .run()
@@ -2839,7 +2958,6 @@ control_answers!(
     answer_control_40 => 10,
     answer_control_44 => 11,
     answer_control_264 => 66,
-    answer_control_268 => 67,
     answer_control_272 => 68,
 );
 
@@ -3149,6 +3267,7 @@ fn tes_run_cell_test_walks_the_world_spaces() {
     ))
     .family(&CELL_REFS)
     .family(&engine_typed::crt::CRT)
+    .goes_by_address(&[0x0085_3130])
     .goes_by_address(&[
         0x0043_d4d0,
         0x0040_fbe0,
@@ -3189,10 +3308,10 @@ fn tes_run_cell_test_walks_the_world_spaces() {
                 e.register(0x0072_6070, read_4);
                 e.register(0x0084_e3a0, read_c);
                 e.register(0x0043_d4d0, setting_value);
-                // `LoadCell` (`00585b30`) runs: the world space's lookup (`005875a0`) answers none
+                // `LoadCell` (`00585b30`) runs: the world space's lookup (`005875a0`) finds no cell
                 // and no file (each its own thread-safe file, `004739b0`) holds the cell
                 // (`005854f0`), so it stays none.
-                e.register(0x0058_75a0, zero);
+                terrain_fixture::world_lookup_with(e, true, zero);
                 e.register(0x0047_39b0, |_, a| ret(a[0]));
                 e.register(0x0058_54f0, zero);
                 for bound in [0x0045_65f0, 0x0081_2870] {
@@ -3279,13 +3398,8 @@ fn tes_preload_addon_nodes_loads_the_models() {
         const ADDON_FLAGS: u32 = 0x5a;
         e.mem
             .set_u8(node + ADDON_FLAGS, u8::from(case.word(0) == 1));
-        let loader = e.mem.alloc(0x10);
-        e.set_global(0x011c_3b3c, loader);
-        e.mem.set_u32(CONTROL + 0x10c, CONTROL + 0x800);
-        e.register(0x0044_7080, answer_control_268);
-        empty_model_map(e, loader);
-        // `QueueModel` (`00443d30`) runs: its queue (`00443dc0`, at 00443d95) stands in.
-        e.register(0x0044_3dc0, zero);
+        model_loader_with_loaded_object(e, CONTROL + 0x800);
+        // `QueueModel` (`00443d30`) and its queue (`00443dc0`, at 00443d95) run.
         e.register(0x0068_a830, answer_control_44);
         e.register(0x0040_30d0, zero);
         e.register(0x0059_e300, answer_control_44);

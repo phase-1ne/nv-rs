@@ -31,7 +31,7 @@ pub fn tesdatahandler_invoke_files_list_destroy(e: &mut Engine, this: Ptr) {
         crate::forms::lifecycle::tesdatahandler_address_of_list_files(e, crate::word_as(this))
     ))
     .ptr::<()>();
-    e.call(0x0047_3270, &args![files]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_3270, crate::forms::plugin_loading::destroy_item_list(e, crate::word_as(files)); registers files);
 }
 
 // Typed from 00460110
@@ -186,10 +186,7 @@ pub fn tes_file_open_tes(e: &mut Engine, this: Ptr, open_mode: u32, write_flag: 
     const M__FILENAME: u32 = 0x20;
     let directory = this.byte_add(M__PATH);
     let file_name = this.byte_add(M__FILENAME);
-    e.call(
-        0x0047_0ca0,
-        &args![this, directory, file_name, open_mode, write_flag],
-    )
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_0ca0, crate::forms::plugin_loading::open_tes_file(e, crate::word_as(this), crate::word_as(directory), crate::word_as(file_name), crate::word_as(open_mode), crate::word_as(write_flag)); registers this, directory, file_name, open_mode, write_flag)
     .bool()
 }
 
@@ -252,7 +249,7 @@ pub fn tes_file_get_tes_form_no_ret(e: &mut Engine, this: Ptr) {
             0x0047_20d0,
             crate::forms::lifecycle::tesfile_clear_m_currentchunk_id(e, crate::word_as(this))
         );
-        e.call(0x0047_2d30, &args![this]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2d30, crate::forms::plugin_loading::read_chunk_header(e, crate::word_as(this)); registers this);
     }
 }
 
@@ -291,7 +288,7 @@ pub fn tes_file_get_tes_form(e: &mut Engine, this: Ptr) -> u32 {
 pub fn tes_file_get_tes_chunk(e: &mut Engine, this: Ptr) -> u32 {
     const M_CURRENTCHUNK_ID: u32 = 0x258;
     if (e.mem.u32(this.byte_add(M_CURRENTCHUNK_ID).addr()) == 0)
-        && (!e.call(0x0047_2d30, &args![this]).bool())
+        && (!engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2d30, crate::forms::plugin_loading::read_chunk_header(e, crate::word_as(this)); registers this).bool())
     {
         return 0;
     }
@@ -301,7 +298,7 @@ pub fn tes_file_get_tes_chunk(e: &mut Engine, this: Ptr) -> u32 {
 // Typed from 004727f0
 pub fn tes_file_get_chunk_data(e: &mut Engine, this: Ptr, buffer: Ptr) -> bool {
     const ARGUMENT_3: u32 = 4;
-    let read = e.call(0x0047_2890, &args![this, buffer, ARGUMENT_3]).bool();
+    let read = engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(this), crate::word_as(buffer), crate::word_as(ARGUMENT_3)); registers this, buffer, ARGUMENT_3).bool();
     if (engine_core::typed_call!(
         crate::forms::FAMILY,
         0x0040_1680,
@@ -320,7 +317,7 @@ pub fn tes_file_get_chunk_data(e: &mut Engine, this: Ptr, buffer: Ptr) -> bool {
 // Typed from 00472840
 pub fn tes_file_get_chunk_data_ov2(e: &mut Engine, this: Ptr, buffer: Ptr) -> bool {
     const ARGUMENT_3: u32 = 2;
-    let read = e.call(0x0047_2890, &args![this, buffer, ARGUMENT_3]).bool();
+    let read = engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(this), crate::word_as(buffer), crate::word_as(ARGUMENT_3)); registers this, buffer, ARGUMENT_3).bool();
     if (engine_core::typed_call!(
         crate::forms::FAMILY,
         0x0040_1680,
@@ -407,7 +404,7 @@ pub fn tesfile_test_form_header_size(e: &mut Engine, this: Ptr) -> bool {
         form.byte_add(LENGTH).addr(),
         length.wrapping_sub(header_size),
     );
-    e.call(0x0047_21d0, &args![this]).bool()
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_21d0, crate::forms::plugin_loading::advance_header(e, crate::word_as(this)); registers this).bool()
 }
 
 // Typed from 00473d70
@@ -553,7 +550,7 @@ pub fn tesfile_construct(e: &mut Engine, this: Ptr, max_size: u32, grow_by: u32)
 
 // Typed from 004753d0
 pub fn bgs_destructible_object_form_is_destructible(e: &mut Engine, form: Ptr) -> bool {
-    let component = e.call(0x0047_5400, &args![form]).ptr::<()>();
+    let component = { let arg0 = form; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.ptr::<()>();
     if component.is_null() {
         return false;
     }
@@ -741,7 +738,7 @@ pub fn tescontainer_destruct(e: &mut Engine, this: Ptr) {
 
 // Typed from 004816e0
 pub fn tes_container_clear_data_component(e: &mut Engine, this: Ptr) {
-    e.call(0x0048_1700, &args![this]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0048_1700, crate::forms::actor_inventory::tes_container_free_object_list(e, crate::word_as(this)); registers this);
 }
 
 // Typed from 00482cb0
@@ -1657,7 +1654,11 @@ pub fn cast_alternate_collision_property(e: &mut Engine, object: Ptr) -> u32 {
 // Typed from 004b9950
 pub fn globalfunc_construct(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
     const VERTEX_DIST_MAP_VTABLE: u32 = 0x0102_05b4;
-    e.call(0x004b_99b0, &args![this, hash_size]);
+    {
+        let arg0 = this;
+        let arg1 = hash_size;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x004b_99b0, crate::forms::impact_records::initialize_buckets(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     e.mem.set_u32(this.addr(), VERTEX_DIST_MAP_VTABLE);
     this
 }
@@ -2987,7 +2988,11 @@ pub fn tes_furniture_init_item(e: &mut Engine, this: Ptr) {
     ) {
         return;
     }
-    e.call(0x0047_8be0, &args![this.addr() + FIELD_68, this]);
+    {
+        let arg0 = this.addr() + FIELD_68;
+        let arg1 = this;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_8be0, crate::forms::impact_records::bgs_destructible_object_form_init_item(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     engine_core::typed_call!(
         crate::forms::FAMILY,
         0x0050_9350,
@@ -3106,7 +3111,10 @@ pub fn tes_object_ligh_save(e: &mut Engine, this: Ptr) {
         )
     );
     e.call(0x0048_cca0, &args![base + FIELD_78]);
-    e.call(0x0047_7f20, &args![base + FIELD_94]);
+    {
+        let arg0 = base + FIELD_94;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_7f20, crate::forms::impact_records::bgs_destructible_object_form_save(e, crate::word_as(arg0)); registers arg0)
+    };
     if (e.mem.u32(base + FIELD_A8) & MASK) != 0 {
         engine_core::typed_call!(
             crate::forms::FAMILY,
@@ -3599,10 +3607,11 @@ pub fn tes_weather_init_item(e: &mut Engine, this: Ptr) {
     ) {
         return;
     }
-    e.call(
-        0x0058_20a0,
-        &args![Ptr::<()>::new(this.addr() + IMAGE_SPACE_MODIFIERS), this],
-    );
+    {
+        let arg0 = Ptr::<()>::new(this.addr() + IMAGE_SPACE_MODIFIERS);
+        let arg1 = this;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0058_20a0, crate::forms::impact_records::resolve_weather(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     engine_core::typed_call!(crate::forms::FAMILY, 0x0048_4ab0, crate::forms::tesform::set_flag_8(e, crate::word_as(this), true); words this, 1u32);
 }
 
@@ -4951,7 +4960,7 @@ pub fn tesnpc_get_race_height(e: &mut Engine, this: Ptr) -> f32 {
             0x005f_0cc0,
             crate::forms::actor_base::get_sex(e, crate::word_as(this))
         );
-        e.call(0x0060_4210, &args![Ptr::<()>::new(race), sex]).f32()
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0060_4210, crate::forms::actor_inventory::race_height(e, crate::word_as(Ptr::<()>::new(race)), crate::word_as(sex)); registers Ptr::<()>::new(race), sex).f32()
     } else {
         0.0
     }
@@ -5245,7 +5254,7 @@ pub fn tes_response_load(e: &mut Engine, this: Ptr, file: Ptr) {
     {
         return;
     }
-    e.call(0x0047_2890, &args![file, this, RESPONSE_DATA_SIZE]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(this), crate::word_as(RESPONSE_DATA_SIZE)); registers file, this, RESPONSE_DATA_SIZE);
     if engine_core::typed_call!(
         crate::forms::FAMILY,
         0x0040_1680,

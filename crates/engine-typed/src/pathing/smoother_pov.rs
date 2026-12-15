@@ -427,8 +427,6 @@ const POINT_ADD: u32 = 0x0043_9e90;
 const POINT_SUB: u32 = 0x0043_9ef0;
 const POINT_SCALE: u32 = 0x0045_bb20;
 const POINT_LENGTH: u32 = 0x0045_7990;
-const POINT_CROSS: u32 = 0x004b_3800;
-const POINT_UNIT_CROSS: u32 = 0x0053_d1a0;
 const POINT_NORMALIZE: u32 = 0x004a_0c10;
 const POINT_ADD_ASSIGN: u32 = 0x0063_c8a0;
 const POINT_SCALE_ASSIGN: u32 = 0x0043_9180;
@@ -662,7 +660,12 @@ pub fn edge_verts(e: &mut Engine, this: Ptr) {
                 e.call(POINT_SUB, &args![p0, l.at(0x30), p1]);
                 let p0 = e.call(NAVMESH_VERTEX, &args![mesh0, index0]).u32();
                 e.call(POINT_SUB, &args![p0, l.at(0x8c), s + START]);
-                e.call(POINT_CROSS, &args![l.at(0x30), l.at(0x3c), l.at(0x8c)]);
+                {
+                    let arg0 = l.at(0x30);
+                    let arg1 = l.at(0x3c);
+                    let arg2 = l.at(0x8c);
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2)
+                };
                 let z = f64::from(e.mem.f32(l.at(0x34)));
                 if z > f64_at(e, D_ZERO) {
                     e.call(ADD_LEFT_VERT, &args![this, v1, edge_handle]);
@@ -780,10 +783,10 @@ pub fn corner_pov(e: &mut Engine, this: Ptr, verts: Ptr, index: u32, left: u8) {
         e.call(POINT_NORMALIZE, &args![l.at(0x44)]);
         e.call(POINT_NORMALIZE, &args![l.at(0x38)]);
         let turn = if left != 0 {
-            e.call(POINT_CROSS, &args![l.at(0x44), l.at(0x88), l.at(0x38)])
+            { let arg0 = l.at(0x44); let arg1 = l.at(0x88); let arg2 = l.at(0x38); engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) }
                 .u32()
         } else {
-            e.call(POINT_CROSS, &args![l.at(0x38), l.at(0x94), l.at(0x44)])
+            { let arg0 = l.at(0x38); let arg1 = l.at(0x94); let arg2 = l.at(0x44); engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) }
                 .u32()
         };
         copy3(e, l.at(0x2c), turn);
@@ -1054,7 +1057,16 @@ pub fn side_povs(e: &mut Engine, this: Ptr) {
             .bool()
         {
             e.call(POINT_SUB, &args![s + START, l.at(0x98), l.at(0x30)]);
-            e.call(POINT_UNIT_CROSS, &args![UP_AXIS, l.at(0xa4), l.at(0x98)]);
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0053_d1a0,
+                crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                    e,
+                    crate::word_as(UP_AXIS),
+                    crate::word_as(l.at(0xa4)),
+                    crate::word_as(l.at(0x98))
+                )
+            ));
             side_pov(
                 e,
                 s,
@@ -1093,7 +1105,16 @@ pub fn side_povs(e: &mut Engine, this: Ptr) {
             .bool()
         {
             e.call(POINT_SUB, &args![s + GOAL, l.at(0xb8), l.at(0x18)]);
-            e.call(POINT_UNIT_CROSS, &args![UP_AXIS, l.at(0xc4), l.at(0xb8)]);
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0053_d1a0,
+                crate::cell_refs::world_terrain::ni_point3_unit_cross(
+                    e,
+                    crate::word_as(UP_AXIS),
+                    crate::word_as(l.at(0xc4)),
+                    crate::word_as(l.at(0xb8))
+                )
+            ));
             side_pov(
                 e,
                 s,
@@ -1184,7 +1205,12 @@ pub fn build_povs(e: &mut Engine, this: Ptr) {
 
         // Direction and its perpendicular.
         e.call(POINT_SUB, &args![s + START, l.at(0x30), s + GOAL]);
-        e.call(POINT_CROSS, &args![UP_AXIS, l.at(0x20), l.at(0x30)]);
+        {
+            let arg0 = UP_AXIS;
+            let arg1 = l.at(0x20);
+            let arg2 = l.at(0x30);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2)
+        };
 
         // goal + 0.2 x direction + 0.2 x perpendicular.
         let pov = new_pov(e);
@@ -1524,7 +1550,6 @@ const WALK_SEGMENT: u32 = 0x006b_05f0;
 const SEGMENT_POINT: u32 = 0x006b_a550;
 const SEGMENT_INTERSECT: u32 = 0x006b_a100;
 const LAST_NODE_FIELD: u32 = 0x0071_7e50;
-const NODE_POINT: u32 = 0x005c_3420;
 const PATHING_LOCATION_GET_CELL: u32 = 0x006d_d4f0;
 const LOCATION_NEW_IN: u32 = 0x006d_cf20;
 const FLOAT_ABS: u32 = 0x0040_8840;
@@ -1908,7 +1933,16 @@ fn add_crossing(e: &mut Engine, s: u32, l: Frame) {
     }
     let node = e.call(LAST_NODE, &args![solution]).u32();
     let field = e.call(LAST_NODE_FIELD, &args![node]).u32();
-    let point = e.call(NODE_POINT, &args![field, l.at(0x148)]).u32();
+    let point = typed_call!(
+        crate::scripts::FAMILY,
+        0x005c_3420,
+        crate::scripts::quest_commands::copy_position_words(
+            e,
+            Ptr::new(field),
+            Ptr::new(l.at(0x148))
+        )
+    )
+    .addr();
     let d = e
         .call(POINT_SUB, &args![crossing, l.at(0x154), point])
         .u32();
@@ -3287,7 +3321,12 @@ pub fn triple_check_segment(
         e.mem.set_f32(l.at(0x4), half);
         let half = x87_quiet(half).to_bits();
         e.call(POINT_SCALE, &args![l.at(0x8c), l.at(0x50), half]);
-        e.call(POINT_CROSS, &args![UP_AXIS, l.at(0x44), l.at(0x8c)]);
+        {
+            let arg0 = UP_AXIS;
+            let arg1 = l.at(0x44);
+            let arg2 = l.at(0x8c);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x004b_3800, crate::forms::impact_records::compute_cross_product(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2)
+        };
         if from_start != 0 {
             flagged_offset(e, l, half, false, true, [0xf0, 0, 0xd8, 0xe4, 0xfc], 0x5c);
             flagged_offset(
@@ -3567,7 +3606,6 @@ const NODE_MAP_CTOR: u32 = 0x006b_3de0;
 const QUEUE_CTOR: u32 = 0x006b_9470;
 const MAP_DTOR: u32 = 0x0048_3710;
 const QUEUE_REMOVE: u32 = 0x006a_1fb0;
-const BUCKET_INDEX: u32 = 0x0099_6840;
 const NODE_HEAP_ALLOC: u32 = 0x006a_1f90;
 const PARENT_LINK_CTOR: u32 = 0x006b_1d80;
 const ARRAY_INIT: u32 = 0x006b_3eb0;
@@ -3817,7 +3855,7 @@ fn improve(e: &mut Engine, p: u32, out: Ptr, node: u32, cost: f32) -> u32 {
 /// `out` (0).
 pub fn find_or_add_node(e: &mut Engine, this: Ptr, key: u32, cost: f32, out: Ptr) -> u32 {
     let p = this.addr();
-    let index = e.call(BUCKET_INDEX, &args![p + NODE_MAP, key]).u32();
+    let index = engine_core::typed_call!(crate::ai::FAMILY, 0x0099_6840, crate::ai::combat_coordination::clear_plan_hash(e, crate::word_as(p + NODE_MAP), crate::word_as(key)); registers p + NODE_MAP, key).u32();
     let bucket = p + NODE_MAP + index.wrapping_mul(4);
     let head = e.mem.u32(bucket);
     if head != 0 {

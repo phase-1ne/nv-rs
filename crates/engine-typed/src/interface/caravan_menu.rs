@@ -72,8 +72,6 @@ const CURSOR_HIDDEN_HEIGHT: u32 = 0x0102_4100;
 
 /// The data handler (`TESDataHandler *` global, `011c3f2c`).
 const DATA_HANDLER: u32 = 0x011c_3f2c;
-/// `0046f310` (`this` = data handler, actor): fills the barter container with the actor's items.
-const FILL_BARTER_CONTAINER: u32 = 0x0046_f310;
 /// The smaller of two integers (cdecl).
 /// `NiObject::Clone_ov2` (`this` only).
 const OBJECT_CLONE: u32 = 0x00a5_d680;
@@ -121,12 +119,6 @@ const RESULT_LOST_SETTING: u32 = 0x011d_1e6c;
 const RESULTS_CAPTION_SETTINGS: [u32; 4] = [0x011d_309c, 0x011d_4f3c, 0x011d_2ab4, 0x011d_3360];
 /// The caps form's id.
 const CAPS_FORM_ID: u32 = 0xf;
-/// `ExtraDataList`-style container entry calls (`00481610` init, `004818e0` fill,
-/// `004821a0` set actor, `00481680` destroy).
-const ENTRY_FILL: u32 = 0x0048_18e0;
-const ENTRY_SET_ACTOR: u32 = 0x0048_21a0;
-/// `RemoveItemBarterContainer` (`this` = data handler, item, count, owner).
-const REMOVE_BARTER_ITEM: u32 = 0x0046_f640;
 
 /// The destructor's model and scene calls: the model loader and its release (`0045a5e0`), the
 /// scene node by index (`004a9130`), its refresh (`00b5d180`), a root's release (`00572160`) and
@@ -1405,7 +1397,7 @@ pub fn caravan_menu_prepare_caravan_data(e: &mut Engine, this: Ptr<CaravanMenu>)
 /// [`caravan_menu_prepare_betting_currency`]).
 fn add_money(e: &mut Engine, this: Ptr<CaravanMenu>, actor: u32, total: u32) {
     let handler = e.global::<u32>(DATA_HANDLER);
-    e.call(FILL_BARTER_CONTAINER, &args![handler, actor]);
+    engine_core::typed_call!(crate::forms::FAMILY, 0x0046_f310, crate::forms::plugin_loading::create_barter_container(e, crate::word_as(handler), crate::word_as(actor)); registers handler, actor);
     let handler = e.global::<u32>(DATA_HANDLER);
     let changes = typed_call!(
         super::FAMILY,
@@ -1487,7 +1479,7 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
     let handler = e.global::<u32>(DATA_HANDLER);
     if won != 0 {
         let challenger = word_at(e, menu, CHALLENGER);
-        e.call(FILL_BARTER_CONTAINER, &args![handler, challenger]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0046_f310, crate::forms::plugin_loading::create_barter_container(e, crate::word_as(handler), crate::word_as(challenger)); registers handler, challenger);
         let changes = typed_call!(
             super::FAMILY,
             0x0074_0960,
@@ -1500,15 +1492,15 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
                     0x0048_1610,
                     crate::forms::lifecycle::tes_container_tes_container(e, crate::word_as(entry))
                 );
-                e.call(ENTRY_FILL, &args![entry, form, count, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(entry), crate::word_as(form), crate::word_as(count), crate::word_as(0u32)); registers entry, form, count, 0u32);
                 let player = e.global::<u32>(PLAYER);
-                e.call(ENTRY_SET_ACTOR, &args![entry, player, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(entry), crate::word_as(player), crate::word_as(0u32)); registers entry, player, 0u32);
                 let challenger = word_at(e, menu, CHALLENGER);
                 let owner = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, challenger));
                 let data = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
                 let item = e.mem.u32(data);
                 let handler = e.global::<u32>(DATA_HANDLER);
-                e.call(REMOVE_BARTER_ITEM, &args![handler, item, count, owner]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0046_f640, crate::forms::plugin_loading::remove_item_barter_container(e, crate::word_as(handler), crate::word_as(item), crate::word_as(count), crate::word_as(owner)); registers handler, item, count, owner);
                 engine_core::typed_call!(
                     crate::forms::FAMILY,
                     0x0048_1680,
@@ -1530,9 +1522,9 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
                     0x0048_39c0,
                     crate::forms::tesform::form_by_id(e, crate::word_as(CAPS_FORM_ID))
                 );
-                e.call(ENTRY_FILL, &args![entry, caps, remaining, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(entry), crate::word_as(caps), crate::word_as(remaining), crate::word_as(0u32)); registers entry, caps, remaining, 0u32);
                 let player = e.global::<u32>(PLAYER);
-                e.call(ENTRY_SET_ACTOR, &args![entry, player, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(entry), crate::word_as(player), crate::word_as(0u32)); registers entry, player, 0u32);
                 let caps = engine_core::typed_call!(
                     crate::forms::FAMILY,
                     0x0048_39c0,
@@ -1561,10 +1553,7 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
                     let owner =
                         typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, challenger));
                     let handler = e.global::<u32>(DATA_HANDLER);
-                    e.call(
-                        REMOVE_BARTER_ITEM,
-                        &args![handler, change, remaining, owner],
-                    );
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0046_f640, crate::forms::plugin_loading::remove_item_barter_container(e, crate::word_as(handler), crate::word_as(change), crate::word_as(remaining), crate::word_as(owner)); registers handler, change, remaining, owner);
                 } else {
                     let challenger = word_at(e, menu, CHALLENGER);
                     let owner =
@@ -1578,7 +1567,7 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
                         )
                     ));
                     let handler = e.global::<u32>(DATA_HANDLER);
-                    e.call(REMOVE_BARTER_ITEM, &args![handler, change, gold, owner]);
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0046_f640, crate::forms::plugin_loading::remove_item_barter_container(e, crate::word_as(handler), crate::word_as(change), crate::word_as(gold), crate::word_as(owner)); registers handler, change, gold, owner);
                     let gold = engine_core::typed_call!(
                         crate::forms::FAMILY,
                         0x004c_b320,
@@ -1610,7 +1599,7 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
         }
     } else {
         let player = e.global::<u32>(PLAYER);
-        e.call(FILL_BARTER_CONTAINER, &args![handler, player]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0046_f310, crate::forms::plugin_loading::create_barter_container(e, crate::word_as(handler), crate::word_as(player)); registers handler, player);
         let changes = typed_call!(
             super::FAMILY,
             0x0074_0960,
@@ -1623,9 +1612,9 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
                     0x0048_1610,
                     crate::forms::lifecycle::tes_container_tes_container(e, crate::word_as(entry))
                 );
-                e.call(ENTRY_FILL, &args![entry, form, count, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(entry), crate::word_as(form), crate::word_as(count), crate::word_as(0u32)); registers entry, form, count, 0u32);
                 let challenger = e.mem.u32(menu + CHALLENGER);
-                e.call(ENTRY_SET_ACTOR, &args![entry, challenger, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(entry), crate::word_as(challenger), crate::word_as(0u32)); registers entry, challenger, 0u32);
                 let player = e.global::<u32>(PLAYER);
                 actor_remove_item(e, player, form, count as u32);
                 engine_core::typed_call!(
@@ -1647,9 +1636,9 @@ pub fn fn_0074cc70(e: &mut Engine, this: Ptr<CaravanMenu>, won: u8) {
                     0x0048_39c0,
                     crate::forms::tesform::form_by_id(e, crate::word_as(CAPS_FORM_ID))
                 );
-                e.call(ENTRY_FILL, &args![entry, caps, remaining, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_18e0, crate::forms::actor_inventory::merge_container_item(e, crate::word_as(entry), crate::word_as(caps), crate::word_as(remaining), crate::word_as(0u32)); registers entry, caps, remaining, 0u32);
                 let challenger = e.mem.u32(menu + CHALLENGER);
-                e.call(ENTRY_SET_ACTOR, &args![entry, challenger, 0u32]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0048_21a0, crate::forms::actor_inventory::give_items(e, crate::word_as(entry), crate::word_as(challenger), crate::word_as(0u32)); registers entry, challenger, 0u32);
                 let player = e.global::<u32>(PLAYER);
                 let count = if engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
                     crate::ai::FAMILY,
@@ -3148,7 +3137,6 @@ const TEXTURE_NAME_ADDRESS: u32 = 0x0050_d100;
 const PATH_FORMAT: u32 = 0x0101_996c;
 const TEXTURES_PREFIX: u32 = 0x0101_d7fc;
 /// `SwapPlatformLanguageTexturePath` (cdecl: path, out, size).
-const SWAP_TEXTURE_PATH: u32 = 0x004b_7240;
 /// The `TES` global (`011dea10`).
 const TES: u32 = 0x011d_ea10;
 /// The name of a track card object (`Card_0%i:%i`).
@@ -3341,7 +3329,12 @@ fn texture_property(e: &mut Engine, node: u32) -> u32 {
 /// `path`, `TES::CreateTextureImage` into the `NiPointer` slot `texture`) and, when one was
 /// made, gives it to `property` (slot +0xf0 with 0, 0).
 fn load_property_texture(e: &mut Engine, property: u32, name: u32, path: u32, texture: u32) {
-    e.call(SWAP_TEXTURE_PATH, &args![name, path, 0x104u32]);
+    {
+        let arg0 = name;
+        let arg1 = path;
+        let arg2 = 0x104u32;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x004b_7240, crate::forms::impact_records::swap_platform_language_texture_path(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2)
+    };
     let tes = e.global::<u32>(TES);
     typed_call!(
         cell_refs::FAMILY,
@@ -3482,7 +3475,7 @@ fn deck_face_texture(
             PRINT_BOUNDED,
             &args![name, 0x104u32, PATH_FORMAT, TEXTURES_PREFIX, text],
         );
-        e.call(SWAP_TEXTURE_PATH, &args![name, path, 0x104u32]);
+        { let arg0 = name; let arg1 = path; let arg2 = 0x104u32; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_7240, crate::forms::impact_records::swap_platform_language_texture_path(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) };
         let tes = e.global::<u32>(TES);
         typed_call!(
             cell_refs::FAMILY,
@@ -4574,7 +4567,7 @@ pub fn caravan_menu_swap_deck_building_textures(
                         PRINT_BOUNDED,
                         &args![name, 0x104u32, PATH_FORMAT, TEXTURES_PREFIX, text],
                     );
-                    e.call(SWAP_TEXTURE_PATH, &args![name, path, 0x104u32]);
+                    { let arg0 = name; let arg1 = path; let arg2 = 0x104u32; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_7240, crate::forms::impact_records::swap_platform_language_texture_path(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2)); registers arg0, arg1, arg2) };
                     for group in [0x9acu32, 0x8ec] {
                         let tes = e.global::<u32>(TES);
                         typed_call!(
@@ -4658,7 +4651,6 @@ const CURSOR_REMOVE_NAME: u32 = 0x0107_1a78;
 /// ante info rectangle and the challenger's bet value tile name.
 const FULL_NAME: u32 = 0x0055_d520;
 const TILE_CHILD_NAMED: u32 = 0x00a0_8b20;
-const MODEL_LOAD_FILE: u32 = 0x0044_7080;
 const ANTE_INFO_RECT: u32 = 0x0107_1338;
 const NPC_BET_VALUE_NAME: u32 = 0x0107_1348;
 /// The ante menu's six captions (tile, setting).
@@ -4712,7 +4704,6 @@ const CAMERA_OBJECT_NAME: u32 = 0x0107_1308;
 const BET_TO_DECK: u32 = 0x0107_132c;
 const DECK_TO_PLAY: u32 = 0x0107_131c;
 const PLAY_TO_BET: u32 = 0x0107_1310;
-const MAKE_CAMERA: u32 = 0x007c_2180;
 
 /// `0047a520(manager, name)` with the name as a stack `NiFixedString` (made with `00438170`,
 /// released with `004381b0`).
@@ -4742,12 +4733,21 @@ fn sequence_by_name(e: &mut Engine, manager: u32, name: u32) -> u32 {
 pub fn caravan_menu_prepare_shared_3d_elements(e: &mut Engine, this: Ptr<CaravanMenu>) {
     let menu = this.addr();
     let loader = e.global::<u32>(MODEL_LOADER);
-    let table = e
-        .call(
-            MODEL_LOAD_FILE,
-            &args![loader, TABLE_MODEL_PATH, 0u32, 1u32, 0u32, 0u32, 0u32],
+    let table = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_7080,
+        crate::cell_refs::model_requests::model_loader_load_file(
+            e,
+            crate::word_as(loader),
+            crate::word_as(TABLE_MODEL_PATH),
+            crate::word_as(0u32),
+            crate::word_as(1u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32),
+            crate::word_as(0u32)
         )
-        .u32();
+    ; words loader, TABLE_MODEL_PATH, 0u32, 1u32, 0u32, 0u32, 0u32))
+    .u32();
     e.mem.set_u32(menu + TABLE_GEOMETRY, table);
     let block = engine_core::typed_call!(
         crate::crt::FAMILY,
@@ -4838,7 +4838,7 @@ pub fn caravan_menu_prepare_shared_3d_elements(e: &mut Engine, this: Ptr<Caravan
         leaf::word_at_0(e, CAMERA_POINTER)
     ) == 0
     {
-        let camera = e.call(MAKE_CAMERA, &args![menu]).u32();
+        let camera = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::interface::FAMILY, 0x007c_2180, crate::interface::character_menus::create_slot_camera(e, crate::word_as(menu)); words menu)).u32();
         typed_call!(
             scene::FAMILY,
             0x0066_b0d0,
@@ -5076,12 +5076,21 @@ pub fn caravan_menu_prepare_deck_menu(e: &mut Engine, this: Ptr<CaravanMenu>) {
         (INACTIVE_DECK_MODEL, INACTIVE_DECK_GEOMETRY),
     ] {
         let loader = e.global::<u32>(MODEL_LOADER);
-        let model = e
-            .call(
-                MODEL_LOAD_FILE,
-                &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+        let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_7080,
+            crate::cell_refs::model_requests::model_loader_load_file(
+                e,
+                crate::word_as(loader),
+                crate::word_as(path),
+                crate::word_as(0u32),
+                crate::word_as(1u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+        .u32();
         e.mem.set_u32(menu + target, model);
     }
     for model in [INACTIVE_DECK_GEOMETRY, ACTIVE_DECK_GEOMETRY] {
@@ -5389,12 +5398,21 @@ pub fn caravan_menu_prepare_ante_menu(e: &mut Engine, this: Ptr<CaravanMenu>) {
         call.extend_from_slice(words);
         e.call(PRINT_BOUNDED, &call);
         let loader = e.global::<u32>(MODEL_LOADER);
-        let model = e
-            .call(
-                MODEL_LOAD_FILE,
-                &args![loader, buffer, 0u32, 1u32, 0u32, 0u32, 0u32],
+        let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_7080,
+            crate::cell_refs::model_requests::model_loader_load_file(
+                e,
+                crate::word_as(loader),
+                crate::word_as(buffer),
+                crate::word_as(0u32),
+                crate::word_as(1u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ; words loader, buffer, 0u32, 1u32, 0u32, 0u32, 0u32))
+        .u32();
         e.mem.set_u32(target, model);
     };
     e.with_stack(0x104, |e, buffer| {

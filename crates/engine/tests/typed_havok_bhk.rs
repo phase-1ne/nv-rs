@@ -13,6 +13,8 @@
 mod buffered_writer;
 #[path = "typed_havok/can_share.rs"]
 mod can_share;
+#[path = "typed_havok/debug_world.rs"]
+mod debug_world;
 #[path = "typed_havok/members.rs"]
 mod members;
 #[path = "typed_havok/object_count.rs"]
@@ -513,8 +515,6 @@ mod actions_area {
     use engine_typed::havok::actions;
 
     const SCOPE_WORD: u32 = 0x2b4;
-    const WORLD_ADD_ACTION: u32 = 0x00c6_b3c0;
-    const WORLD_REMOVE_ACTION: u32 = 0x00c6_9580;
     const COUNT_ACTION: u32 = 0x0126_8154;
     const ACTION_CLASS_NAME_POINTER: u32 = 0x0126_8158;
     const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
@@ -630,10 +630,9 @@ mod actions_area {
             .hk()
             .inputs(&[Input::Of(&[0, 1, 2, 3])])
             .setup(|e, c| {
-                e.register(WORLD_ADD_ACTION, nothing);
                 let hk_world = e.mem.alloc(0x20);
                 let this = action_with_slots(e, 0x1111);
-                let world = e.mem.alloc(0x20);
+                let world = debug_world::with_color_array(e);
                 match c.word(0) {
                     0 => {}
                     1 => {
@@ -670,15 +669,15 @@ mod actions_area {
             .hk()
             .inputs(&[Input::Of(&[0, 1, 2])])
             .setup(|e, c| {
-                e.register(WORLD_REMOVE_ACTION, |_, _| answer(0xffff_ff01));
                 let hk_world = e.mem.alloc(0x400);
                 let this = action_with_slots(e, hk_world);
                 let block = e.mem.alloc(0x20);
                 e.mem.set_u32(this + 8, block);
+                let query_world = e.mem.alloc(0xa0);
+                debug_world::batch_queries(e, query_world);
                 match c.word(0) {
                     0 => e.mem.set_u32(hk_world + 0x350, 0),
-                    1 => e.mem.set_u32(hk_world + 0x350, 0x3333),
-                    _ => e.mem.set_u32(hk_world + 0x350, 0x4444),
+                    _ => e.mem.set_u32(hk_world + 0x350, query_world),
                 }
                 vec![this]
             })
@@ -997,14 +996,14 @@ mod actions_area {
         .hk()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
-            e.register(WORLD_ADD_ACTION, nothing);
             let hk_world = e.mem.alloc(0x20);
             let this = object(e, 0x30, &[(0x94, 0x0900_0094), (0xa0, 0x0900_00a0)], &[]);
             e.register_double(0x0900_0094, move |_, _| answer(hk_world));
             e.register(0x0900_00a0, nothing);
             let owner = object(e, 0x40, &[(0x9c, 0x0900_009c)], &[]);
             e.register_double(0x0900_009c, |_, _| answer(1));
-            let world = e.mem.alloc(0x20);
+            let world = e.mem.alloc(0xa0);
+            debug_world::batch_queries(e, world);
             match c.word(0) {
                 0 => {}
                 1 => {
@@ -1046,7 +1045,6 @@ mod actions_area {
             .setup(|e, c| {
                 crate::members::reference_calls(e);
 
-                e.register(WORLD_REMOVE_ACTION, |_, _| answer(0x102));
                 let hk_world = e.mem.alloc(0x400);
                 let this = object(e, 0x30, &[(0x94, 0x0900_0094), (0xa0, 0x0900_00a0)], &[]);
                 e.register_double(0x0900_0094, move |_, _| answer(hk_world));
@@ -1055,7 +1053,8 @@ mod actions_area {
                 let entity_b = e.mem.alloc(0x20);
                 e.mem.set_u32(hk + 0x1c, entity_b);
                 let fixed_holder = e.mem.alloc(0x40);
-                let bhk_world = object(e, 0x40, &[(0x94, 0x0900_0194)], &[]);
+                let bhk_world = object(e, 0xa0, &[(0x94, 0x0900_0194)], &[]);
+                debug_world::batch_queries(e, bhk_world);
                 e.register_double(0x0900_0194, move |_, _| answer(fixed_holder));
                 match c.word(0) {
                     0 => e.mem.set_u32(hk_world + 0x350, 0),
@@ -3171,7 +3170,6 @@ mod add_rotation_area {
     const COUNT_CLASS: u32 = 0x0126_7e60;
     const RTTI_CLASS: u32 = 0x0126_7e64;
     const COLLISION_COPY: u32 = 0x00c6_57f0;
-    const SET_WORLD_OBJECT: u32 = 0x00c6_b980;
     const MATRIX_MULTIPLY: u32 = 0x0043_f8d0;
     const MATRIX_GET_VIEWER_STRING: u32 = 0x00a5_98f0;
     const REFRESH_WORLD_DATA: u32 = 0x00a6_8bf0;
@@ -3387,7 +3385,7 @@ e.map(0x0126_7e60,4);
                 e.mem.set_u32(a[0], value);
                 answer(value)
             });
-            e.register(SET_WORLD_OBJECT, nothing);
+            e.register(0x00a2_9680, nothing);
             e.register(0x0900_008c, nothing);
             e.register(0x0900_0004, nothing);
             let held = object(e, 0x40, &[(4, 0x0900_0004)], &[]);
@@ -6132,8 +6130,6 @@ mod blend_controller_area {
         const STREAM_BEFORE_LINKS: u32 = 0x00a6_3460;
         const STREAM_READ_LINK_IDS: u32 = 0x00a6_4670;
         const MAP_LOOKUP: u32 = 0x00a5_3c30;
-        const WORLD_ADD: u32 = 0x00c6_b320;
-        const WORLD_REMOVE: u32 = 0x00c6_8d50;
         const PROCESS_ENTITY_GUARD: u32 = 0x00a2_9680;
         const REPORT_SINK: u32 = 0x0126_8360;
         const MOTOR1_CONSTRUCT: u32 = 0x00cf_4190;
@@ -6674,7 +6670,8 @@ mod blend_controller_area {
                 let this = slot_object(e, &vt);
                 let world = slot_object(e, &vt);
                 e.register(0x0900_0008, |e, a| answer(e.mem.u32(a[0] + 0x30)));
-                quiet(e, &[0x0900_0009, 0x0900_000a, WORLD_ADD]);
+                quiet(e, &[0x0900_0009, 0x0900_000a]);
+                debug_world::batch_queries(e, world);
                 let instance = e.mem.alloc(0x20);
                 if c.word(0) != 3 {
                     e.mem.set_u32(this + 8, instance);
@@ -6921,13 +6918,15 @@ mod blend_controller_area {
                 quiet(e, &[0x0900_0010]);
                 let this = slot_object(e, &[(0x94, 0x0900_000f), (0xd4, 0x0900_0010)]);
                 e.register(0x0900_000f, |e, a| answer(e.mem.u32(a[0] + 0x30)));
-                e.register(WORLD_REMOVE, |_, _| answer(1));
                 let world = e.mem.alloc(0x400);
+                let query_world = e.mem.alloc(0xa0);
+                debug_world::batch_queries(e, query_world);
                 if c.word(0) == 0 {
-                    e.mem.set_u32(world + 0x350, 0xbeef);
+                    e.mem.set_u32(world + 0x350, query_world);
                 }
                 e.mem.set_u32(this + 0x30, world);
-                e.mem.set_u32(this + 8, 0x1c1c);
+                let instance = e.mem.alloc(0x20);
+                e.mem.set_u32(this + 8, instance);
                 vec![this]
             })
             .run()

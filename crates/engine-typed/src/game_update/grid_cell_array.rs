@@ -32,13 +32,8 @@ const RECREATE_CANOPY_SHADOW_MASK_TEXTURE: u32 = 0x0118_9184;
 /// singleton at `011ca0d8` and its setter, the texture manager and its returned texture, the
 /// exterior world's move, a cell's detach and attach, the land and cell functions of the walks.
 const GRID_CELL_SOURCE_FILE_NAME: u32 = 0x0102_06c0;
-const CELL_INIT_STATICS: u32 = 0x0054_1b80;
-const CELL_STATICS_TEARDOWN: u32 = 0x0054_1c00;
 const KILL_ALL_FLAG_OWNER: u32 = 0x011c_3f2c;
 const RETURN_RENDERED_TEXTURE: u32 = 0x00b6_da10;
-const CELL_ATTACH_TO_WORLD: u32 = 0x0055_2970;
-const LAND_INIT_DISTANT_TEXTURE_BLENDING: u32 = 0x0054_00e0;
-const LAND_FUNCTION_53FA40: u32 = 0x0053_fa40;
 
 /// The grid's side, through its getter as the exe reads it.
 #[inline]
@@ -158,7 +153,7 @@ pub fn grid_cell_array_get_attached(e: &mut Engine, this: u32, x: u32, y: u32) -
 /// `GridCellArray::Init`: `GridArray::Init`, then `TESObjectCELL::InitStatics`.
 pub fn grid_cell_array_init(e: &mut Engine, this: u32) {
     typed_call!(FAMILY, 0x004b_9e70, grid_array::grid_array_init(e, this));
-    e.call(CELL_INIT_STATICS, &args![]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00541b80, crate::cell_refs::cell_state::tes_object_cell_init_statics(e); registers );
 }
 
 // Typed from 004ba600
@@ -177,7 +172,7 @@ pub fn grid_cell_array_kill_all(e: &mut Engine, this: u32) {
         crate::extra_data::followers::clearing_data(e, crate::word_as(owner))
     ) != 0
     {
-        e.call(CELL_STATICS_TEARDOWN, &args![]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00541c00, crate::cell_refs::cell_state::release_cell_statics(e); registers );
     }
 }
 
@@ -339,7 +334,14 @@ pub fn fn_004ba8d0(e: &mut Engine, this: u32) {
                         )
                     )
                     .addr();
-                    e.call(LAND_INIT_DISTANT_TEXTURE_BLENDING, &args![land]);
+                    engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0054_00e0,
+                        crate::cell_refs::world_terrain::init_distant_texture_blending(
+                            e,
+                            crate::word_as(land)
+                        )
+                    );
                 }
             }
         }
@@ -352,7 +354,7 @@ pub fn grid_cell_array_attach_to_world(e: &mut Engine, this: u32, root: u32, x: 
     let slot = grid_slot(e, this, x, y);
     let cell = cell_in(e, slot);
     if cell != 0 {
-        e.call(CELL_ATTACH_TO_WORLD, &args![cell, root]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00552970, crate::cell_refs::cell_state::tes_object_cell_attach_to_world(e, crate::word_as(cell), crate::word_as(root)); registers cell, root);
     }
 }
 
@@ -378,7 +380,15 @@ pub fn fn_004baca0(e: &mut Engine, this: u32, flag: u8) {
                 )
                 .addr();
                 if land != 0 {
-                    e.call(LAND_FUNCTION_53FA40, &args![land, u32::from(flag)]);
+                    engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0053_fa40,
+                        crate::cell_refs::world_terrain::build_border(
+                            e,
+                            crate::word_as(land),
+                            crate::word_as(u32::from(flag))
+                        )
+                    );
                 }
             }
             y += 1;

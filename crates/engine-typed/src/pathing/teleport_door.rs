@@ -84,11 +84,8 @@ const ARRAY_RELEASE: u32 = 0x0084_54f0;
 const POOL_CONSTRUCT: u32 = 0x00aa_5410;
 const MEMORY_MANAGER: u32 = 0x0040_1020;
 const THREAD_SCRAP_HEAP: u32 = 0x00aa_42e0;
-const HASH_SLOT: u32 = 0x0099_6840;
 const TABLE_DTOR: u32 = 0x0048_3710;
-const MAP_DATA: u32 = 0x0058_6400;
 const CURRENT_THREAD: u32 = 0x0040_fc90;
-const LOCATION_POINT: u32 = 0x005c_3420;
 const FORM_FLAG_800: u32 = 0x0044_0da0;
 const WORD_AT_8: u32 = 0x0044_ddc0;
 const ARRAY_ELEMENT: u32 = 0x0087_7a30;
@@ -409,12 +406,16 @@ pub fn node_array_set_size(e: &mut Engine, this: Ptr, size: u32, shrink: bool) {
 /// from the pool gets the key and cost, goes to the front of the chain, and 0 is answered. The
 /// node goes to `*node` in cases 0 and 1.
 pub fn find_or_make_node(e: &mut Engine, this: Ptr, key: u32, cost: f32, out: Ptr) -> u32 {
-    let index = e
-        .call(
-            HASH_SLOT,
-            &args![this.addr() + TeleportDoorSearch::hash.off, key],
+    let index = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::ai::FAMILY,
+        0x0099_6840,
+        crate::ai::combat_coordination::clear_plan_hash(
+            e,
+            crate::word_as(this.addr() + TeleportDoorSearch::hash.off),
+            crate::word_as(key)
         )
-        .u32();
+    ))
+    .u32();
     let slot = this
         .addr()
         .wrapping_add(index.wrapping_mul(4))
@@ -664,7 +665,12 @@ pub fn is_goal_node(e: &mut Engine, this: Ptr, node: u32) -> bool {
     if e.get(search, TeleportDoorSearch::mode) == 3 {
         let worldspace = e.get(node, DoorNode::worldspace);
         let map_data = if worldspace != 0 {
-            e.call(MAP_DATA, &args![worldspace]).u32()
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0058_6400,
+                crate::cell_refs::world_terrain::get_world_map_data(e, crate::word_as(worldspace))
+            ))
+            .u32()
         } else {
             0
         };
@@ -884,14 +890,30 @@ pub fn build_node_path(
     }
     e.set(search, TeleportDoorSearch::actor, actor);
     e.with_stack(0x18, |e, frame| {
-        let start_point = e.call(LOCATION_POINT, &args![start, frame.addr()]).u32();
+        let start_point = typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                crate::word_as(start),
+                frame.cast()
+            )
+        )
+        .addr();
         for i in 0..3 {
             let value = e.mem.u32(start_point + 4 * i);
             e.mem.set_u32(path.addr() + 0x20 + 4 * i, value);
         }
-        let goal_point = e
-            .call(LOCATION_POINT, &args![goal, frame.addr() + 0xc])
-            .u32();
+        let goal_point = typed_call!(
+            crate::scripts::FAMILY,
+            0x005c_3420,
+            crate::scripts::quest_commands::copy_position_words(
+                e,
+                crate::word_as(goal),
+                Ptr::new(frame.addr() + 0xc)
+            )
+        )
+        .addr();
         for i in 0..3 {
             let value = e.mem.u32(goal_point + 4 * i);
             e.mem.set_u32(path.addr() + 0x2c + 4 * i, value);
@@ -1046,15 +1068,16 @@ pub fn get_node_connections(e: &mut Engine, this: Ptr, node: u32, neighbours: Pt
                 )
                 .addr()
             } else {
-                let start = e
-                    .call(
-                        LOCATION_POINT,
-                        &args![
-                            this.addr() + TeleportDoorSearch::start_location.off,
-                            local(0x70)
-                        ],
+                let start = typed_call!(
+                    crate::scripts::FAMILY,
+                    0x005c_3420,
+                    crate::scripts::quest_commands::copy_position_words(
+                        e,
+                        Ptr::new(this.addr() + TeleportDoorSearch::start_location.off),
+                        Ptr::new(local(0x70))
                     )
-                    .u32();
+                )
+                .addr();
                 typed_call!(
                     FAMILY,
                     0x0043_9ef0,

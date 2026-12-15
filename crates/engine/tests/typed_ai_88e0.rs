@@ -394,6 +394,7 @@ fn bounce() {
             e.mem.set_u32(0x7e00, this);
             vec![this]
         })
+        .goes_by_address(&[0x004b_5260, 0x0052_5340])
         .goes_by_address(&[0x00c6_a0b0, 0x00c6_a350, 0x00c6_a3d0])
         .run()
         .assert_same();
@@ -676,6 +677,8 @@ fn scene(e: &mut Engine) -> Scene {
 const RAY_SET_END: u32 = 0x007f_68a0;
 
 const CUT_TYPED: &[u32] = &[
+    0x00c8_ef80,
+    0x00c8_dac0,
     RAY_SET_END,
     0x0040_3e20,
     0x0041_81e0,
@@ -779,6 +782,7 @@ fn cut_limb_paths() {
             0x00c6_a3d0,
         ])
         .goes_by_address(&[0x0043_9f50])
+        .goes_by_address(&[0x0052_4ac0])
         .run()
         .assert_same();
 }
@@ -819,6 +823,7 @@ fn cut_limb_cuts() {
         })
         .goes_by_address(&[0x0043_fa80, 0x004a_3f70, 0x0055_3fc0])
         .goes_by_address(&[0x004b_5820, 0x00cb_2fc0, 0x0052_4c40])
+        .goes_by_address(&[0x004b_5260, 0x0052_4ac0])
         .goes_by_address(&[0x00c6_9f50, 0x00c6_a350])
         .goes_by_address(&[0x0043_9f50, 0x00cb_dcb0])
         .run()

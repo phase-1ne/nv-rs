@@ -768,6 +768,7 @@ fn bounce_grenade() {
             e.mem.set_u32(this + 0x88, impact);
             vec![this]
         })
+        .goes_by_address(&[0x0052_5340])
         .goes_by_address(&[0x00c6_9f50])
         .goes_by_address(&[0x0043_9f50])
         .run()
@@ -997,6 +998,7 @@ fn ray_test() {
             vec![this]
         })
         .goes_by_address(&[0x004a_3f70])
+        .goes_by_address(&[0x0052_4ac0])
         .goes_by_address(&[0x0043_9f50])
         .run()
         .assert_same();

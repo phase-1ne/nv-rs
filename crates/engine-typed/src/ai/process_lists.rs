@@ -94,11 +94,9 @@ const SLOT_350_TASK: u32 = 0x0096_cf60;
 /// (`00552470`), the dialogue with the player (`00933840`); the fade-in skip
 /// (`HighProcess::SkipFadeIn`, `008ff030`).
 const RAGDOLL_CONTROLLER: u32 = 0xac;
-const NODE_TEST: u32 = 0x0055_2470;
 /// The player's followers: the float the kept ones get (`01084838`).
 const FOLLOWER_DELAY: u32 = 0x0108_4838;
 const MILLISECONDS_PER_SECOND: u32 = 0x0101_7b70;
-const PROCESS_MOVE: u32 = 0x008e_51b0;
 /// The detection pass: the spread's upper end (5.0, a float), the call for an empty level or the
 /// first index (`008c8bb0`), `TESObjectREFR::GetDistanceFromReference` (`005723b0`), the test
 /// before a check (`00437bd0`), the fader manager and its alpha (`FaderManager::GetFaderAlpha`,
@@ -560,15 +558,17 @@ pub fn ragdoll_pass(e: &mut Engine, this: Ptr) {
                     )
                 ) != 0);
             let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
-            let handled = node != 0 && ragdoll_ok && {
-                let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
-                !e.call(NODE_TEST, &args![node]).bool()
+            let handled = node != 0
+                && ragdoll_ok
+                && {
+                    let node = e.vcall(actor, SLOT_GET_NODE, &[]).u32();
+                    !engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00552470, crate::cell_refs::cell_state::has_cell_world_flag(e, crate::word_as(node)); registers node).bool()
                     && !typed_call!(
                         FAMILY,
                         0x0093_3840,
                         mobile_object::in_dialogue_with_player(e, Ptr::new(actor))
                     )
-            };
+                };
             if handled {
                 typed_call!(
                     FAMILY,
@@ -759,7 +759,15 @@ pub fn movement_pass(e: &mut Engine, _this: Ptr, time: f32, flag: u8, level: u32
                 }
                 if level == 0 {
                     let process = e.mem.u32(object.wrapping_add(0x68));
-                    e.call(PROCESS_MOVE, &args![process, object]);
+                    typed_call!(
+                        FAMILY,
+                        0x008e_51b0,
+                        super::active_process::check_for_closed_door(
+                            e,
+                            Ptr::new(process),
+                            Ptr::new(object)
+                        )
+                    );
                 }
             } else if mobile_object::slot_224(e, object) {
                 // Slot 0x224 in place for its known bodies (`008d0360`, `005725b0`), as `Move` does.
@@ -1766,7 +1774,6 @@ pub fn player_flag(e: &mut Engine, this: Ptr) -> u8 {
 /// list members, the task manager, the lock, the lip manager and the movement semaphore.
 const PROCESS_ARRAY_CONSTRUCT: u32 = 0x0096_a850;
 const ARRAY_ADD_ACTOR: u32 = 0x0096_a970;
-const TASK_MANAGER_CONSTRUCT: u32 = 0x008c_9330;
 const QUERY_PERFORMANCE_FREQUENCY: u32 = 0x00fd_f0a4;
 const PERFORMANCE_FREQUENCY: u32 = 0x011e_0e20;
 /// `ProcessLists` members by offset (Xbox PDB names in the translation's layout).
@@ -1811,7 +1818,7 @@ const GLOBAL_CRIME_LIST_ARRAY: u32 = 0x44;
 /// The temporary actor the change list works on (`011e0e38`).
 const TEMP_CHANGE_ACTOR: u32 = 0x011e_0e38;
 
-fn list_is_empty(e: &mut Engine, list: u32) -> bool {
+pub(super) fn list_is_empty(e: &mut Engine, list: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list))
 }
 fn node_value(e: &mut Engine, node: u32) -> u32 {
@@ -1903,10 +1910,7 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
             super::playercharacter_p4::fn_0096a2d0(e, crate::word_as(base.wrapping_add(list)))
         );
     }
-    e.call(
-        TASK_MANAGER_CONSTRUCT,
-        &args![base.wrapping_add(TASK_MANAGER_AI)],
-    );
+    engine_core::typed_call!(crate::ai::FAMILY, 0x008c_9330, crate::ai::combat_coordination::ai_task_manager_constructor(e, crate::word_as(base.wrapping_add(TASK_MANAGER_AI))); registers base.wrapping_add(TASK_MANAGER_AI));
     for list in [UNNAMED_LIST_102E4, ACTORS_CLOSE_TO_PLAYER_LOCK, LOCK_OFFSET] {
         typed_call!(
             FAMILY,
@@ -3092,7 +3096,7 @@ pub fn crime_matches(
             && (value == -1
                 || typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, crime)) as i32
                     == value)
-            && (extra == 0 || e.call(0x009e_b9a0, &args![crime, extra]).bool())
+            && (extra == 0 || engine_core::typed_call!(crate::ai::FAMILY, 0x009e_b9a0, crate::ai::combat_coordination::crime_knows_actor(e, crate::word_as(crime), crate::word_as(extra)); registers crime, extra).bool())
         {
             return true;
         }
@@ -3211,8 +3215,6 @@ pub fn remove_actor_crimes(e: &mut Engine, this: Ptr, actor: u32) {
 /// (`009344a0`).
 const ALARM_DISTANCE_SETTING: u32 = 0x011c_dbec;
 const LIST_SORT: u32 = 0x0083_fd60;
-const IS_CRIME_IN_LIST: u32 = 0x009e_c810;
-const REMOVE_CRIME: u32 = 0x009e_c850;
 
 /// Whether `actor` is within the alarm distance of `reference`: `005723b0` (the distance
 /// between two references) is not above the integer setting.
@@ -3414,7 +3416,7 @@ pub fn send_actors_yell_alarm(e: &mut Engine, this: Ptr, reference: u32, nodes: 
         {
             alarm = package;
         }
-        if alarm != 0 && e.call(IS_CRIME_IN_LIST, &args![alarm, reference]).bool() {
+        if alarm != 0 && engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c810, crate::ai::combat_coordination::alarm_package_is_crime_in_list(e, crate::word_as(alarm), crate::word_as(reference)); registers alarm, reference).bool() {
             continue;
         }
         let direct = hears_directly(e, false, cell, space, target_cell, target_space);
@@ -3540,12 +3542,12 @@ pub fn get_actors_process_crime_alarm(e: &mut Engine, this: Ptr, crime: u32, rem
         {
             alarm = package;
         }
-        if alarm != 0 && e.call(IS_CRIME_IN_LIST, &args![alarm, crime]).bool() {
+        if alarm != 0 && engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c810, crate::ai::combat_coordination::alarm_package_is_crime_in_list(e, crate::word_as(alarm), crate::word_as(crime)); registers alarm, crime).bool() {
             if list == 0 {
                 list = new_list(e);
             }
             if remove != 0 {
-                e.call(REMOVE_CRIME, &args![alarm, crime, actor]);
+                engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c850, crate::ai::combat_coordination::alarm_package_remove_crime(e, crate::word_as(alarm), crate::word_as(crime), crate::word_as(actor)); registers alarm, crime, actor);
             } else {
                 list_push_value(e, list, actor);
             }
@@ -4062,7 +4064,19 @@ pub fn owner_actor_of(e: &mut Engine, this: Ptr, reference: u32) -> u32 {
         if object != 0 && is_actor(e, object) {
             actor = object;
         }
-        if actor != 0 && e.call(0x0057_85e0, &args![reference, actor, 1u32]).bool() {
+        if actor != 0
+            && engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0057_85e0,
+                crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                    e,
+                    crate::word_as(reference),
+                    crate::word_as(actor),
+                    crate::word_as(1u32)
+                )
+            ))
+            .bool()
+        {
             let form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
             let base = typed_call!(
                 crate::extra_data::FAMILY,
@@ -5107,7 +5121,17 @@ fn furniture_allowed(e: &mut Engine, furniture: u32, actor: u32) -> bool {
         0x0056_7790,
         crate::cell_refs::refr_ownership::owner(e, crate::word_as(furniture))
     ) == 0
-        || e.call(0x0057_85e0, &args![furniture, actor, 1u32]).bool()
+        || engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_85e0,
+            crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                e,
+                crate::word_as(furniture),
+                crate::word_as(actor),
+                crate::word_as(1u32)
+            )
+        ))
+        .bool()
 }
 
 // Typed from 00972d30
@@ -6226,11 +6250,6 @@ pub fn fn_00974e90(e: &mut Engine, this: Ptr, kind: u32, test: u32) -> bool {
 
 const BUFFER_START_VARIABLE_SIZED_VALUE: u32 = 0x0086_5f20;
 const BUFFER_LOAD_VARIABLE_SIZED_VALUE: u32 = 0x0086_4a60;
-/// Crime save, load, constructor and the load's second pass.
-const CRIME_SAVE_GAME: u32 = 0x009e_bfe0;
-const CRIME_LOAD_GAME: u32 = 0x009e_c1a0;
-const CRIME_LOAD_FIXUP: u32 = 0x009e_c400;
-const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 
 // Typed from 00974fc0
 pub fn processlists_stop_all_actors_in_dialog(e: &mut Engine, this: Ptr) {
@@ -6425,7 +6444,7 @@ pub fn fn_00975320(e: &mut Engine, this: Ptr, reference: u32) {
                 }
                 removed = true;
             } else if is_actor(e, reference) {
-                e.call(0x009e_ba00, &args![item, reference]);
+                engine_core::typed_call!(crate::ai::FAMILY, 0x009e_ba00, crate::ai::combat_coordination::forget_crime_actor(e, crate::word_as(item), crate::word_as(reference)); registers item, reference);
             }
             if !removed {
                 previous = node;
@@ -6448,7 +6467,7 @@ pub fn fn_00975450(e: &mut Engine, this: Ptr) -> u16 {
         let mut node = list;
         while node != 0 && !list_is_empty(e, node) {
             let item = node_value(e, node);
-            size = size.wrapping_add(e.call(0x009e_bb80, &args![item]).u16());
+            size = size.wrapping_add(engine_core::typed_call!(crate::ai::FAMILY, 0x009e_bb80, crate::ai::combat_coordination::crime_save_size(e, crate::word_as(item)); registers item).u16());
             node = node_next(e, node);
         }
     }
@@ -6494,7 +6513,7 @@ pub fn processlists_save_game(e: &mut Engine, this: Ptr) {
             );
             while node != 0 && !list_is_empty(e, node) {
                 let item = node_value(e, node);
-                e.call(0x009e_bca0, &args![item]);
+                engine_core::typed_call!(crate::ai::FAMILY, 0x009e_bca0, crate::ai::combat_coordination::save_crime(e, crate::word_as(item)); registers item);
                 count = count.wrapping_add(1);
                 node = node_next(e, node);
             }
@@ -6606,7 +6625,7 @@ pub fn processlists_save_game_ov2(e: &mut Engine, this: Ptr, buffer: u32) {
         while node != 0 {
             let crime = node_value(e, node);
             if crime != 0 {
-                e.call(CRIME_SAVE_GAME, &args![crime, buffer]);
+                engine_core::typed_call!(crate::ai::FAMILY, 0x009e_bfe0, crate::ai::combat_coordination::crime_save_game(e, crate::word_as(crime), crate::word_as(buffer)); registers crime, buffer);
                 count = count.wrapping_add(1);
             }
             node = node_next(e, node);
@@ -6711,7 +6730,7 @@ pub fn processlists_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
                 )
                 .addr()
             };
-            e.call(CRIME_LOAD_GAME, &args![crime, buffer]);
+            engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c1a0, crate::ai::combat_coordination::crime_load_game(e, crate::word_as(crime), crate::word_as(buffer)); registers crime, buffer);
             let list = e.mem.u32(slot);
             list_push_value(e, list, crime);
         }
@@ -6729,7 +6748,7 @@ pub fn fn_00975af0(e: &mut Engine, this: Ptr, buffer: u32) {
         while node != 0 {
             let crime = node_value(e, node);
             if crime != 0 {
-                e.call(CRIME_LOAD_FIXUP, &args![crime, buffer]);
+                engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c400, crate::ai::combat_coordination::resolve_crime_references(e, crate::word_as(crime), crate::word_as(buffer)); registers crime, buffer);
             }
             node = node_next(e, node);
         }
@@ -6913,7 +6932,16 @@ pub fn processlists_update_3d_after_resting(e: &mut Engine, this: Ptr) {
                         0x008d_6f30,
                         crate::ai_queries::queries::word_at_40(e, crate::word_as(actor))
                     );
-                    e.call(CELL_ADD_REFERENCE, &args![cell, actor, 0u32]);
+                    engine_core::typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0054_8230,
+                        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+                            e,
+                            crate::word_as(cell),
+                            crate::word_as(actor),
+                            crate::word_as(0u32)
+                        )
+                    );
                     index = 0;
                 }
             }
@@ -7669,7 +7697,17 @@ pub fn fn_00977cb0(e: &mut Engine, this: Ptr, kind: u32, owned: u32, force: u8) 
                         if kind == 7 || kind == 5 {
                             let owner_timer = e.mem.f32(this.addr().wrapping_add(0x158));
                             if owned != 0
-                                && e.call(0x0057_85e0, &args![owned, candidate, 1u32]).bool()
+                                && engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                                    crate::cell_refs::FAMILY,
+                                    0x0057_85e0,
+                                    crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                                        e,
+                                        crate::word_as(owned),
+                                        crate::word_as(candidate),
+                                        crate::word_as(1u32)
+                                    )
+                                ))
+                                .bool()
                                 && (owner_timer.is_nan() || owner_timer <= 0.0)
                             {
                                 let address = typed_call!(

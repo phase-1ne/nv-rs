@@ -18,7 +18,15 @@ pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unlo
         if new_node == 0 {
             let loader = model_loader(e);
             e.call(CANCEL_REFERENCE, &args![loader, me]);
-            e.call(0x0057_9ac0, &args![me, 0u32]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0057_9ac0,
+                crate::cell_refs::scene_effects::play_door_sound(
+                    e,
+                    crate::word_as(me),
+                    crate::word_as(0u32)
+                )
+            );
         }
         return;
     }
@@ -126,7 +134,7 @@ pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unlo
             if health != e.global::<f64>(0x0101_2060) {
                 if get_3d(e, me) != 0 && new_node == 0 {
                     let base = base_form(e, me);
-                    let destruction = e.call(0x0047_5400, &args![base]).u32();
+                    let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
                     typed_call!(
                         crate::forms::FAMILY,
                         0x0047_78a0,
@@ -138,7 +146,7 @@ pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unlo
                 } else if new_node != 0 && get_3d(e, me) == 0 {
                     let first = base_form(e, me);
                     let second = base_form(e, me);
-                    let destruction = e.call(0x0047_5400, &args![second]).u32();
+                    let destruction = { let arg0 = second; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
                     engine_core::typed_call!(crate::forms::FAMILY, 0x0047_7780, crate::forms::record_streams::bgs_destructible_object_form_preload_replacement_models(e, crate::word_as(destruction), crate::word_as(first)));
                 }
             }
@@ -320,7 +328,15 @@ pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unlo
             }
         }
         if new_node == 0 {
-            e.call(0x0057_9ac0, &args![me, 0u32]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0057_9ac0,
+                crate::cell_refs::scene_effects::play_door_sound(
+                    e,
+                    crate::word_as(me),
+                    crate::word_as(0u32)
+                )
+            );
         }
         typed_call!(super::FAMILY, 0x0057_0f70, fn_00570f70(e, this, new_node));
         if new_node != 0 && parent != 0 {
@@ -352,7 +368,15 @@ pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unlo
                 )
             );
             e.vcall(parent, 0xdc, &args![new_node, 1u32]);
-            e.call(0x00c6_bd00, &args![new_node, 1u32]);
+            typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_bd00,
+                crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(
+                    e,
+                    Ptr::new(new_node),
+                    1
+                )
+            );
             typed_call!(
                 crate::scene::FAMILY,
                 0x00a5_a040,
@@ -511,7 +535,11 @@ fn unload_old_3d(e: &mut Engine, f: &Frame, me: u32, actor: u32, old: u32) {
     if typed_call!(super::FAMILY, 0x0057_0ea0, fn_00570ea0(e, Ptr::new(node))) {
         let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, old));
         let name = e.vcall(node, 0xc, &args![]).u32();
-        e.call(0x0057_8250, &args![name]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8250,
+            crate::cell_refs::scene_effects::visit_valid_nodes(e, crate::word_as(name))
+        ));
     }
     e.call(0x0056_8480, &args![me]);
     e.call(0x009c_9e90, &args![0x011f_2250u32, me]);
@@ -665,7 +693,14 @@ fn unload_old_3d(e: &mut Engine, f: &Frame, me: u32, actor: u32, old: u32) {
     );
     if has_addon_flags {
         let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, old));
-        e.call(0x0057_8300, &args![node]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8300,
+            crate::cell_refs::scene_effects::tes_object_refr_remove_addon_nodes(
+                e,
+                crate::word_as(node)
+            )
+        ));
     }
     if actor != 0 {
         let controller = typed_call!(
@@ -857,7 +892,14 @@ pub fn fn_00570f70(e: &mut Engine, this: Ptr, node: u32) {
 // Typed from 00571080
 pub fn tes_object_refr_set_3d_very_simple(e: &mut Engine, this: Ptr, node: u32) {
     if node != 0 {
-        e.call(0x0057_c180, &args![this]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_c180,
+            crate::cell_refs::scene_effects::tes_object_refr_create_loaded_data(
+                e,
+                crate::word_as(this)
+            )
+        );
         // The seam at this call (`0x00571090`, ADR-0016): the script extender's OnRefSet3D.
         e.site(0x0057_1090, &[this.addr()]);
         // TESObjectREFR::pLoadedData (Xbox PDB) +0x64
@@ -874,7 +916,11 @@ pub fn tes_object_refr_set_3d_very_simple(e: &mut Engine, this: Ptr, node: u32) 
     } else {
         // The seam at this call (`0x005710AC`, ADR-0016): the script extender's OnRefUnset3D.
         e.site(0x0057_10ac, &[this.addr()]);
-        e.call(0x0057_c300, &args![this]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_c300,
+            crate::cell_refs::scene_effects::delete_loaded_data(e, crate::word_as(this))
+        );
     }
 }
 
@@ -896,7 +942,7 @@ pub fn fn_005710c0(e: &mut Engine, this: Ptr) -> bool {
     match form_type(e, base) {
         0x2a => {
             if biped != 0 {
-                e.call(0x0060_5d70, &args![base, me]);
+                engine_core::typed_call!(crate::forms::FAMILY, 0x0060_5d70, crate::forms::actor_inventory::tesnpc_replace_ref_model(e, crate::word_as(base), crate::word_as(me)); registers base, me);
             }
             done = true;
         }
@@ -980,12 +1026,21 @@ fn attach_creature_models(e: &mut Engine, me: u32, base: u32, node: u32) {
                 )
             );
             let loader = model_loader(e);
-            let model = e
-                .call(
-                    0x0044_7080,
-                    &args![loader, buffer, 3u32, 1u32, 0u32, 0u32, 0u32],
+            let model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0044_7080,
+                crate::cell_refs::model_requests::model_loader_load_file(
+                    e,
+                    crate::word_as(loader),
+                    crate::word_as(buffer),
+                    crate::word_as(3u32),
+                    crate::word_as(1u32),
+                    crate::word_as(0u32),
+                    crate::word_as(0u32),
+                    crate::word_as(0u32)
                 )
-                .u32();
+            ; words loader, buffer, 3u32, 1u32, 0u32, 0u32, 0u32))
+            .u32();
             if model != 0 {
                 let cloning = f.at(-0x180);
                 let scale = e.call(GET_SCALE, &args![me]).f32();
@@ -1008,7 +1063,7 @@ fn attach_creature_models(e: &mut Engine, me: u32, base: u32, node: u32) {
                         engine_core::Ptr::new(0)
                     )
                 );
-                let cloned = if e.call(0x004b_5bf0, &args![model]).bool() {
+                let cloned = if { let arg0 = model; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5bf0, crate::forms::impact_records::has_morpher_controller(e, crate::word_as(arg0)); registers arg0) }.bool() {
                     let tes = e.global::<u32>(GLOBAL_TES);
                     let copy = typed_call!(
                         crate::cell_refs::FAMILY,
@@ -1209,11 +1264,19 @@ pub fn tes_object_refr_get_tes_model(e: &mut Engine, this: Ptr) -> u32 {
                     0x0042_e560,
                     crate::extra_data::more_setters::weapon_mod_flags(e, crate::word_as(extra))
                 );
-                model = e
-                    .call(0x0052_2df0, &args![weapon, u32::from(flags), 0u32])
-                    .u32();
+                model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                    crate::forms::FAMILY,
+                    0x0052_2df0,
+                    crate::forms::impact_records::select_model_for_mods(
+                        e,
+                        crate::word_as(weapon),
+                        crate::word_as(u32::from(flags)),
+                        crate::word_as(0u32)
+                    )
+                ; words weapon, u32::from(flags), 0u32))
+                .u32();
             } else {
-                model = e.call(0x0052_2d80, &args![weapon]).u32();
+                model = { let arg0 = weapon; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_2d80, crate::forms::impact_records::world_model_path(e, crate::word_as(arg0)); registers arg0) }.u32();
             }
         } else {
             let base = base_form(e, me);

@@ -589,6 +589,7 @@ const CALLEES: &[u32] = &[
     0x00ad_8930,
     0x00ad_8b30,
     0x00ad_8ce0,
+    0x00ad_8da0,
     0x00af_fd10,
     0x00b0_0260,
     0x00b5_7e30,
@@ -1154,8 +1155,8 @@ fn interface_hide_menus_diff() {
         0x0070_3610,
         interface::interface_cpp::interface_hide_menus()
     ))
-    .in_arena_and(&[], CALLEES, &[], &[0, 1, 2], put_open_menu)
-    .goes_by_address(&[0x004a_4040])
+    .in_arena_and(&[], CALLEES, &[0x0070_7af0], &[0, 1, 2], put_open_menu)
+    .goes_by_address(&[0x004a_4040, 0x0047_0470, 0x008d_8520])
     .run()
     .assert_same();
 }
@@ -1719,6 +1720,14 @@ fn fn_00704bc0_diff() {
         interface::interface_cpp::fn_00704bc0()
     ))
     .in_arena(&[], CALLEES, &[])
+    .goes_by_address(&[
+        0x0040_37b0,
+        0x004b_e2d0,
+        0x0040_37d0,
+        0x004b_ddd0,
+        0x004b_c550,
+        0x0093_abe0,
+    ])
     .run()
     .assert_same();
 }
@@ -1774,6 +1783,7 @@ fn interface_create_container_menu_diff() {
         .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
         // `TESObjectREFR::GetOwner`, the cell references' (their test runs it).
         .goes_by_address(&[0x0056_7790])
+        .goes_by_address(&[0x0057_85e0])
         .run()
         .assert_same();
 }
@@ -1785,6 +1795,7 @@ fn fn_00704f50_diff() {
         interface::interface_cpp::fn_00704f50()
     ))
     .in_arena(&[], CALLEES, &[])
+    .goes_by_address(&[0x0047_0470, 0x008d_8520])
     .run()
     .assert_same();
 }
@@ -2022,7 +2033,13 @@ fn interface_create_race_sex_menu_diff() {
         0x0070_5870,
         interface::interface_cpp::interface_create_race_sex_menu(u32)
     ))
-    .in_arena(&[Arg::Word], CALLEES, &[0x0070_5100])
+    .in_arena_of_translations(&[Arg::Word], CALLEES, &[0x0070_5100])
+    .goes_by_address(&[0x0070_5100, 0x0076_3ff0, 0x007a_c730])
+    .setup(|e, case| {
+        arena::world(e, case.word(0), CALLEES, &[]);
+        e.register_double(0x007a_c730, |_, _| Ret::default());
+        args![[arena::object(5), 0, 1, 0x3eb, 0x7fff][case.word(1) as usize]].to_vec()
+    })
     .run()
     .assert_same();
 }
@@ -2177,6 +2194,7 @@ fn fn_00709c20_diff() {
         0x0070_9c20,
         interface::interface_cpp_p3::fn_00709c20(u32)
     ))
+    .goes_by_address(&[0x0044_7080])
     .in_arena(&[Arg::Word], CALLEES, &[])
     .run()
     .assert_same();
@@ -2685,9 +2703,23 @@ fn interface_finish_load_game_diff() {
         0x0070_6a90,
         interface::interface_cpp_p2::interface_finish_load_game()
     ))
-    .in_arena(&[], CALLEES, &[0x0070_6ac0])
-    .goes_by_address(&[0x0040_37d0])
+    .in_arena_of_translations(&[], CALLEES, &[0x0070_6ac0])
+    .goes_by_address(&[
+        0x0040_37d0,
+        0x007d_d710,
+        0x007d_f4e0,
+        0x007d_f5d0,
+        0x0079_f640,
+        0x0070_6ac0,
+        0x007a_1490,
+        0x007e_5890,
+    ])
     .goes_by_address(&[0x0057_5d70])
+    .setup(|e, case| {
+        arena::world(e, case.word(0), CALLEES, &[]);
+        e.register_double(0x007e_5890, |_, _| Ret::default());
+        Vec::new()
+    })
     .run()
     .assert_same();
 }
@@ -3114,7 +3146,7 @@ fn interface_load_model_file_diff() {
     Diff::new(engine_core::entry!(0x0070_7660, interface::interface_cpp_p2::interface_load_model_file(u32, u32) -> u32))
         .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
         .goes_by_address(NATIVES_BY_ADDRESS)
-        .goes_by_address(&[0x0043_cfd0])
+        .goes_by_address(&[0x0043_cfd0, 0x0044_7080])
         .goes_by_address(&[0x0043_d090])
         .run()
         .assert_same();
@@ -3145,6 +3177,7 @@ fn interface_copy_or_deep_copy_node_diff() {
         .in_arena(&[Arg::Word], CALLEES, &[])
         .goes_by_address(&[0x0045_7ba0])
         .goes_by_address(&[0x004a_d050, 0x004a_d270])
+        .goes_by_address(&[0x004b_5bf0])
         .run()
         .assert_same();
 }
@@ -3532,7 +3565,8 @@ fn fn_00709ae0_diff() {
         0x0070_9ae0,
         interface::interface_cpp_p2::fn_00709ae0()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena_of_translations(&[], CALLEES, &[])
+    .goes_by_address(&[0x007e_47a0])
     .run()
     .assert_same();
 }
@@ -3558,7 +3592,8 @@ fn fn_00709b00_diff() {
         0x0070_9b00,
         interface::interface_cpp_p2::fn_00709b00()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena_of_translations(&[], CALLEES, &[])
+    .goes_by_address(&[0x007c_19c0])
     .run()
     .assert_same();
 }
@@ -6188,6 +6223,30 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
         "ai/actor_p3.rs",
         "let function = e.mem.u32(vtable.wrapping_add(0x28));",
     ),
+    (
+        "ai/active_process.rs",
+        "let aggression_slot = e.mem.u32(owner_vtable + 8);",
+    ),
+    (
+        "ai/active_process.rs",
+        "let confidence_slot = e.mem.u32(owner_vtable + 0xc);",
+    ),
+    (
+        "ai/active_process.rs",
+        "let value_slot = e.mem.u32(owner_vtable + 8);",
+    ),
+    (
+        "havok/object_patches.rs",
+        "let find_class = e.mem.u32(world_vtable + 0x24);",
+    ),
+    (
+        "havok/object_patches.rs",
+        "let class_of_object = e.mem.u32(instance_vtable + 0x10);",
+    ),
+    (
+        "havok/object_patches.rs",
+        "let lookup = e.mem.u32(name_vtable + 0x10);",
+    ),
 ];
 
 /// The scan of the typed sources for [`bodies_answered_in_place`].
@@ -7154,7 +7213,7 @@ fn bare_code(s: &str) -> String {
 
 /// A family's sources as [`body_calls_site`] reads them, scanned once for all its seams: the
 /// texts, their `u32` constants (name and value as [`bare_code`] reads them) and their functions
-/// that call `e.site` (name and [`bare_code`] text).
+/// (name and [`bare_code`] text).
 struct SiteScan {
     sources: Vec<String>,
     consts: Vec<(String, String)>,
@@ -7192,9 +7251,7 @@ impl SiteScan {
                     .position(|l| *l == close)
                     .map_or(lines.len(), |n| i + n);
                 let helper = bare_code(&lines[i..end].join("\n"));
-                if helper.contains(".site(") {
-                    helpers.push((name.to_string(), helper));
-                }
+                helpers.push((name.to_string(), helper));
             }
         }
         SiteScan {
@@ -7209,8 +7266,9 @@ impl SiteScan {
 /// `e.site` at `seam`, or marks its call there as the caller of a hooked function
 /// (`e.mark_caller(hook, seam)`, a seam around a call) with the hook the seam's translation marks
 /// it with ([`translation_marks`]): with the address or a constant holding it, or through a
-/// function of the family's sources that calls `e.site` and is given the address or holds it.
-/// Comments don't count: the text read is each line's code up to its `//`.
+/// function of the family's sources that calls `e.site` and is given the address or holds it, or
+/// through a table of the family's sources with a row `site: <seam>,` that the code reads as
+/// `e.site(spec.site, ..)`. Comments don't count: the text read is each line's code up to its `//`.
 fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
     let mut names = vec![
         format!("0x{:04x}_{:04x}", seam >> 16, seam & 0xffff),
@@ -7221,9 +7279,15 @@ fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
             names.push(name.clone());
         }
     }
+    let in_table = |n: &String| {
+        scan.sources
+            .iter()
+            .any(|source| bare_code(source).contains(&format!("site:{n},")))
+    };
     let calls_site = |text: &str| {
         names.iter().any(|n| {
             text.contains(&format!(".site({n},"))
+                || (text.contains(".site(spec.site,") && in_table(n))
                 || text.contains(&format!(".site({n})"))
                 || text.split(".mark_caller(").skip(1).any(|call| {
                     call.split(')')
@@ -7247,14 +7311,29 @@ fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
     }) else {
         return false;
     };
-    calls_site(&body)
-        || scan.helpers.iter().any(|(name, helper)| {
-            body.contains(&format!("{name}("))
-                && (calls_site(helper)
-                    || names
-                        .iter()
-                        .any(|n| body.contains(&format!("{name}(e,{n}"))))
-        })
+    let mut pending = vec![body.as_str()];
+    let mut visited = std::collections::HashSet::new();
+    while let Some(body) = pending.pop() {
+        if calls_site(body) {
+            return true;
+        }
+        for (index, (name, helper)) in scan.helpers.iter().enumerate() {
+            if !body.contains(&format!("{name}(")) {
+                continue;
+            }
+            if helper.contains(".site(")
+                && names
+                    .iter()
+                    .any(|n| body.contains(&format!("{name}(e,{n}")))
+            {
+                return true;
+            }
+            if visited.insert(index) {
+                pending.push(helper);
+            }
+        }
+    }
+    false
 }
 
 /// A seam (`extend.rs`'s SITES and the game patches' rows: an instruction inside a translated
@@ -7293,6 +7372,11 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005b3a8d, "scripts"),
         (0x0072fe3e, "interface"),
         (0x0072ff20, "interface"),
+        (0x0075_bf18, "interface"),
+        (0x0075_bf97, "interface"),
+        (0x0075_d1a5, "interface"),
+        (0x0078_18b2, "interface"),
+        (0x0078_2876, "interface"),
         (0x00847c45, "save"),
         (0x00847fd9, "save"),
         (0x00848c3c, "save"),
@@ -7374,6 +7458,15 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0067_0c30, "forms"),
         (0x0058_d7bc, "forms"),
         (0x005e_592f, "forms"),
+        (0x004c_0032, "forms"),
+        (0x0060_7c8e, "forms"),
+        (0x004c_21eb, "forms"),
+        (0x004c_2291, "forms"),
+        (0x004c_232c, "forms"),
+        (0x004c_273a, "forms"),
+        (0x004c_3976, "forms"),
+        (0x004c_afa3, "forms"),
+        (0x0060_61d9, "forms"),
         (0x0077_04ae, "hud"),
         (0x0077_0b0e, "hud"),
         (0x0077_14da, "hud"),
@@ -7397,6 +7490,13 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x007b_d4a0, "interface"),
         (0x007b_d4dd, "interface"),
         (0x007e_0c1f, "interface"),
+        (0x0076_717a, "interface"),
+        (0x0076_74b0, "interface"),
+        (0x007d_0b17, "interface"),
+        (0x007d_0c3e, "interface"),
+        (0x007d_333b, "interface"),
+        (0x007d_33ce, "interface"),
+        (0x007c_6f86, "interface"),
         (0x00a7_d7c3, "nimain"),
         (0x0040_6720, "magic"),
         (0x0040_686d, "magic"),
@@ -7407,6 +7507,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0059_49d4, "scripts"),
         (0x005a_cb9d, "scripts"),
         (0x005b_46aa, "scripts"),
+        (0x005b_4dbc, "scripts"),
+        (0x005b_54e7, "scripts"),
         // The worn-items renewal of the combat style command: JIP LN NVSE's
         // LockEquipment seam around its call, kept with e.site and the caller mark.
         (0x005c_d736, "scripts"),
@@ -7461,11 +7563,54 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x008c_49b7, "ai"),
         (0x008c_7c4e, "ai"),
         (0x008c_7e18, "ai"),
+        // JIP LN NVSE's combat controller seams, kept with e.site: the constructor's cleared size and
+        // its InitCombatControllerHook, and the controller size of `CombatManager`'s AddCombatant,
+        // AddGroupMember and AddPretendCombatant.
+        (0x0097_d55f, "ai"),
+        (0x0097_d71f, "ai"),
+        (0x0099_21c2, "ai"),
+        (0x0099_2352, "ai"),
+        (0x0099_2416, "ai"),
         (0x0057_1090, "refr_3d"),
         (0x0057_10ac, "refr_3d"),
         (0x0057_19ed, "refr_3d"),
         (0x0057_1f65, "refr_3d"),
         (0x0057_1fdf, "refr_3d"),
+        (0x0044_7155, "cell_refs"),
+        // The seams inside members this train's batches converted: each typed body keeps its
+        // `e.site`, in the body, a family helper (`jip_ash_pile_test`, `jip_sound_request`) or a
+        // form table that `e.site(spec.site, ..)` reads.
+        (0x0052_9a37, "cell_refs"),
+        (0x0052_9d37, "cell_refs"),
+        (0x0054_9787, "cell_refs"),
+        (0x005c_453c, "scripts"),
+        (0x005c_47b6, "scripts"),
+        (0x005c_6b8b, "scripts"),
+        (0x00c7_c151, "havok"),
+        (0x0047_667d, "forms"),
+        (0x0099_51b3, "ai"),
+        (0x009f_50c4, "ai"),
+        (0x0057_8e16, "cell_refs"),
+        (0x009e_6a82, "ai"),
+        (0x0047_079d, "forms"),
+        (0x0047_0d56, "forms"),
+        (0x0052_51a3, "forms"),
+        (0x0057_6af0, "cell_refs"),
+        (0x0057_9942, "cell_refs"),
+        (0x005d_bcfd, "scripts"),
+        (0x0046_5488, "forms"),
+        (0x005d_3b69, "scripts"),
+        (0x0082_d416, "main"),
+        (0x0082_d8ca, "main"),
+        (0x0046_79f8, "forms"),
+        (0x0046_ca2b, "forms"),
+        (0x0046_cb0d, "forms"),
+        (0x0046_cbef, "forms"),
+        (0x0046_ccd1, "forms"),
+        (0x0046_cdaf, "forms"),
+        (0x0046_ce91, "forms"),
+        (0x0046_dc77, "forms"),
+        (0x0055_8796, "cell_refs"),
     ];
     let e = Engine::new_untyped_for_test();
     let mut members = std::collections::HashMap::new();
@@ -7881,6 +8026,7 @@ fn item_list_box_fn_00719ef0_diff() {
     )
     .goes_by_address(&[0x007a_7eb0])
     .goes_by_address(&[0x0076_b630])
+    .goes_by_address(&[0x004c_a330])
     .max_cases(48)
     .max_calls(800)
     .goes_by_address(&[0x004b_c810])
@@ -9886,6 +10032,7 @@ fn stats_menu_do_gamepad_every_key_diff() {
     .goes_by_address(&[0x004e_4430])
     .max_cases(260)
     .max_calls(2000)
+    .goes_by_address(&[0x0057_8870])
     .run()
     .assert_same();
 }
@@ -11568,11 +11715,12 @@ fn map_menu_update_current_page_diff() {
     ))
     .in_map_menu(&[Arg::MapMenu], &MAP_VARIANTS, 4000)
     .goes_by_address(NATIVES_BY_ADDRESS)
-    .goes_by_address(&[0x0096_6bb0])
+    .goes_by_address(&[0x0096_6bb0, 0x0058_82a0])
     .goes_by_address(&[0x005e_b7e0])
     .goes_by_address(&[0x0054_95f0, 0x0058_6440, 0x005e_8d40])
     .goes_by_address(&[0x0043_8ed0, 0x004e_4430, 0x005e_91d0])
     .goes_by_address(&[0x0095_2d60])
+    .goes_by_address(&[0x0058_6400])
     .goes_by_address(&[0x0056_9060, 0x0057_5d10, 0x0057_5d70])
     .run()
     .assert_same();
@@ -12695,10 +12843,11 @@ fn map_menu_update_world_map_diff() {
     ))
     .in_map_world(&[Arg::MapMenu], &[9, 1, 0, 10], 3000)
     .goes_by_address(NATIVES_BY_ADDRESS)
-    .goes_by_address(&[0x005e_b7e0])
+    .goes_by_address(&[0x005e_b7e0, 0x0058_82a0])
     .goes_by_address(&[0x0043_8f30, 0x0058_6440])
     .goes_by_address(&[0x0043_8eb0, 0x0043_8ed0, 0x0043_8ef0])
     .goes_by_address(&[0x0095_2d60])
+    .goes_by_address(&[0x0058_6400])
     .goes_by_address(&[0x0056_9060, 0x0057_5d10, 0x0057_5d70])
     .run()
     .assert_same();
@@ -12714,6 +12863,7 @@ fn map_menu_update_local_map_diff() {
     .goes_by_address(&[0x0047_7ba0, 0x005e_b7e0])
     .goes_by_address(&[0x0054_95f0])
     .goes_by_address(&[0x0051_7fd0])
+    .goes_by_address(&[0x0055_6870])
     .goes_by_address(&[0x0057_5d10, 0x0057_5d70])
     .run()
     .assert_same();
@@ -12864,6 +13014,7 @@ fn map_menu_fn_0079ffb0_diff() {
         0x0051_7fd0,
     ])
     .goes_by_address(&[0x0043_9410])
+    .goes_by_address(&[0x0055_6870, 0x0058_75a0])
     .goes_by_address(&[0x0055_6ef0, 0x0057_5d10, 0x0057_5d70])
     .run()
     .assert_same();
@@ -14254,6 +14405,7 @@ fn barter_menu_fn_0072dc30_diff() {
     .goes_by_address(&[0x0040_1000, 0x004b_71d0, 0x0089_1d70])
     .goes_by_address(&[0x004b_e2d0])
     .max_calls(2000)
+    .goes_by_address(&[0x0046_f310])
     .goes_by_address(&[0x004c_b320])
     .run()
     .assert_same();
@@ -14491,6 +14643,7 @@ fn barter_menu_complete_transaction_diff() {
     .goes_by_address(&[0x00ec_7d40])
     .max_calls(400)
     .goes_by_address(&[0x004d_5e10, 0x004b_c5f0])
+    .goes_by_address(&[0x0046_f640])
     .run()
     .assert_same();
 }
@@ -14539,6 +14692,7 @@ fn barter_menu_fn_00730690_diff() {
     .goes_by_address(&[0x00ec_7d40])
     .goes_by_address(&[0x004b_e2d0])
     .goes_by_address(&[0x004b_ddd0, 0x004b_d400, 0x004c_b320])
+    .goes_by_address(&[0x0046_f310])
     .run()
     .assert_same();
 }
@@ -16013,6 +16167,7 @@ fn roulette_do_idle_closing_diff() {
     )
     .goes_by_address(&[0x0040_37d0, 0x0048_1610, 0x0048_2720])
     .goes_by_address(&[0x0048_1680])
+    .goes_by_address(&[0x0048_18e0, 0x0048_21a0])
     .max_calls(4000)
     .run()
     .assert_same();
@@ -16044,7 +16199,7 @@ fn roulette_prepare_3d_elements_diff() {
     .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_bet_tiles)
     .goes_by_address(&[0x0043_c490])
     .goes_by_address(&[0x0043_8170, 0x0050_4e00])
-    .goes_by_address(&[0x0043_81b0])
+    .goes_by_address(&[0x0043_81b0, 0x0044_7080])
     .max_calls(4000)
     .run()
     .assert_same();
@@ -16078,7 +16233,7 @@ fn roulette_create_diff() {
     )
     .goes_by_address(&[0x0043_c490, 0x0050_4e60])
     .goes_by_address(&[0x0043_8170, 0x0050_4e00])
-    .goes_by_address(&[0x0043_81b0])
+    .goes_by_address(&[0x0043_81b0, 0x0044_7080])
     .max_calls(4000)
     .run()
     .assert_same();
@@ -16338,6 +16493,7 @@ fn hotkeys_wheel_fn_007019e0_diff() {
     .goes_by_address(&[0x0040_37d0])
     .max_cases(32)
     .goes_by_address(&[0x0048_1090, 0x004b_f800])
+    .goes_by_address(&[0x0044_7080])
     .run()
     .assert_same();
 }
@@ -16580,6 +16736,7 @@ fn item_mod_menu_init_item_mod_menu_diff() {
     )
     .goes_by_address(&[0x004b_e060, 0x004b_e2d0])
     .goes_by_address(&[0x004b_ddd0])
+    .goes_by_address(&[0x0047_6b20])
     .run()
     .assert_same();
 }
@@ -17199,7 +17356,7 @@ fn lock_pick_menu_rotate_lockpick_model_diff() {
         interface::lock_pick_menu::lock_pick_menu_rotate_lockpick_model(Ptr, u32)
     ))
     .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
-    .goes_by_address(&[0x0043_fa80])
+    .goes_by_address(&[0x0043_fa80, 0x0043_f850])
     .run()
     .assert_same();
 }
@@ -17269,7 +17426,8 @@ fn lock_pick_menu_prepare_3d_elements_diff() {
         // the data pages happened to hold.
         e.mem.set_u32(0x011d_a24c, arena::object(9));
     })
-    .goes_by_address(&[0x0043_fa80])
+    .goes_by_address(&[0x0043_fa80, 0x0044_7080])
+    .goes_by_address(&[0x0052_4ac0])
     .run()
     .assert_same();
 }
@@ -17413,7 +17571,7 @@ fn lock_pick_menu_rotate_lockpick_diff() {
         }
     })
     .goes_by_address(&[0x0047_6c00, 0x0064_94b0])
-    .goes_by_address(&[0x0043_fa80])
+    .goes_by_address(&[0x0043_fa80, 0x0043_f850])
     .run()
     .assert_same();
 }
@@ -17599,7 +17757,13 @@ fn menu_console_on_enter_menu_mode_diff() {
     .assert_same();
 }
 
+#[path = "typed_interface/character_menus.rs"]
+mod character_menus;
+#[path = "typed_interface/inventory_dialog.rs"]
+mod inventory_dialog;
 #[path = "typed_interface/menu_lists.rs"]
 mod menu_lists;
 #[path = "typed_interface/menu_navigation.rs"]
 mod menu_navigation;
+#[path = "typed_interface/menu_selection.rs"]
+mod menu_selection;

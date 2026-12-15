@@ -1649,6 +1649,7 @@ fn global_data_0084bcd0() {
     Diff::new(entry!(0x0084bcd0, global_data::bgs_save_load_global_data_save_global_data(u32, u32) -> bool))
         .goes_by_address(&[0x0045_34f0, 0x0045_9490, 0x0046_dd00, 0x0066_e6d0, 0x0070_66d0, 0x0083_66e0, 0x0097_5840])
         .goes_by_address(&[0x0082_ec40])
+        .goes_by_address(&[0x0099_32d0])
         .inputs(&[Input::Of(&[0, 2, 4, 5, 6, 8, 9, 10, 11, 12, 1000])])
         .setup(|e, c| {
             global_singletons(e);
@@ -1915,7 +1916,7 @@ fn global_data_0084bfb0() {
 #[test]
 fn global_data_0084c030() {
     Diff::new(entry!(0x0084c030, global_data::fn_0084c030(u32, u32) -> bool))
-        .goes_by_address(&[0x0066_e810, 0x0083_6af0, 0x0097_5af0])
+        .goes_by_address(&[0x0066_e810, 0x0083_6af0, 0x0097_5af0, 0x0099_3600])
         .inputs(&[Input::Of(&[0, 1, 3, 4, 5, 9, 10, 11, 12, 1000])])
         .setup(|e, c| {
             global_singletons(e);
@@ -2119,6 +2120,7 @@ fn global_data_0084c5a0() {
             e.mem.set_u32(0x1000, if kind == 0 { location } else { 0 });
             vec![0x6000]
         })
+        .goes_by_address(&[0x0054_ca90])
         .run()
         .assert_same();
 }
@@ -2271,7 +2273,7 @@ fn global_data_0084cd40() {
 fn global_data_0084ced0() {
     Diff::new(entry!(0x0084ced0, global_data::fn_0084ced0()))
         .family(&leaf::LEAVES)
-        .goes_by_address(&[0x0046_1190])
+        .goes_by_address(&[0x0046_1190, 0x0084_3630])
         .setup(|e, _| {
             global_singletons(e);
             let globals = list(e, &[0x4000, 0, 0x4100]);
@@ -2295,6 +2297,7 @@ fn global_data_0084d070() {
         0x0086_48a0,
         0x0086_4980,
         0x0086_4a60,
+        0x0052_99a0,
     ])
     .setup(|e, _| {
         global_singletons(e);

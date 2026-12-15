@@ -297,6 +297,7 @@ fn init_havok_system_builds_the_singletons() {
             vec![]
         })
         .goes_by_address(&[0x00cb_1410])
+        .goes_by_address(&[0x00c6_8230])
         .goes_by_address(&[0x00c6_61d0])
         .run()
         .assert_same();
@@ -2003,6 +2004,7 @@ fn find_warp_location_takes_each_source_in_turn() {
         });
         vec![bound.addr(), actor, requested, out]
     })
+    .goes_by_address(&[0x0054_cfd0])
     .run()
     .assert_same();
 }

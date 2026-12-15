@@ -318,6 +318,7 @@ fn contact_listener_casts_a_ray_for_a_collision_box() {
         0x0093_1d70,
         0x009c_19e0,
         0x009c_5ba0,
+        0x004b_5260,
     ])
     .goes_by_address(&[
         RAY_SET_END,
@@ -340,6 +341,7 @@ fn contact_listener_casts_a_ray_for_a_collision_box() {
         vec![c.listener, 0, c.hit]
     })
     .goes_by_address(&[0x004a_3970])
+    .goes_by_address(&[0x0052_4ac0])
     .goes_by_address(&[0x0043_9f50])
     .run()
     .assert_same();

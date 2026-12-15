@@ -26,18 +26,14 @@ const MISSING_ITEM_LIST_FORMAT: u32 = 0x0102_4780;
 /// "MASTERFILE: Could not find created item (%08X) on constructible object '%s' (%08X)."
 const MISSING_CREATED_ITEM_FORMAT: u32 = 0x0102_4728;
 
-const GET_CHUNK_DATA_SIZED: u32 = 0x0047_2890;
 /// `TESModel::LoadModelChunk`.
 const LOAD_MODEL_CHUNK: u32 = 0x0048_92d0;
 /// `TESModelTextureSwap::UnpackTextureSwapChunkData`.
 const UNPACK_TEXTURE_SWAP: u32 = 0x0048_a7b0;
 /// `TESTexture::LoadTextureChunk`.
 const LOAD_TEXTURE_CHUNK: u32 = 0x0048_e3d0;
-/// `BGSDestructibleObjectForm::LoadChunk`.
-const LOAD_DESTRUCTIBLE_CHUNK: u32 = 0x0047_81e0;
 
 const SCRIPTABLE_SAVE: u32 = 0x0048_cca0;
-const DESTRUCTIBLE_SAVE: u32 = 0x0047_7f20;
 
 /// Chunk signatures, as the little-endian words of their four letters.
 const CHUNK_EDID: u32 = 0x4449_4445;
@@ -207,10 +203,7 @@ pub fn load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                 // `_alloca_probe_16`: the buffer is the size rounded up to 16 bytes.
                 let reserved = size.wrapping_add(15) & !15;
                 e.with_stack(reserved, |e, buffer| {
-                    e.call(
-                        GET_CHUNK_DATA_SIZED,
-                        &args![file, buffer, EDITOR_ID_MAXIMUM],
-                    );
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(EDITOR_ID_MAXIMUM)); registers file, buffer, EDITOR_ID_MAXIMUM);
                     e.vcall(object, SLOT_SET_EDITOR_ID, &args![buffer]);
                 });
             }
@@ -255,7 +248,7 @@ pub fn load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                 );
                 let reserved = size.wrapping_add(15) & !15;
                 e.with_stack(reserved, |e, buffer| {
-                    e.call(GET_CHUNK_DATA_SIZED, &args![file, buffer, size]);
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(buffer), crate::word_as(size)); registers file, buffer, size);
                     let word = typed_call!(
                         crate::magic::FAMILY,
                         0x0040_3570,
@@ -309,10 +302,11 @@ pub fn load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                 );
             }
             CHUNK_DEST | CHUNK_DSTD => {
-                e.call(
-                    LOAD_DESTRUCTIBLE_CHUNK,
-                    &args![component(DESTRUCTIBLE_OFFSET), file],
-                );
+                {
+                    let arg0 = component(DESTRUCTIBLE_OFFSET);
+                    let arg1 = file;
+                    engine_core::typed_call!(crate::forms::FAMILY, 0x0047_81e0, crate::forms::impact_records::bgs_destructible_object_form_load_chunk(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+                };
             }
             CHUNK_RNAM => {
                 let id = read_chunk_word(e, file);
@@ -387,7 +381,10 @@ pub fn save(e: &mut Engine, this: Ptr) {
         )
     );
     e.call(SCRIPTABLE_SAVE, &args![object + SCRIPTABLE_OFFSET]);
-    e.call(DESTRUCTIBLE_SAVE, &args![object + DESTRUCTIBLE_OFFSET]);
+    {
+        let arg0 = object + DESTRUCTIBLE_OFFSET;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_7f20, crate::forms::impact_records::bgs_destructible_object_form_save(e, crate::word_as(arg0)); registers arg0)
+    };
     typed_call!(
         crate::forms::FAMILY,
         0x0048_5e00,

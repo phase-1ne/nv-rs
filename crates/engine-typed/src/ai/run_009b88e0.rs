@@ -315,15 +315,12 @@ pub fn process_impacts(e: &mut Engine, this: Ptr) -> bool {
 
 /// `0047c850` (unnamed): `thiscall` on the object at `0x011de45c`; a `bool`.
 const PAUSE_OWNER: u32 = 0x011d_e45c;
-/// `FindFirstCollisionObject` (`004b5260`, Xbox PDB): `cdecl`, one word.
-const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
 /// The point `0x011f426c` (three words) the code copies as a zero point.
 const ZERO_POINT: u32 = 0x011f_426c;
 /// `-1.0` (`float`, `0x01012054`) and `2.0` (`float`, `0x010162c0`).
 const MINUS_ONE: u32 = 0x0101_2054;
 const TWO_FLOAT: u32 = 0x0101_62c0;
 /// `00525340` (unnamed, `tesobjectweap`): `cdecl`, one word; normalizes the point.
-const NORMALIZE: u32 = 0x0052_5340;
 const POINT_SUBTRACT: u32 = 0x0043_9ef0;
 const SETTING_BOUNCE: u32 = 0x011c_e1dc;
 const SETTING_IMPALE: u32 = 0x011c_e1e8;
@@ -378,7 +375,6 @@ const NODE_SET_KEY: u32 = 0x00a5_b950;
 /// `004a3f70`, collector `004a3fb0`, `hkpAllRayHitCollector` `004a3a70` / `004a3bc0`.
 const RAY_CONSTRUCT: u32 = 0x004a_3c20;
 const MATRIX_ROTATION: u32 = 0x004a_0c90;
-const MAKE_X_ROTATION: u32 = 0x0052_4ac0;
 const MATRIX_MULTIPLY: u32 = 0x0043_f8d0;
 const RAY_SET_START: u32 = 0x004a_3da0;
 /// `004b4f00` (unnamed): `thiscall`; the body's transform; `00632b40` (`RET 4`) copies it
@@ -389,12 +385,7 @@ const TRANSFORM_FROM: u32 = 0x0063_2b40;
 /// `00553fc0` (unnamed): `cdecl` (vector, point); `0062aea0` (unnamed): `thiscall`,
 /// normalizes the vector.
 const VECTOR_NORMALIZE: u32 = 0x0062_aea0;
-/// `bhkRigidBody::AddActCon` (`00c8ef80`) and `bhkRigidBody::AddActConToWorld`
-/// (`00c8dac0`), Xbox PDB: `thiscall`, one word (`RET 4`).
-const ADD_ACT_CON: u32 = 0x00c8_ef80;
-const ADD_ACT_CON_TO_WORLD: u32 = 0x00c8_dac0;
 const CONTROLLER_FILTER: u32 = 0x0070_c440;
-const DEBUG_LINE: u32 = 0x004b_3890;
 const DEBUG_TIME_SETTING: u32 = 0x011f_210c;
 const TES: u32 = 0x011d_ea10;
 /// `00cbe240` (unnamed, `hkphingeconstraintdata`): `thiscall`, four words (`RET 0x10`).
@@ -516,7 +507,11 @@ fn aim(e: &mut Engine, this: Ptr, locals: [u32; 5]) {
         0x0093_1d70,
         super::movement::looking(e, crate::word_as(this))
     );
-    e.call(MAKE_X_ROTATION, &args![looking, x87_store32(look)]);
+    {
+        let arg0 = looking;
+        let arg1 = x87_store32(look);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0052_4ac0, crate::forms::impact_records::nimatrix3_make_x_rotation(e, crate::word_as(arg0), crate::word_as(arg1)); registers arg0, arg1)
+    };
     let result = e
         .call(MATRIX_MULTIPLY, &args![matrix, product, looking])
         .u32();
@@ -576,8 +571,8 @@ fn reflect_velocity(e: &mut Engine, this: Ptr, node: u32, impact: u32) {
         .addr();
         let words = e.mem.bytes(flipped, 0xc);
         e.mem.write(reflected, &words);
-        e.call(NORMALIZE, &args![reflected]);
-        e.call(NORMALIZE, &args![impact + 0x10]);
+        { let arg0 = reflected; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
+        { let arg0 = impact + 0x10; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let dot = x87_store32(f64::from(typed_call!(
             leaf::FAMILY,
             0x004b_6190,
@@ -676,7 +671,7 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
     let impact = e.mem.u32(slot);
     typed_call!(crate::scripts::FAMILY, 0x005d_e0a0, crate::scripts::methods::tesscriptfunctions_clear_offset_2(e, crate::word_as(this), 4u32, 1u8); words this, 4u32, 1u32);
     e.vcall(p, 0x2a4, &[]);
-    let collision = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
+    let collision = { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
     if collision != 0 {
         typed_call!(crate::cell_refs::FAMILY, 0x0057_3ed0, crate::cell_refs::methods::tesobjectrefr_invoke_argument(e, crate::word_as(collision), 1u8); words collision, 1u32);
     }
@@ -831,7 +826,7 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
             e.mem.set_u32(local + 8, x87_store32(x87_mul(water, again)));
         }
         e.mem.set_u32(local + 4, 0.0f32.to_bits());
-        e.call(NORMALIZE, &args![local]);
+        { let arg0 = local; engine_core::typed_call!(crate::forms::FAMILY, 0x0052_5340, crate::forms::impact_records::normalize_direction(e, crate::word_as(arg0)); registers arg0) };
         let x = x87_load32(e.mem.u32(local));
         let z = x87_load32(e.mem.u32(local + 8));
         typed_call!(
@@ -1320,7 +1315,7 @@ fn hinge_and_test(
         return false;
     }
     let own_node = e.vcall(p, 0x1d0, &[]).u32();
-    let own_collision = e.call(FIND_FIRST_COLLISION_OBJECT, &args![own_node]).u32();
+    let own_collision = { let arg0 = own_node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
     let own_body = if own_collision != 0 {
         typed_call!(
             crate::distant_terrain::FAMILY,
@@ -1330,9 +1325,12 @@ fn hinge_and_test(
     } else {
         0
     };
-    let hit_collision = e
-        .call(FIND_FIRST_COLLISION_OBJECT, &args![hit_object])
-        .u32();
+    let hit_collision = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::forms::FAMILY,
+        0x004b_5260,
+        crate::forms::impact_records::find_first_collision_object(e, crate::word_as(hit_object))
+    ))
+    .u32();
     let hit_body = if hit_collision != 0 {
         typed_call!(
             crate::distant_terrain::FAMILY,
@@ -1486,7 +1484,11 @@ fn hinge_and_test(
     } else {
         0
     };
-    e.call(ADD_ACT_CON, &args![hit_body, constraint]);
+    typed_call!(
+        crate::havok::FAMILY,
+        0x00c8_ef80,
+        crate::havok::ragdoll_motion::add_act_con(e, crate::word_as(hit_body), constraint)
+    );
     let cell = typed_call!(
         crate::ai_queries::FAMILY,
         0x008d_6f30,
@@ -1497,7 +1499,15 @@ fn hinge_and_test(
         0x0045_43c0,
         crate::game_update::cell_frame::cell_havok_world(e, crate::word_as(cell))
     );
-    e.call(ADD_ACT_CON_TO_WORLD, &args![hit_body, world]);
+    typed_call!(
+        crate::havok::FAMILY,
+        0x00c8_dac0,
+        crate::havok::ragdoll_motion::add_act_con_to_world(
+            e,
+            crate::word_as(hit_body),
+            crate::word_as(world)
+        )
+    );
 
     let cell = typed_call!(
         crate::ai_queries::FAMILY,
@@ -1618,9 +1628,19 @@ fn hinge_and_test(
             )
         )
         .addr();
-        let line = e
-            .call(DEBUG_LINE, &args![position, color, sum, color, 1u32])
-            .u32();
+        let line = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::forms::FAMILY,
+            0x004b_3890,
+            crate::forms::impact_records::build_segment(
+                e,
+                crate::word_as(position),
+                crate::word_as(color),
+                crate::word_as(sum),
+                crate::word_as(color),
+                crate::word_as(1u32)
+            )
+        ; words position, color, sum, color, 1u32))
+        .u32();
         let time = typed_call!(
             crate::game_update::FAMILY,
             0x0040_3e20,

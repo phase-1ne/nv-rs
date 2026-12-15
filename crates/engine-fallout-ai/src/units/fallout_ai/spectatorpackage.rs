@@ -1071,7 +1071,7 @@ pub fn fn_009f8020(e: &mut Engine, this: Ptr, actor: Ptr) {
         index = index.wrapping_add(1);
     }
     if changed {
-        fn_009f76e0(e, this);
+        e.call(0x009f76e0, &args![this]);
     }
     e.call(PACKAGE_UPDATE_004534F0, &args![this, actor]);
 }
@@ -1310,7 +1310,7 @@ pub fn spectator_package_save_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
     let mut index = 0u32;
     while index < count {
         let threat = threat_at(e, this, index);
-        spectator_threat_info_save_game(e, Ptr::new(threat), buffer);
+        e.call(0x009f70b0, &args![Ptr::<()>::new(threat), buffer]);
         index = index.wrapping_add(1);
     }
 }
@@ -1349,7 +1349,7 @@ pub fn spectator_package_load_game(e: &mut Engine, this: Ptr, buffer: Ptr) {
     let mut index = 0u32;
     while index < count {
         let threat = threat_at(e, this, index);
-        spectator_threat_info_load_game(e, Ptr::new(threat), buffer);
+        e.call(0x009f7170, &args![Ptr::<()>::new(threat), buffer]);
         index = index.wrapping_add(1);
     }
 }

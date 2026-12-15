@@ -56,6 +56,7 @@ fn quiet(e: &mut Engine, callees: &[u32]) {
 /// process is at +0x80, and the non-family callees are stand-ins.
 fn world(e: &mut Engine) -> (u32, u32) {
     super::base_effect(e);
+    e.map(0x0000_5000, 0x1000);
     // The sound handle the effect destructor checks and destroys: always invalid.
     e.register(0x00ad_8ce0, |_, _| 0u32.into_ret());
     e.register(0x0048_3710, |_, _| Ret::default());
@@ -155,11 +156,8 @@ fn world(e: &mut Engine) -> (u32, u32) {
     e.register(0x005b_9e80, |_, _| 0.5f64.into_ret());
     e.register(0x005c_53d0, |_, _| 0.25f64.into_ret());
     e.register(0x004a_3760, |_, a| a[2].into_ret());
-    e.register(0x0068_90b0, |_, _| 0x6800u32.into_ret());
     e.register(0x0049_0e40, |_, _| 0x6900u32.into_ret());
     e.register(0x004b_6220, |_, _| 1.5f64.into_ret());
-    e.register(0x0040_a420, |_, _| Ret::default());
-    e.register(0x0040_b800, |_, _| Ret::default());
     e.register(0x0067_33e0, |_, _| 0x6a00u32.into_ret());
     e.register(0x0040_3e60, |_, _| 1u32.into_ret());
     let sort_reference = e.mem.alloc(0x200);
@@ -665,7 +663,13 @@ fn do_summon_places_or_reports() {
     Diff::new(entry!(0x0082_94e0, summon::summon_do_summon(Ptr, u32)))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
-        .goes_by_address(&[0x0056_4930, 0x0067_33e0, 0x007d_f1d0, 0x008d_6f30])
+        .goes_by_address(&[
+            0x0056_4930,
+            0x0067_33e0,
+            0x007d_f1d0,
+            0x008d_6f30,
+            0x0046_98a0,
+        ])
         .goes_by_address(&[0x0040_1000, 0x0040_1030, 0x0040_1460, 0x0044_a670])
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {

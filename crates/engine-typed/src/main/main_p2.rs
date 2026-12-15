@@ -1297,9 +1297,22 @@ pub fn main_render_menu_background(e: &mut Engine, this: Ptr) {
             )
         );
         let modifier = e.call(0x005d_2860, &args![]).u32();
-        e.call(0x0052_9c90, &args![modifier]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0052_9c90,
+            crate::cell_refs::scene_effects::form_stop(e, crate::word_as(modifier))
+        );
         if image_space != 0 {
-            e.call(0x0052_99a0, &args![image_space, 1.0f32, 0u32]);
+            engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0052_99a0,
+                crate::cell_refs::scene_effects::form_trigger(
+                    e,
+                    crate::word_as(image_space),
+                    crate::word_as(1.0f32),
+                    crate::word_as(0u32)
+                )
+            ));
             typed_call!(
                 crate::game_update::FAMILY,
                 0x0086_fd90,
@@ -1348,7 +1361,11 @@ pub fn main_render_menu_background(e: &mut Engine, this: Ptr) {
             });
         }
         if image_space != 0 {
-            e.call(0x0052_9c90, &args![image_space]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0052_9c90,
+                crate::cell_refs::scene_effects::form_stop(e, crate::word_as(image_space))
+            );
             typed_call!(
                 crate::game_update::FAMILY,
                 0x0086_fd90,
@@ -1810,7 +1827,11 @@ pub fn fn_00872940(e: &mut Engine, this: Ptr, target: u32) {
         )
     );
     if is_menu_visible(e, 0x424) {
-        e.call(0x007c_9ca0, &args![]);
+        engine_core::typed_call!(
+            crate::interface::FAMILY,
+            0x007c_9ca0,
+            crate::interface::character_menus::render_book_scene(e)
+        );
     }
 }
 
@@ -2353,9 +2374,7 @@ pub fn main_init_start_cell(e: &mut Engine, cell_name: u32, position: u32) {
                 let text = pooled_text(e, 0x011d_ed5c);
                 let parsed = typed_call!(crate::forms::FAMILY, 0x0046_4f30, crate::forms::fields::tesdatahandler_return_self(e, crate::word_as(text)); words text; unused 0u32);
                 let handler = data_handler(e);
-                let space = e
-                    .call(0x0046_1cf0, &args![handler, parsed, out_x, out_y])
-                    .u32();
+                let space = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0046_1cf0, crate::forms::plugin_loading::get_ext_cell_data_from_file_by_editor_id(e, crate::word_as(handler), crate::word_as(parsed), crate::word_as(out_x), crate::word_as(out_y)))).u32();
                 if space != 0 {
                     let world = e.mem.u32(WORLD_OBJECT);
                     typed_call!(
@@ -2606,7 +2625,16 @@ pub fn fn_00877260(e: &mut Engine, x: u32, y: u32, z: u32) {
             cell = e.mem.u32(slot);
         }
         if cell != 0 {
-            e.call(0x0054_cfd0, &args![cell, position, rotation]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_cfd0,
+                crate::cell_refs::scene_effects::tes_object_cell_get_coc_placement_info(
+                    e,
+                    crate::word_as(cell),
+                    crate::word_as(position),
+                    crate::word_as(rotation)
+                )
+            );
         }
         let player_value = player(e);
         let height = e.mem.f32(rotation + 8);
@@ -2615,7 +2643,16 @@ pub fn fn_00877260(e: &mut Engine, x: u32, y: u32, z: u32) {
         e.vcall(player_value, 0x2a8, &args![position]);
         if cell != 0 {
             let player_value = player(e);
-            e.call(0x0054_8230, &args![cell, player_value, 0u32]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_8230,
+                crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+                    e,
+                    crate::word_as(cell),
+                    crate::word_as(player_value),
+                    crate::word_as(0u32)
+                )
+            );
             let loader: u32 = e.global(0x0120_2d98);
             e.call(0x0045_6520, &args![loader]);
             typed_call!(
@@ -4396,7 +4433,15 @@ pub fn fn_008774a0(e: &mut Engine, this: Ptr, call_interface_step: u8) {
             0x008d_6f30,
             crate::ai_queries::queries::word_at_40(e, crate::word_as(player))
         );
-        e.call(0x0054_ca90, &args![cell, player]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ca90,
+            crate::cell_refs::scene_effects::tes_object_cell_remove_reference(
+                e,
+                crate::word_as(cell),
+                crate::word_as(player)
+            )
+        );
     }
     for flag in [1u32, 0] {
         let player = e.mem.u32(PLAYER_OBJECT);

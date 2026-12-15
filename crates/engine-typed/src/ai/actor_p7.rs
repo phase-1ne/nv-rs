@@ -89,7 +89,6 @@ const ALARM_PACKAGE: i32 = 0x15;
 const FACTION_LIST_OF: u32 = 0x005d_8a70;
 /// `TESObjectREFR::GetOwner`, `IsAnOwner` and `GetRefPersists` (Xbox PDB), the reference's name (`0055d520`) and its word +0x70's setter
 /// (`0057bd60`), `TESTopic::GetTopic` (`cdecl`) and `TESWeightForm::GetFormWeight` (`cdecl`).
-const IS_AN_OWNER: u32 = 0x0057_85e0;
 const REFERENCE_NAME: u32 = 0x0055_d520;
 const GET_FORM_WEIGHT: u32 = 0x0048_ebc0;
 /// `PlayerCharacter::RewardKarma` and `GetPlayerAction` (Xbox PDB), the player's byte +0x7c4
@@ -108,9 +107,6 @@ const PROCESS_LISTS_ACTOR_ARRAY: u32 = 0x0087_1a30;
 const PROCESS_LISTS_ACTOR_COUNT: u32 = 0x0047_2380;
 /// The actor's level toward another (`008a8230`).
 const LEVEL_TOWARD_ACTOR: u32 = 0x008a_8230;
-const CRIME_HAS_WITNESS: u32 = 0x009e_c810;
-const CRIME_APPEND_WITNESS: u32 = 0x009e_c830;
-const ALARM_PACKAGE_CONSTRUCTOR: u32 = 0x009e_c670;
 const LOG_MESSAGE: u32 = 0x0070_3c00;
 const SPRINTF: u32 = 0x00ec_623a;
 /// The package's flag 0x200000 (`00441b00`), the setters of its flags 2 and 4 (`00826b40`,
@@ -123,7 +119,6 @@ const SIMPLE_ARRAY_VTABLE: u32 = 0x0108_4fec;
 const COMBAT_CONTROLLER_GET_FLAG: u32 = 0x0098_1420;
 /// `Actor::FakeWeaponHitSound`'s callees: the first collision object under a node (`cdecl`), the
 /// sound request's constructor, the target's object and its kind, and the impact mixer's play.
-const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
 const HIT_SOUND_REQUEST_CONSTRUCTOR: u32 = 0x0062_40d0;
 const OBJECT_GET_KIND: u32 = 0x0062_05a0;
 const IMPACT_MIXER_PLAY_COLLISION_SOUND: u32 = 0x0083_7550;
@@ -764,9 +759,9 @@ pub fn start_alarm(
         let own = process_field(e, actor);
         let handled = e.vcall(own, 0x128, &[]).u32();
         if handled == record_reference(e, record)
-            && !e.call(CRIME_HAS_WITNESS, &args![existing, record]).bool()
+            && !engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c810, crate::ai::combat_coordination::alarm_package_is_crime_in_list(e, crate::word_as(existing), crate::word_as(record)); registers existing, record).bool()
         {
-            e.call(CRIME_APPEND_WITNESS, &args![existing, record]);
+            engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c830, crate::ai::combat_coordination::append_alarm_crime(e, crate::word_as(existing), crate::word_as(record)); registers existing, record);
         }
     }
 }
@@ -832,7 +827,7 @@ fn build_alarm_package(
     let alarm = if block == 0 {
         0
     } else {
-        e.call(ALARM_PACKAGE_CONSTRUCTOR, &args![block, record])
+        engine_core::typed_call!(crate::ai::FAMILY, 0x009e_c670, crate::ai::combat_coordination::create_alarm_package(e, crate::word_as(block), crate::word_as(record)); registers block, record)
             .u32()
     };
     set_pack_type(e, alarm, ALARM_PACKAGE);
@@ -1303,7 +1298,16 @@ pub fn alarm_crime_1(e: &mut Engine, this: Ptr, victim: Ptr, first: u32, second:
     let crime = new_crime(e, 1, [victim, actor, first, second, 0]);
     if crime == 0 || victim != word_8(e, crime) {
         let owner = word_8(e, crime);
-        e.call(IS_AN_OWNER, &args![owner, victim, 1u32]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_85e0,
+            crate::cell_refs::scene_effects::tes_object_refr_is_an_owner(
+                e,
+                crate::word_as(owner),
+                crate::word_as(victim),
+                crate::word_as(1u32)
+            )
+        ));
     }
     let victim_process = process(e, victim);
     let reference = record_reference(e, crime);
@@ -2403,7 +2407,7 @@ pub fn fake_weapon_hit_sound(
     if record == 0 || e.mem.u32(record) != 1 {
         return;
     }
-    let collision = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
+    let collision = { let arg0 = node; engine_core::typed_call!(crate::forms::FAMILY, 0x004b_5260, crate::forms::impact_records::find_first_collision_object(e, crate::word_as(arg0)); registers arg0) }.u32();
     let target = if collision == 0 {
         0
     } else {

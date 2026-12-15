@@ -1,5 +1,5 @@
 use crate::native::Real;
-use engine_core::{args, entry, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 fn component_ni_pointer_get(e: &mut Engine, slot: u32) -> Ptr {
     Ptr::<()>::new(engine_core::typed_call!(
@@ -106,7 +106,7 @@ pub fn effect_item_load(e: &mut Engine, this: Ptr, file: Ptr, effect_name: Ptr) 
                     crate::word_as(ARGUMENT)
                 )
             );
-            e.call(0x0047_2890, &args![file, this, ARGUMENT]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_2890, crate::forms::plugin_loading::read_sized_chunk(e, crate::word_as(file), crate::word_as(this), crate::word_as(ARGUMENT)); registers file, this, ARGUMENT);
             if (engine_core::typed_call!(
                 crate::forms::FAMILY,
                 0x0040_1680,
@@ -978,7 +978,14 @@ pub fn bs_temp_effect_particle_detach(e: &mut Engine, this: Ptr) {
         e.vcall(object, SLOT, &args![]).u32()
     };
     if node != 0 {
-        e.call(0x0057_8170, &args![node]);
+        engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_8170,
+            crate::cell_refs::scene_effects::tes_object_refr_remove_master_particle_addon_nodes(
+                e,
+                crate::word_as(node)
+            )
+        ));
     }
 }
 
@@ -1278,12 +1285,21 @@ pub fn magic_projectile_clone3_d_ov2(e: &mut Engine, path: u32) -> u32 {
     let mut model = 0u32;
     if (path != 0) && (e.mem.i8(path) != 0) {
         let loader = e.mem.u32(MODEL_LOADER);
-        model = e
-            .call(
-                0x0044_7080,
-                &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+        model = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_7080,
+            crate::cell_refs::model_requests::model_loader_load_file(
+                e,
+                crate::word_as(loader),
+                crate::word_as(path),
+                crate::word_as(0u32),
+                crate::word_as(1u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32),
+                crate::word_as(0u32)
             )
-            .u32();
+        ; words loader, path, 0u32, 1u32, 0u32, 0u32, 0u32))
+        .u32();
     }
     if model == 0 {
         return 0;
@@ -1923,7 +1939,11 @@ pub fn value_modifier_effect_show_attribute_reduction_message(e: &mut Engine, th
         crate::magic::operations::effectitem_query_i_actor_value(e, crate::word_as(effect))
     ))
     .u32();
-    if !e.call(0x005d_1260, &args![value]).bool() {
+    if !typed_call!(
+        crate::scripts::FAMILY,
+        0x005d_1260,
+        crate::scripts::quest_commands::change_attribute(e, value as i32)
+    ) {
         let effect = e.mem.u32(this.byte_add(P_EFFECT).addr());
         let value = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
             crate::magic::FAMILY,
@@ -3260,7 +3280,7 @@ pub fn magic_model_hit_effect_constructor(
         0x0044_ddc0,
         engine_core::typed::leaf::word_at_8(e, effect)
     );
-    let av_effect = e.call(0x0040_a300, &args![item, 0u32]).u32();
+    let av_effect = engine_core::typed_call!(crate::magic::FAMILY, 0x0040a300, crate::magic::effect_updates::magic_item_get_av_effect(e, crate::word_as(item), crate::word_as(0u32)); registers item, 0u32).u32();
     let object = av_effect.wrapping_add(STEP);
     let name = e.vcall(object, SLOT, &args![]).u32();
     e.mem.set_u32(this.byte_add(P_FILENAME).addr(), name);
@@ -4042,13 +4062,13 @@ pub fn value_and_conditions_effect_modify_actor_value(
     if body_part != u32::MAX {
         let scaled = component_scaled_by_setting(e, value, BODY_PART_MULT);
         let body_part = e.mem.u32(this.byte_add(E_TARGET_BODY_PART).addr());
-        e.call(0x0082_ca50, &args![this, actor, value_bits, body_part]);
-        e.call(0x0082_ca50, &args![this, actor, scaled, u32::MAX]);
+        engine_core::typed_call!(crate::magic::FAMILY, 0x0082ca50, crate::magic::effect_updates::value_modifier_effect_modify_actor_value(e, crate::word_as(this), crate::word_as(actor), crate::word_as(value_bits), crate::word_as(body_part)); registers this, actor, value_bits, body_part);
+        engine_core::typed_call!(crate::magic::FAMILY, 0x0082ca50, crate::magic::effect_updates::value_modifier_effect_modify_actor_value(e, crate::word_as(this), crate::word_as(actor), crate::word_as(scaled), crate::word_as(u32::MAX)); registers this, actor, scaled, u32::MAX);
     } else {
-        e.call(0x0082_ca50, &args![this, actor, value_bits, u32::MAX]);
+        engine_core::typed_call!(crate::magic::FAMILY, 0x0082ca50, crate::magic::effect_updates::value_modifier_effect_modify_actor_value(e, crate::word_as(this), crate::word_as(actor), crate::word_as(value_bits), crate::word_as(u32::MAX)); registers this, actor, value_bits, u32::MAX);
         let scaled = component_scaled_by_setting(e, value, LIMB_MULT);
         for actor_value in FIRST..COUNT {
-            e.call(0x0082_ca50, &args![this, actor, scaled, actor_value]);
+            engine_core::typed_call!(crate::magic::FAMILY, 0x0082ca50, crate::magic::effect_updates::value_modifier_effect_modify_actor_value(e, crate::word_as(this), crate::word_as(actor), crate::word_as(scaled), crate::word_as(actor_value)); registers this, actor, scaled, actor_value);
         }
     }
 }

@@ -7,7 +7,7 @@ use super::tree_geometry::{
 };
 use super::tree_manager::in_heap_scope;
 use super::tree_model::{
-    self, assign, hold, new_object, release_pointer, BSTreeModel, CREATE_TREE_BODY, SOURCE_FILE,
+    self, assign, hold, new_object, release_pointer, BSTreeModel, SOURCE_FILE,
 };
 use super::tree_node;
 use super::trees::{self, pointer, SLOT_BILLBOARD_NODE, SLOT_BRANCH_LEVEL, SLOT_BRANCH_NODE};
@@ -83,7 +83,16 @@ fn trunk_body(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f32) -> u32 {
     let width = e.get(this, BSTreeModel::fTrunkWidth).to_bits();
     let radius = x87_store32(x87_div(x87_mul(x87_load32(scale), x87_m32(width)), 2.0));
     let height = x87_mul_store32(scale, height);
-    e.call(CREATE_TREE_BODY, &args![height, radius]).u32()
+    engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c8_1380,
+        crate::havok::world_queries::bhk_util_functions_create_tree(
+            e,
+            crate::word_as(height),
+            crate::word_as(radius)
+        )
+    ))
+    .u32()
 }
 
 /// `body` is the address of the counted pointer to the trunk's body.

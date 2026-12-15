@@ -29,7 +29,7 @@ fn render_test_cell(e: &mut Engine, flag: u32) -> bool {
             0x008d_6f30,
             crate::ai_queries::queries::word_at_40(e, crate::word_as(player))
         );
-        e.call(0x0055_7dd0, &args![cell, 0u32, flag]);
+        engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00557dd0, crate::cell_refs::cell_state::tes_object_cell_render_test_cell(e, crate::word_as(cell), crate::word_as(0u32), crate::word_as(flag)); registers cell, 0u32, flag);
         console_print(e, &args![MSG_RENDER_TEST_CELL_COMPLETE]);
     }
     true
@@ -891,7 +891,15 @@ pub fn script_set_pos_base(e: &mut Engine, reference: Ptr, axis: u8, value: f32)
             0x0044_0460,
             crate::animation::bone::set_translate(e, crate::word_as(node), crate::word_as(vector))
         );
-        e.call(0x00c6_bd00, &args![node, 1u32]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00c6_bd00,
+            crate::havok::shape_resources::bhk_ni_collision_object_reset_sim(
+                e,
+                crate::word_as(node),
+                1
+            )
+        );
         update_node(e, node);
     }
     e.mem.free(vector);

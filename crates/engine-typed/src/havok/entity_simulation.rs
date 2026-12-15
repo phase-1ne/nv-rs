@@ -149,7 +149,7 @@ pub fn bhkworld_update_i_batch_remove(e: &mut Engine, this: Ptr, partial: u8) {
         }
     } else {
         if (e.mem.u32(this.byte_add(I_ENTITY_REMOVE_BATCH_COUNT).addr()) != 0) && (partial == 0) {
-            e.inline_helper().call(0x00c6_79a0, &args![this]);
+            engine_core::typed_call!(crate::havok::FAMILY, 0x00c6_79a0, crate::havok::world_queries::flush_entity_removals(e, crate::word_as(this)); inline);
         }
     }
 }
@@ -276,14 +276,35 @@ pub fn update_call(e: &mut Engine, this: Ptr, flag: u32) {
             let rest = size - count;
             let list = e.mem.u32(me + FIELD_2C);
             let chunk = list.wrapping_add(rest.wrapping_mul(STRIDE));
-            e.call(0x00c6_74d0, &args![this, chunk, count]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_74d0,
+                crate::havok::world_queries::flush_entity_additions(
+                    e,
+                    crate::word_as(this),
+                    crate::word_as(chunk),
+                    crate::word_as(count)
+                )
+            );
             e.mem.set_u32(me + FIELD_30, rest);
             e.mem.set_u8(TRIMMED_FLAG, 1);
         }
     }
-    e.call(0x00c6_76e0, &args![this]);
-    e.call(0x00c6_aac0, &args![this]);
-    e.call(0x00c6_7850, &args![this]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_76e0,
+        crate::havok::world_queries::flush_phantom_additions(e, crate::word_as(this))
+    );
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_aac0,
+        crate::havok::world_queries::flush_action_additions(e, crate::word_as(this))
+    );
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c6_7850,
+        crate::havok::world_queries::flush_constraint_additions(e, crate::word_as(this))
+    );
 }
 
 // Typed from 00c747b0
@@ -397,7 +418,15 @@ pub fn bhk_ragdoll_controller_reset_pose(
         engine_core::typed_call!(crate::havok::FAMILY, 0x00c6_a350, crate::havok::display_streams::bhk_world_set_motion(e, crate::word_as(world), crate::word_as(mode), crate::word_as(1u32), crate::word_as(0u32), crate::word_as(1u32)); words world, mode, 1u32, 0u32, 1u32);
     }
     if (flag & MASK) != 0 {
-        e.call(0x00c8_0330, &args![flag, world]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00c8_0330,
+            crate::havok::world_queries::bhk_util_functions_set_c_o_use_vel(
+                e,
+                crate::word_as(flag),
+                crate::word_as(world)
+            )
+        );
     }
 }
 
@@ -438,8 +467,7 @@ pub fn bhkragdollcontroller_update_offset(e: &mut Engine, this: Ptr, count: u32,
         } else {
             let block = e.vcall(array, SLOT, &args![count]).u32();
             let old = e.mem.u32(array + FIELD_4);
-            e.inline_helper()
-                .call(0x00c7_49f0, &args![block, old, used]);
+            engine_core::typed_call!(crate::havok::FAMILY, 0x00c7_49f0, crate::havok::ragdoll_motion::move_elements(e, crate::word_as(block), crate::word_as(old), crate::word_as(used)); inline);
             let old = e.mem.u32(array + FIELD_4);
             e.vcall(array, SLOT_3, &args![old]);
             e.mem.set_u32(array + FIELD_4, block);
@@ -490,10 +518,26 @@ pub fn bhk_ragdoll_controller_update_constraints_world(e: &mut Engine, this: Ptr
         );
         let held = e.mem.u32(entry + FIELD_8) != 0;
         if (add != 0) && (!held) {
-            e.call(0x00c6_b320, &args![target, entry]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_b320,
+                crate::havok::world_queries::bhk_world_add_ov2(
+                    e,
+                    crate::word_as(target),
+                    crate::word_as(entry)
+                )
+            );
         } else {
             if (add == 0) && held {
-                e.call(0x00c6_8d50, &args![target, entry]);
+                engine_core::typed_call!(
+                    crate::havok::FAMILY,
+                    0x00c6_8d50,
+                    crate::havok::world_queries::bhk_world_remove_ov3(
+                        e,
+                        crate::word_as(target),
+                        crate::word_as(entry)
+                    )
+                );
             }
         }
     }
@@ -570,7 +614,15 @@ pub fn bhk_ragdoll_controller_enable_ragdoll_anim(e: &mut Engine, this: Ptr) {
             array.wrapping_add((u32::from_ne_bytes(index.to_ne_bytes())).wrapping_mul(STRIDE)),
         );
         if e.mem.u32(entry + FIELD_8) != 0 {
-            e.call(0x00c6_8d50, &args![target, entry]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00c6_8d50,
+                crate::havok::world_queries::bhk_world_remove_ov3(
+                    e,
+                    crate::word_as(target),
+                    crate::word_as(entry)
+                )
+            );
         }
     }
 }
@@ -659,15 +711,12 @@ pub fn bhk_ragdoll_controller_sync_ragdoll_to_3d(e: &mut Engine, this: Ptr) {
             }
         });
         e.mem.set_f32(record + FIELD_30, 1.0f32);
-        e.inline_helper().call(
-            0x00c7_4dd0,
-            &args![Ptr::<()>::new(base + FIELD_10), Ptr::<()>::new(record)],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00c7_4dd0, crate::havok::ragdoll_motion::ni2hk_ov2(e, crate::word_as(Ptr::<()>::new(base + FIELD_10)), crate::word_as(Ptr::<()>::new(record))); inline);
     });
-    e.inline_helper().call(0x00c7_9680, &args![this]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00c7_9680, crate::havok::ragdoll_motion::get_sg_pose_local_space(e, crate::word_as(this)); inline);
     let saved = e.mem.u32(base + FIELD_C);
     e.mem.set_u32(base + FIELD_C, 1);
-    e.inline_helper().call(0x00c7_d030, &args![this, 0u32]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00c7_d030, crate::havok::ragdoll_motion::update_ragdoll_rigid_bodies(e, crate::word_as(this), crate::word_as(0u32)); inline);
     e.mem.set_u32(base + FIELD_C, saved);
     let controller = e.mem.u32(base + FIELD_4C);
     if controller != 0 {
@@ -772,8 +821,7 @@ pub fn bhkutilfunctions_update_frame_bytes(e: &mut Engine, node: Ptr, ray: u32, 
     const FRAME_BYTES: u32 = 0x3c;
     e.with_stack(FRAME_BYTES, |e, best| {
         e.mem.set_u32(best.addr(), 0);
-        e.inline_helper()
-            .call(0x00c7_fcc0, &args![node, ray, best, flag]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00c7_fcc0, crate::havok::world_queries::nearest_ray_hit(e, crate::word_as(node), crate::word_as(ray), crate::word_as(best), crate::word_as(flag)); inline);
         e.mem.u32(best.addr())
     })
 }
@@ -921,7 +969,7 @@ pub fn bhk_rigid_body_link_object(e: &mut Engine, this: Ptr, stream: u32) {
         loop {
             let linked = e.call(0x00a6_3430, &args![stream]).u32();
             if linked != 0 {
-                e.inline_helper().call(0x00c8_ef80, &args![this, linked]);
+                engine_core::typed_call!(crate::havok::FAMILY, 0x00c8_ef80, crate::havok::ragdoll_motion::add_act_con(e, crate::word_as(this), crate::word_as(linked)); inline);
             }
             remaining -= 1;
             if remaining == 0 {
@@ -1728,7 +1776,11 @@ pub fn hk_rotation_renormalize(e: &mut Engine, this: Ptr) {
 pub fn bhk_rigid_body_t_load_binary(e: &mut Engine, this: Ptr, stream: u32) {
     const FRAME_BYTES: u32 = 4;
     const SLOT: u32 = 0xb4;
-    e.call(0x00c8_ea30, &args![this, stream]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00c8_ea30,
+        crate::havok::ragdoll_motion::load_binary(e, this.cast(), stream)
+    );
     e.with_stack(FRAME_BYTES, |e, created| {
         e.vcall(this.addr(), SLOT, &args![created]);
     });
@@ -1828,7 +1880,16 @@ pub fn hkp_world_operation_util_merge_islands(e: &mut Engine, world: Ptr, first:
     } else {
         let first_island = e.mem.u32(first.addr() + ENTITY_ISLAND);
         let second_island = e.mem.u32(second.addr() + ENTITY_ISLAND);
-        e.call(0x00cb_4c60, &args![world_addr, first_island, second_island]);
+        engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00cb4c60,
+            crate::havok::world_simulation::internal_merge_two_islands(
+                e,
+                crate::word_as(world_addr),
+                crate::word_as(first_island),
+                crate::word_as(second_island)
+            )
+        );
     }
 }
 
@@ -2323,7 +2384,11 @@ pub fn hk_array_construct(
         e.mem.set_u32(array, arg_2);
         e.mem.set_u32(array + FIELD_4, arg_3);
         e.mem.set_u32(array + FIELD_8, arg_3 | NOT_OWNED);
-        e.call(0x00cd_b150, &args![this, arg_0, arg_1, array]);
+        engine_core::typed_call!(
+            super::FAMILY,
+            0x00cd_b150,
+            super::animation_tracks::resize_pose(e, this, arg_0, arg_1, Ptr::new(array))
+        );
     });
     this
 }

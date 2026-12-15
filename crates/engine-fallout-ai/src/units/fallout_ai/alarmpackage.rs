@@ -414,7 +414,7 @@ pub fn crime_destructor(e: &mut Engine, this: Ptr<Crime>) {
     let base = this.addr();
     let owner: u32 = e.global(CLEANUP_OWNER);
     if owner != 0 && !e.call(CLEANUP_TEST, &args![owner]).bool() {
-        crime_clear_actor_know_list(e, this);
+        e.call(0x009e_ba30, &args![this]);
         e.call(LISTS_FORGET_CRIME, &args![PROCESS_LISTS, base]);
         let target = e.get(this, Crime::pcrimetarget);
         if target != 0 {

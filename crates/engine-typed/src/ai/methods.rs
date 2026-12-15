@@ -2623,7 +2623,7 @@ pub fn player_character_set_selected_spell(e: &mut Engine, this: Ptr, spell: u32
         return;
     }
     if !current.is_null() {
-        e.call(0x0040_b800, &args![current, 1u32]);
+        engine_core::typed_call!(crate::magic::FAMILY, 0x0040b800, crate::magic::effect_updates::magic_item_unload(e, crate::word_as(current), crate::word_as(1u32)); registers current, 1u32);
     }
     e.mem.set_u32(
         this.byte_add(P_SELECTED_SPELL).addr(),
@@ -2631,7 +2631,7 @@ pub fn player_character_set_selected_spell(e: &mut Engine, this: Ptr, spell: u32
     );
     let selected = Ptr::<()>::new(e.mem.u32(this.byte_add(P_SELECTED_SPELL).addr()));
     if !selected.is_null() {
-        e.call(0x0040_a420, &args![selected, 0u32]);
+        engine_core::typed_call!(crate::magic::FAMILY, 0x0040a420, crate::magic::effect_updates::magic_item_preload(e, crate::word_as(selected), crate::word_as(0u32)); registers selected, 0u32);
     }
     engine_core::typed_call!(
         crate::ai::FAMILY,
@@ -4078,7 +4078,15 @@ pub fn combatstate_invoke_clear_cover_location(e: &mut Engine, this: Ptr) {
             crate::scripts::fields::tesscriptfunctions_read_u8_at_1(e, crate::word_as(cover))
         ) != 0))
     {
-        e.call(0x009a_03d0, &args![this, 0u32]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x009a_03d0,
+            crate::ai::combat_decisions::combat_state_clear_cover_location(
+                e,
+                crate::word_as(this),
+                crate::word_as(0u32)
+            )
+        );
     }
     let cover = e.mem.u32(this.byte_add(P_SECONDARY_COVER_LOCATION).addr());
     if (cover != 0)
@@ -4088,7 +4096,15 @@ pub fn combatstate_invoke_clear_cover_location(e: &mut Engine, this: Ptr) {
             crate::scripts::fields::tesscriptfunctions_read_u8_at_1(e, crate::word_as(cover))
         ) != 0))
     {
-        e.call(0x009a_0470, &args![this, 0u32]);
+        engine_core::typed_call!(
+            crate::ai::FAMILY,
+            0x009a_0470,
+            crate::ai::combat_decisions::combat_state_clear_secondary_cover_location(
+                e,
+                crate::word_as(this),
+                crate::word_as(0u32)
+            )
+        );
     }
 }
 

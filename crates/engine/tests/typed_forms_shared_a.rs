@@ -14,6 +14,9 @@
 #[path = "speedtree/crt_fixture.rs"]
 mod crt_fixture;
 
+#[path = "typed_forms/chunks.rs"]
+mod chunks;
+
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
@@ -257,7 +260,7 @@ fn world(e: &mut Engine, seed: u32) {
         word(engine_core::x87::fistp_chop(value) as u32)
     });
     e.register(0x0042_f5d0, |_, _| word(SAVE_AREA));
-    e.register(0x0047_2890, |e, a| {
+    chunks::read_data(e, |e, a| {
         e.mem.write(a[1], b"Name\0");
         Ret::default()
     });
@@ -270,7 +273,6 @@ fn world(e: &mut Engine, seed: u32) {
         0x0046_ffb0,
         0x0047_0470,
         0x0090_5820,
-        0x0048_18e0,
         0x0040_37f0,
     ] {
         e.register(addr, nothing);
@@ -405,6 +407,7 @@ fn load_full_name() {
         form_components::load_full_name(u32, u32)
     ))
     .forms()
+    .goes_by_address(&[chunks::READ_DATA])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1, 5, 16, 17, 0xffff_fff0, 0xffff_fff8]),
@@ -415,6 +418,7 @@ fn load_full_name() {
         world(e, 0);
         // 0: no file; 1: no component; 2: another chunk; 3: `FULL`.
         let file = block(e, 0x300);
+        chunks::record(e, file, 0, vec![], 0);
         e.mem.set_u32(
             file + CHUNK_TYPE,
             if case.word(0) == 2 {
@@ -971,7 +975,7 @@ fn add_to_container() {
         leveled_list::add_to_container(u32, u16, u16, u32, i32)
     ))
     .forms()
-    .goes_by_address(&[0x0047_6be0])
+    .goes_by_address(&[0x0047_6be0, 0x0063_f7b0])
     .goes_by_address(&[0x0048_3710, 0x0096_a2d0])
     .max_cases(1500)
     .inputs(&[
@@ -993,6 +997,10 @@ fn add_to_container() {
         e.mem.set_u32(CAN_ADD_ANSWER, case.word(9));
         let l = scenario_list(e, case.word(0), case.word(5));
         let container = block(e, 0xc);
+        // An empty item list (+4: no item, no next; 00717e50 and 008256d0, called at 00481925 and
+        // 00481936): AddObjectToContainer (004818e0) runs as itself and walks it.
+        e.mem.set_u32(container + 4, 0);
+        e.mem.set_u32(container + 8, 0);
         vec![
             l,
             case.word(1),
@@ -1012,7 +1020,7 @@ fn add_for_reference() {
         leveled_list::add_for_reference(u32, u32, u32)
     ))
     .forms()
-    .goes_by_address(&[0x005d_43c0])
+    .goes_by_address(&[0x005d_43c0, 0x0063_f7b0])
     .goes_by_address(&[0x0047_6be0])
     .goes_by_address(&[0x0048_3710, 0x0096_a2d0])
     .max_cases(800)
@@ -1040,6 +1048,10 @@ fn add_for_reference() {
         let l = scenario_list(e, 0, 1);
         let reference = block(e, 0x60);
         let container = block(e, 0xc);
+        // An empty item list (+4: no item, no next; 00717e50 and 008256d0, called at 00481925 and
+        // 00481936): AddObjectToContainer (004818e0) runs as itself and walks it.
+        e.mem.set_u32(container + 4, 0);
+        e.mem.set_u32(container + 8, 0);
         // 0: both; 1: no reference; 2: no container.
         vec![
             l,

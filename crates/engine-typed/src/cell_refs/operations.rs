@@ -1,11 +1,15 @@
 //! Field tests, component operations, and calls through object slots.
 
-use engine_core::{args, entry, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 // Typed from 00435e20
 pub fn extra_friend_hits_get_hit_count(e: &mut Engine, this: Ptr) -> u32 {
     const HITS: u32 = 0xc;
-    e.call(0x0043_5e40, &args![this]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0043_5e40,
+        crate::cell_refs::scene_effects::extra_friend_hits_remove_old_hits(e, crate::word_as(this))
+    );
     let hits = this.byte_add(HITS);
     engine_core::typed_call!(
         engine_core::typed::leaf::FAMILY,
@@ -380,7 +384,11 @@ pub fn model_model(
             engine_core::Ptr::new(0)
         )
     );
-    e.call(0x0043_ace0, &args![this, name, stream, prepare, force]);
+    typed_call!(
+        super::FAMILY,
+        0x0043_ace0,
+        super::model_requests::model_init_model(e, this.cast(), name, stream, prepare, force)
+    );
     this
 }
 
@@ -608,7 +616,11 @@ pub fn modelloader_test_texture_map_find(
     file_entry: u32,
     out: Ptr,
 ) -> bool {
-    let bucket = e.call(0x0043_c530, &args![file_entry]).u32();
+    let bucket = typed_call!(
+        super::FAMILY,
+        0x0043_c530,
+        super::model_requests::palette_bucket(e, file_entry)
+    );
     e.call(0x00a6_1a60, &args![this, bucket, file_entry, out])
         .bool()
 }
@@ -843,7 +855,11 @@ pub fn queued_tree_billboard_finish(e: &mut Engine, this: Ptr) {
 pub fn iomanager_add_post_process_task(e: &mut Engine, task: Ptr) {
     const TASK_QUEUE: u32 = 0x0120_2d98;
     let manager = e.mem.u32(TASK_QUEUE);
-    e.call(0x0043_d6b0, &args![Ptr::<()>::new(manager), task]);
+    typed_call!(
+        super::FAMILY,
+        0x0043_d6b0,
+        super::model_requests::queue_post_process(e, Ptr::new(manager), task.cast())
+    );
 }
 
 // Typed from 0043d850
@@ -909,7 +925,7 @@ pub fn queued_magic_item_check_finished(e: &mut Engine, this: Ptr) {
         crate::cell_refs::methods::modelloader_test_finished_count_getter(e, crate::word_as(this))
     ) {
         let magic_item = Ptr::<()>::new(e.mem.u32(this.byte_add(P_MAGIC_ITEM).addr()));
-        e.call(0x0040_ab70, &args![magic_item]);
+        engine_core::typed_call!(crate::magic::FAMILY, 0x0040ab70, crate::magic::effect_updates::magic_item_finished_loading(e, crate::word_as(magic_item)); registers magic_item);
         if ((engine_core::typed_call!(
             engine_core::typed::leaf::FAMILY,
             0x0044_ddc0,
@@ -1390,7 +1406,11 @@ pub fn queued_replacement_kf_list_cancel(e: &mut Engine, this: Ptr, first: u32, 
 pub fn queued_head_queue_me(e: &mut Engine, this: Ptr) {
     const P_NPC: u32 = 0x28;
     const SLOT: u32 = 0x28;
-    let key = u32::from(e.call(0x0043_cc60, &args![this]).u8());
+    let key = u32::from(typed_call!(
+        super::FAMILY,
+        0x0043_cc60,
+        super::model_requests::task_priority_byte(e, this.cast())
+    ));
     let npc = Ptr::<()>::new(e.mem.u32(this.byte_add(P_NPC).addr()));
     engine_core::typed_call!(
         crate::facegen::FAMILY,
@@ -1429,7 +1449,11 @@ pub fn queued_head_check_finished(e: &mut Engine, this: Ptr) {
 
 // Typed from 0043eff0
 pub fn queued_helmet_post_process(e: &mut Engine, this: Ptr) {
-    e.call(0x0043_fb80, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0043_fb80,
+        super::model_requests::queued_helmet_attach(e, this.cast())
+    );
 }
 
 // Typed from 0043f1f0
@@ -1534,7 +1558,11 @@ pub fn io_task_construct(e: &mut Engine, this: Ptr, priority: u32) -> Ptr {
 
 // Typed from 004405b0
 pub fn modelloader_invoke(e: &mut Engine, this: Ptr, priority: u8) {
-    e.call(0x0044_05d0, &args![this, priority]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_05d0,
+        super::model_requests::set_task_priority(e, this.cast(), priority)
+    );
 }
 
 // Typed from 004406b0
@@ -1765,7 +1793,11 @@ pub fn queued_actor_queue_me(e: &mut Engine, this: Ptr) {
     ) {
         engine_core::typed_call!(crate::ai::FAMILY, 0x008b_7360, crate::ai::actor_locomotion::reload_locomotion(e, crate::word_as(reference), 1u8, crate::word_as(this)); words reference, 1u32, this);
     }
-    e.call(0x0043_fed0, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0043_fed0,
+        super::model_requests::queued_reference_queue_me(e, this.cast())
+    );
     let loader = e.mem.u32(MODEL_LOADER);
     engine_core::typed_call!(crate::cell_refs::FAMILY, 0x0044_1290, crate::cell_refs::reference_updates::modelloader_get_tls_queued_flag_2(e, crate::word_as(Ptr::<()>::new(loader)), crate::word_as(old_flag)); words Ptr::<()>::new(loader), old_flag);
 }
@@ -1881,7 +1913,11 @@ pub fn modelloader_call_member_reference_query(e: &mut Engine, this: Ptr) {
             0x0055_9450,
             engine_core::typed::leaf::word_at_0(e, helmet_slot)
         );
-        e.call(0x0043_fb80, &args![helmet]);
+        typed_call!(
+            super::FAMILY,
+            0x0043_fb80,
+            super::model_requests::queued_helmet_attach(e, Ptr::new(helmet))
+        );
     }
 }
 
@@ -2311,7 +2347,11 @@ pub fn model_loader_load_addon_nodes(e: &mut Engine, this: Ptr, object: Ptr, nod
             crate::cell_refs::fields::modelloader_test_bit_7_at_8(e, crate::word_as(object))
         ))
     {
-        e.call(0x0044_8a90, &args![this, node]);
+        typed_call!(
+            super::FAMILY,
+            0x0044_8a90,
+            super::model_requests::model_loader_load_addons(e, this, node)
+        );
     }
 }
 
@@ -3082,7 +3122,18 @@ pub fn query_elapsed_time_owner(e: &mut Engine) -> f32 {
 
 // Typed from 004a4c90
 pub fn bgsprimitive_query(e: &mut Engine, this: Ptr, other: Ptr) -> u32 {
-    u32::from(!e.call(0x004a_4cc0, &args![this, other]).bool())
+    u32::from(
+        !engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x004a_4cc0,
+            crate::cell_refs::scene_effects::equal_float_lanes(
+                e,
+                crate::word_as(this),
+                crate::word_as(other)
+            )
+        ))
+        .bool(),
+    )
 }
 
 // Typed from 004a5200
@@ -3767,7 +3818,7 @@ pub fn exterior_cell_loader_task_run(e: &mut Engine, this: Ptr) {
     );
     let data = e.mem.u32(this.addr() + FIELD_1C);
     let cell = e.mem.u32(data + FIELD_C);
-    e.call(0x0055_71a0, &args![cell, 1u32]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005571a0, crate::cell_refs::cell_state::tes_object_cell_queue_references(e, crate::word_as(cell), crate::word_as(1u32)); registers cell, 1u32);
 }
 
 // Typed from 00527d00
@@ -3827,7 +3878,7 @@ pub fn exterior_cell_loader_task_cancel(e: &mut Engine, this: Ptr) {
             )
         )
     {
-        e.call(0x0046_2290, &args![e.mem.u32(DATA_HANDLER_GLOBAL), cell]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0046_2290, crate::forms::plugin_loading::unload_cell(e, crate::word_as(e.mem.u32(DATA_HANDLER_GLOBAL)), crate::word_as(cell)); registers e.mem.u32(DATA_HANDLER_GLOBAL), cell);
     }
     let x = e.mem.u16(data);
     let y = e.mem.u16(data + FIELD_4);
@@ -4110,7 +4161,7 @@ pub fn tesobjectcell_invoke_detach_time_source(e: &mut Engine, this: Ptr) {
 // Typed from 00553300
 pub fn tesobjectcell_query_argument_1(e: &mut Engine, size: u32) -> u32 {
     const ARGUMENT_1: u8 = 0x10;
-    e.call(0x0055_3320, &args![ARGUMENT_1, size]).u32()
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00553320, crate::cell_refs::cell_state::allocate_aligned(e, crate::word_as(ARGUMENT_1), crate::word_as(size)); registers ARGUMENT_1, size).u32()
 }
 
 // Typed from 00553440
@@ -4332,7 +4383,10 @@ pub fn tesobjectcell_get3_d(e: &mut Engine, this: Ptr, flag: u8) {
                 crate::word_as(flag)
             )
         );
-        e.call(0x004b_6f90, &args![node]);
+        {
+            let arg0 = node;
+            engine_core::typed_call!(crate::forms::FAMILY, 0x004b_6f90, crate::forms::impact_records::prepare_object_with_no_lighting_recurse(e, crate::word_as(arg0)); registers arg0)
+        };
     }
 }
 
@@ -4341,7 +4395,7 @@ pub fn render_test_cell_construct(e: &mut Engine, this: Ptr) -> Ptr {
     const FIELD_18: u32 = 0x18;
     const RENDER_FAILURE_CALLBACK: u32 = 0x0055_86c0;
     const FIELD_1C: u32 = 0x1c;
-    e.call(0x0055_7d50, &args![this]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00557d50, crate::cell_refs::cell_state::initialize_render_limits(e, crate::word_as(this)); registers this);
     e.mem
         .set_u32(this.addr() + FIELD_18, RENDER_FAILURE_CALLBACK);
     e.mem.set_u32(this.addr() + FIELD_1C, 0);
@@ -4352,7 +4406,7 @@ pub fn render_test_cell_construct(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn tesobjectcell_construct(e: &mut Engine, this: Ptr) -> Ptr {
     const FIELD_1C: u32 = 0x1c;
     const FIELD_28: u32 = 0x28;
-    e.call(0x0055_7d50, &args![this]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00557d50, crate::cell_refs::cell_state::initialize_render_limits(e, crate::word_as(this)); registers this);
     engine_core::typed_call!(
         engine_core::typed::leaf::FAMILY,
         0x0068_15c0,
@@ -4368,7 +4422,7 @@ pub fn tesobjectcell_construct(e: &mut Engine, this: Ptr) -> Ptr {
 
 // Typed from 005586c0
 pub fn tesobjectcell_invoke_3(e: &mut Engine, record: Ptr) {
-    e.call(0x0055_86e0, &args![record]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005586e0, crate::cell_refs::cell_state::tes_object_cell_save_render_failure_data(e, crate::word_as(record)); registers record);
 }
 
 // Typed from 005594b0
@@ -4660,7 +4714,11 @@ pub fn tesobjectrefr_update_memset(e: &mut Engine, this: Ptr) {
             crate::extra_data::copy::thread_flag_4(e, crate::word_as(loading))
         ))
     {
-        e.call(0x0057_c300, &args![this]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_c300,
+            crate::cell_refs::scene_effects::delete_loaded_data(e, crate::word_as(this))
+        );
     }
 }
 
@@ -5294,8 +5352,14 @@ pub fn tesobjectrefr_invoke_in_order_2(e: &mut Engine, this: Ptr, amount: f32, f
         0x007a_f430,
         engine_core::typed::leaf::word_at_20(e, me)
     );
-    let destruction = e.call(0x0047_5400, &args![base]).u32();
-    e.call(0x0047_5b20, &args![destruction, me, amount, flag]);
+    let destruction = { let arg0 = base; engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5400, crate::forms::impact_records::bgs_destructible_object_form_get_destruction_form(e, crate::word_as(arg0)); registers arg0) }.u32();
+    {
+        let arg0 = destruction;
+        let arg1 = me;
+        let arg2 = amount;
+        let arg3 = flag;
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0047_5b20, crate::forms::impact_records::apply_stage_damage(e, crate::word_as(arg0), crate::word_as(arg1), crate::word_as(arg2), crate::word_as(arg3)); registers arg0, arg1, arg2, arg3)
+    };
 }
 
 // Typed from 0057a3c0
@@ -5319,7 +5383,16 @@ pub fn tes_object_refr_update_addon_node_sounds(e: &mut Engine, this: Ptr, flag:
             )
         )
     {
-        e.call(0x0057_a410, &args![this, model, flag]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0057_a410,
+            crate::cell_refs::scene_effects::play_reference_sound(
+                e,
+                crate::word_as(this),
+                crate::word_as(model),
+                crate::word_as(flag)
+            )
+        );
     }
 }
 
@@ -5519,7 +5592,16 @@ pub fn tes_world_space_add_persistent_ref(e: &mut Engine, this: Ptr, reference: 
         crate::cell_refs::methods::tes_world_space_create_persistent_cell(e, crate::word_as(this))
     ))
     .ptr::<()>();
-    e.call(0x0054_8230, &args![cell, reference, 0u32]);
+    engine_core::typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_8230,
+        crate::cell_refs::scene_effects::tes_object_cell_add_reference(
+            e,
+            crate::word_as(cell),
+            crate::word_as(reference),
+            crate::word_as(0u32)
+        )
+    );
 }
 
 // Typed from 00588a40

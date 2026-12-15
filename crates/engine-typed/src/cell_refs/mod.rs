@@ -64,6 +64,7 @@
 pub mod attach;
 pub mod cell_file;
 pub mod cell_members;
+pub mod cell_state;
 pub mod cell_walks;
 pub mod components;
 pub mod destroy;
@@ -76,6 +77,7 @@ pub mod load_3d;
 pub mod loader_members;
 pub mod local_map;
 pub mod methods;
+pub mod model_requests;
 pub mod operations;
 pub mod placeable_water;
 pub mod queue;
@@ -89,11 +91,13 @@ pub mod refr_lifecycle;
 pub mod refr_members;
 pub mod refr_ownership;
 pub mod scene;
+pub mod scene_effects;
 pub mod scenegraph;
 pub mod script;
 pub mod tes;
 pub mod tes_p2;
 pub mod tesland;
+pub mod world_terrain;
 
 use crate::{dispatch, draw, game_update, slot_target};
 use engine_core::ptr::Ptr;
@@ -454,13 +458,17 @@ entry!(0x008d_0360, answers_true(u32) -> bool),
     all.extend(local_map::funcs());
     all.extend(cell_file::funcs());
     all.extend(cell_members::funcs());
+    all.extend(cell_state::funcs());
     all.extend(refr_lifecycle::funcs());
     all.extend(refr_animation::funcs());
     all.extend(refr_ownership::funcs());
+    all.extend(world_terrain::funcs());
+    all.extend(scene_effects::funcs());
     all.extend(destroy::funcs());
     all.extend(fields::funcs());
     all.extend(lifecycle::funcs());
     all.extend(methods::funcs());
+    all.extend(model_requests::funcs());
     all.extend(operations::funcs());
     all.extend(components::funcs());
     all.extend(records::funcs());
@@ -471,8 +479,6 @@ entry!(0x008d_0360, answers_true(u32) -> bool),
     all
 }
 
-/// `TESObjectCELL::Load3D` (Xbox PDB).
-const CELL_LOAD_3D: u32 = 0x0054_5cf0;
 /// The cell's scripts' run (`(cell, 0, 0)`).
 const CELL_RUN_SCRIPTS: u32 = 0x0054_c740;
 /// The global `TES` pointer.
@@ -515,8 +521,6 @@ const MODEL_LOADER_QUEUE_REFERENCE: u32 = 0x0044_4850;
 const MODEL_LOADER_POINTER: u32 = 0x011c_3b3c;
 /// The save object (a global), whose test `0054bcf0` asks of an actor.
 const SAVE_GAME_POINTER: u32 = 0x011d_e45c;
-/// `TESObjectCELL::AttachReference3D` (`(cell, reference, 0)`).
-const CELL_ATTACH_REFERENCE_3D: u32 = 0x0054_8880;
 /// The base form type whose flag `0x40000000` (the word at +0x48, `00452440` through `00452460` and
 /// `00624700`) keeps its reference's 3D from being attached here.
 const FORM_TYPE_23: u8 = 0x23;
@@ -612,7 +616,7 @@ fn slot_3d(e: &mut Engine, reference: u32) -> u32 {
 /// walk, so when it is a marker it comes up once, at the end of the second walk, and when it is not
 /// it comes up in both walks. Kept as the exe does it.
 pub fn references_after_load(e: &mut Engine, this: u32, flag: u8) {
-    let node_3d = e.call(CELL_LOAD_3D, &args![this]).u32();
+    let node_3d = engine_core::typed_call!(crate::cell_refs::FAMILY, 0x00545cf0, crate::cell_refs::cell_state::tes_object_cell_load_3d(e, crate::word_as(this)); registers this).u32();
     e.call(CELL_RUN_SCRIPTS, &args![this, 0u32, 0u32]);
     let scripts = typed_call!(
         FAMILY,
@@ -752,7 +756,16 @@ fn bring_up(e: &mut Engine, cell: u32, item: u32, priority: u32) {
             }
         }
         if attach {
-            e.call(CELL_ATTACH_REFERENCE_3D, &args![cell, item, 0u32]);
+            engine_core::typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_8880,
+                crate::cell_refs::scene_effects::tes_object_cell_attach_reference_3d(
+                    e,
+                    crate::word_as(cell),
+                    crate::word_as(item),
+                    crate::word_as(0u32)
+                )
+            );
         }
     }
 }

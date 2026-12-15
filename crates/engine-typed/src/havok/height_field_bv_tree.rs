@@ -90,7 +90,7 @@ fn x87_round32(value: f64) -> f64 {
 
 /// One lane of an SSE arithmetic instruction: a NaN in the destination operand wins
 /// (quieted), then a NaN in the source operand, otherwise `op`.
-fn sse(dest: u32, source: u32, op: impl Fn(f32, f32) -> f32) -> u32 {
+pub(super) fn sse(dest: u32, source: u32, op: impl Fn(f32, f32) -> f32) -> u32 {
     let quiet = 0x0040_0000;
     if f32::from_bits(dest).is_nan() {
         dest | quiet
@@ -146,7 +146,7 @@ fn corner(e: &mut Engine, shape: u32, x: i32, z: i32) -> u32 {
 }
 
 /// The memory router's allocator (`00c85750`, `+0x10`).
-pub(super) fn allocator(e: &mut Engine) -> u32 {
+pub(crate) fn allocator(e: &mut Engine) -> u32 {
     let router = engine_core::typed_call!(
         crate::havok::FAMILY,
         0x00c8_5750,

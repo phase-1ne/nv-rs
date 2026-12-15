@@ -72,10 +72,7 @@ const FORM_TYPE: u32 = 4;
 const FORM_TYPE_CELL: u32 = 0x39;
 const FORM_TYPE_LAND: u32 = 0x42;
 
-const FILE_SET_OFFSET: u32 = 0x0047_23a0;
-const FILE_FIND_FORM: u32 = 0x0047_34d0;
 /// `cdecl(form id, file)`: whether the file asks for the form.
-const FILE_FORM_WANTED: u32 = 0x0047_3ff0;
 /// `TESWorldSpace::FindCellInFile` (Xbox PDB) `(world space, file, x, y)`: overridable.
 const WORLD_SPACE_FIND_CELL_IN_FILE: u32 = 0x0058_54f0;
 const CELL_CHILD_TYPE_TEST: u32 = 0x0055_48a0;
@@ -89,7 +86,6 @@ const LIST_COUNT_NON_NULL: u32 = 0x005a_e380;
 const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
 const TEMP_DATA_CELL: u32 = 0x011c_3f30;
 const DATA_HANDLER_LOADING_TEMP_DATA: u32 = 0x61a;
-const DATA_HANDLER_LOAD_FORM: u32 = 0x0046_7bd0;
 const CHANGE_FLAGS_8: u32 = 8;
 
 /// The cell's two counts of references with visible distant 3D (16-bit words).
@@ -97,7 +93,6 @@ const CELL_VISIBLE_DISTANT: u32 = 0xa8;
 const CELL_LOADED_VISIBLE_DISTANT: u32 = 0xaa;
 /// The cell's step before the unload, its land and the land's setter, the step for a base form of
 /// type 0x23 with the flag `0x40000000` (`00452440`).
-const CELL_BEFORE_UNLOAD: u32 = 0x0055_76c0;
 /// The loaded references (a global) and their removal of one.
 const LOADED_REFERENCES: u32 = 0x011c_95c8;
 /// The actor's leave of its process.
@@ -287,7 +282,7 @@ pub fn find_in_master_file(e: &mut Engine, this: u32, file: u32) -> bool {
             super::cell_members::interior_data_word_28(e, this)
         );
         if offset != 0 {
-            e.call(FILE_SET_OFFSET, &args![file, offset]);
+            engine_core::typed_call!(crate::forms::FAMILY, 0x0047_23a0, crate::forms::plugin_loading::set_offset(e, crate::word_as(file), crate::word_as(offset)); registers file, offset);
         }
     } else {
         let world = typed_call!(
@@ -359,10 +354,10 @@ pub fn load_all_temp_data(e: &mut Engine, this: u32) -> bool {
                 0
             };
             if offset != 0 {
-                if e.call(FILE_SET_OFFSET, &args![file, offset]).bool() {
+                if engine_core::typed_call!(crate::forms::FAMILY, 0x0047_23a0, crate::forms::plugin_loading::set_offset(e, crate::word_as(file), crate::word_as(offset)); registers file, offset).bool() {
                     positioned = true;
                 }
-            } else if e.call(FILE_FIND_FORM, &args![file, this]).bool() {
+            } else if engine_core::typed_call!(crate::forms::FAMILY, 0x0047_34d0, crate::forms::plugin_loading::find_form(e, crate::word_as(file), crate::word_as(this)); registers file, this).bool() {
                 positioned = true;
             }
             if !positioned
@@ -506,7 +501,7 @@ pub fn load_temp_data_from_file(e: &mut Engine, this: u32, file: u32) -> bool {
             break;
         }
         let id = record_form_id(e, file);
-        if e.call(FILE_FORM_WANTED, &args![id, file]).bool() {
+        if engine_core::typed_call!(crate::forms::FAMILY, 0x0047_3ff0, crate::forms::plugin_loading::file_matches_key(e, crate::word_as(id), crate::word_as(file)); registers id, file).bool() {
             let form = typed_call!(
                 forms::FAMILY,
                 0x0048_39c0,
@@ -525,12 +520,7 @@ pub fn load_temp_data_from_file(e: &mut Engine, this: u32, file: u32) -> bool {
                 && e.mem.u32(record_of(file).wrapping_add(RECORD_FLAGS)) & RECORD_FLAG_20 != 0;
             if form == 0 && !known && !flagged {
                 let handler = e.global::<u32>(DATA_HANDLER_POINTER);
-                if !e
-                    .call(
-                        DATA_HANDLER_LOAD_FORM,
-                        &args![handler, file, 0u32, form, 0u32],
-                    )
-                    .bool()
+                if !engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::forms::FAMILY, 0x0046_7bd0, crate::forms::plugin_loading::load_record_by_id(e, crate::word_as(handler), crate::word_as(file), crate::word_as(0u32), crate::word_as(form), crate::word_as(0u32)); words handler, file, 0u32, form, 0u32)).bool()
                 {
                     loaded = false;
                 }
@@ -584,7 +574,7 @@ pub fn unload_temp_data(e: &mut Engine, this: u32) {
     e.mem
         .set_u16(this.wrapping_add(CELL_LOADED_VISIBLE_DISTANT), 0);
     let saved = set_loader_flag(e, 0);
-    e.call(CELL_BEFORE_UNLOAD, &args![this]);
+    engine_core::typed_call!(crate::cell_refs::FAMILY, 0x005576c0, crate::cell_refs::cell_state::remove_reference_obstacles(e, crate::word_as(this)); registers this);
     let mut node = this.wrapping_add(CELL_REFERENCES);
     let mut previous = 0u32;
     while live_node(e, node) {

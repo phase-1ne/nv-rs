@@ -1786,6 +1786,7 @@ fn moon_initialize_builds_the_quads_and_nodes() {
         })
         .goes_by_address(&[0x00aa_1070])
         .goes_by_address(&[0x0043_9410, 0x0043_fa80])
+        .goes_by_address(&[0x0052_4ac0])
         .run()
         .assert_same();
 }
@@ -1947,6 +1948,7 @@ fn moon_update_moves_and_shows_the_parts() {
             words
         })
         .goes_by_address(&[0x0043_fa80])
+        .goes_by_address(&[0x0052_4ac0])
         .run()
         .assert_same();
 }
@@ -3013,7 +3015,13 @@ fn precipitation_load_ov2_rotates_the_roots_and_builds_children() {
         sky_precipitation::precipitation_load_ov2(Ptr<Precipitation>, Ptr)
     ))
     .family(&SKY)
-    .goes_by_address(&[0x0055_9450, 0x0066_b0d0, 0x00a5_ecb0, 0x00aa_13e0])
+    .goes_by_address(&[
+        0x0055_9450,
+        0x0066_b0d0,
+        0x00a5_ecb0,
+        0x00aa_13e0,
+        0x0044_7080,
+    ])
     .goes_by_address(&[
         0x0043_b230,
         0x0043_b4a0,
@@ -3116,6 +3124,7 @@ fn precipitation_update_reloads_and_scales() {
         sky_precipitation::precipitation_update(Ptr<Precipitation>, f32)
     ))
     .family(&SKY)
+    .goes_by_address(&[0x0044_72a0])
     .goes_by_address(&[
         0x0046_dd00,
         0x0047_6c90,

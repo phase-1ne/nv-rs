@@ -48,6 +48,8 @@ pub(super) trait Nodes {
     /// The families the tree node's code reaches.
     fn nodes(self) -> Diff;
     fn constructs_node(self) -> Diff;
+    /// [`Nodes::constructs_node`] over [`Trees::trees_over_create_tree`].
+    fn constructs_node_over_create_tree(self) -> Diff;
     /// The words of calls that point to locals, each with how much the callee finds there
     /// ([`Diff::local_at`]).
     fn locals(self, words: &[(u32, usize, u32)]) -> Diff;
@@ -55,18 +57,15 @@ pub(super) trait Nodes {
 
 impl Nodes for Diff {
     fn nodes(self) -> Diff {
-        self.trees()
-            // The CRT computes nonnegative square roots inline in the quaternion conversion.
-            .ignore_calls(&[0x00ed_2808, 0x00ec_605d])
-            .family(&pathing::PATHING)
-            .family(&ai::AI)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&cell_refs::CELL_REFS)
-            .family(&setup::SETUP)
+        node_families(self.trees())
     }
 
     fn constructs_node(self) -> Diff {
         self.nodes().goes_by_address(&[EXTRA_DATA_FLOATS])
+    }
+
+    fn constructs_node_over_create_tree(self) -> Diff {
+        node_families(self.trees_over_create_tree()).goes_by_address(&[EXTRA_DATA_FLOATS])
     }
 
     fn locals(self, words: &[(u32, usize, u32)]) -> Diff {
@@ -74,6 +73,18 @@ impl Nodes for Diff {
             diff.local_at(callee, word, size)
         })
     }
+}
+
+/// The families of [`Nodes::nodes`] past the trees' own.
+fn node_families(d: Diff) -> Diff {
+    d
+        // The CRT computes nonnegative square roots inline in the quaternion conversion.
+        .ignore_calls(&[0x00ed_2808, 0x00ec_605d])
+        .family(&pathing::PATHING)
+        .family(&ai::AI)
+        .family(&ai_queries::AI_QUERIES)
+        .family(&cell_refs::CELL_REFS)
+        .family(&setup::SETUP)
 }
 
 /// The tree world with the read-only data, the tree manager and the node's vtable.
@@ -160,6 +171,16 @@ pub(super) fn fail_allocation(e: &mut Engine, nth: u32) {
 
 /// What the stand-in at `at` logged.
 pub(super) fn logged(e: &Engine, at: u32) -> Vec<u32> {
+    if at == 0x00c6_b980 {
+        return e
+            .call_log
+            .as_ref()
+            .unwrap()
+            .iter()
+            .filter(|(callee, _)| *callee == at)
+            .flat_map(|(_, words)| words[..2].iter().copied())
+            .collect();
+    }
     (0..e.mem.u32(LOG))
         .filter(|i| e.mem.u32(LOG + 4 + 8 * i) == at)
         .map(|i| e.mem.u32(LOG + 8 + 8 * i))
@@ -275,7 +296,6 @@ pub(super) fn construct_world(e: &mut Engine) {
             (0x0051_d020, 4),
             (EXTRA_DATA_FLOATS, 5),
             (0x00a5_bca0, 2),
-            (0x00c6_b980, 2),
         ],
     );
     e.mem.set_u32(NODE_VTABLE + 0xf4, 0x00a5_ee30);
@@ -320,14 +340,19 @@ const CONSTRUCT: &[Input] = &[
     Input::Of(&[1, 0, 2, 3]),
     Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
 ];
-const MODEL_BODY: u32 = 0x1234_5670;
-const OTHER_BODY: u32 = 0x1234_5680;
-const GIVEN_BODY: u32 = 0x1234_5690;
+const MODEL_BODY: u32 = 0x2234_5670;
+const OTHER_BODY: u32 = 0x2234_5680;
+const GIVEN_BODY: u32 = 0x2234_5690;
 
 fn construct_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
     node_world(e);
     construct_world(e);
     fail_allocation(e, case.word(3));
+    for body in [MODEL_BODY, OTHER_BODY, GIVEN_BODY] {
+        e.map(body, 0x10);
+        e.mem.set_u32(body + 4, 1);
+        e.mem.set_u32(body + 8, 0);
+    }
     let body = case.word(2);
     let model_body = if body == 0 { 0 } else { MODEL_BODY };
     let levels = [case.word(0) as u16, case.word(1) as u16];

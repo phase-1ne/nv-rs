@@ -78,9 +78,7 @@ const LOG_MESSAGE: u32 = 0x005b_5e40;
 const BAD_INIT_ANIMATION_FORMAT: u32 = 0x0108_4840;
 const FOLDER_OF: u32 = 0x0071_7e50;
 
-/// The ragdoll step's callees: the controller's ragdoll animation and the controller's test; and
-/// the pick count override's byte.
-const DO_RAGDOLL_ANIM: u32 = 0x00c7_d630;
+/// The pick count override's byte.
 const PICK_COUNT_OVERRIDE: u32 = 0x0126_77a3;
 
 /// `UpdateActor3DPosition`'s callees: the skip of the position's set, the heading rotation, the
@@ -93,7 +91,6 @@ const MAKE_X_ROTATION: u32 = 0x0052_4ac0;
 const MAKE_Y_ROTATION: u32 = 0x0043_f850;
 const MULTIPLY_BY_RACE: u32 = 0x0056_fac0;
 const CELL_UPDATE_REFERENCE: u32 = 0x0054_a070;
-const FIND_NEXT_COLLISION_OBJECT: u32 = 0x00c8_02d0;
 
 /// The actor's destructor (slot 0x10 with 1), after the exe's test of the pointer.
 fn destroy(e: &mut Engine, actor: u32) {
@@ -445,7 +442,11 @@ pub fn pick_count_override(e: &mut Engine) -> u8 {
 pub fn ragdoll_face_step(e: &mut Engine, this: Ptr, _unused: u32) {
     let actor = this.addr();
     let controller = e.mem.u32(actor.wrapping_add(RAGDOLL_CONTROLLER));
-    e.call(DO_RAGDOLL_ANIM, &args![controller, 1u32]);
+    typed_call!(
+        crate::havok::FAMILY,
+        0x00c7_d630,
+        crate::havok::ragdoll_motion::do_ragdoll_anim(e, Ptr::new(controller), 1u32)
+    );
     let face = typed_call!(
         FAMILY,
         0x008a_dcb0,
@@ -628,7 +629,29 @@ pub fn update_3d_position(e: &mut Engine, this: Ptr) {
                 };
                 if angle(e) != 0.0 {
                     let value = angle(e);
-                    e.call(make, &args![second, value]);
+                    if make == MAKE_X_ROTATION {
+                        typed_call!(
+                            crate::forms::FAMILY,
+                            0x0052_4ac0,
+                            crate::forms::impact_records::nimatrix3_make_x_rotation(
+                                e,
+                                Ptr::new(second),
+                                value
+                            )
+                        );
+                    } else if make == MAKE_Y_ROTATION {
+                        typed_call!(
+                            cell_refs::FAMILY,
+                            0x0043_f850,
+                            cell_refs::model_requests::ni_matrix3_make_y_rotation(
+                                e,
+                                Ptr::new(second),
+                                value
+                            )
+                        );
+                    } else {
+                        e.call(make, &args![second, value]);
+                    }
                     let result = typed_call!(
                         dispatch::FAMILY,
                         0x0043_f8d0,
@@ -705,7 +728,15 @@ pub fn update_3d_position(e: &mut Engine, this: Ptr) {
         || e.vcall(actor, SLOT_FLAG_2E8, &[]).bool()
     {
         let object = e.vcall(actor, SLOT_GET_3D, &[]).u32();
-        let collision = e.call(FIND_NEXT_COLLISION_OBJECT, &args![object]).u32();
+        let collision = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(
+            crate::havok::FAMILY,
+            0x00c8_02d0,
+            crate::havok::world_queries::bhk_util_functions_find_next_collision_object(
+                e,
+                crate::word_as(object)
+            )
+        ))
+        .u32();
         let rigid_body = if collision != 0 {
             typed_call!(
                 distant_terrain::FAMILY,

@@ -36,8 +36,6 @@ pub(super) const DATA_HANDLER: u32 = 0x011c_3f2c;
 const GRID_SLOT_8: u32 = 0x08;
 /// The integer setting `00453980` answers.
 pub(super) const LOADED_CELLS_SETTING: u32 = 0x011c_3c90;
-/// `004539a0`'s callees by address.
-pub(super) const UNLOAD_CELL: u32 = 0x0046_2290;
 /// `TES`'s byte `004539a0` sets last.
 const TES_BYTE_B4: u32 = 0xb4;
 /// The word `00456510` answers.
@@ -57,7 +55,6 @@ const EXTERIOR_WORLD: u32 = 0x011c_a0d8;
 /// `.hkx` suffix and the world's save (`thiscall(world, path)`).
 const PATH_SIZE: u32 = 0x104;
 const HKX_SUFFIX: u32 = 0x0101_7cec;
-const WORLD_SAVE: u32 = 0x00c6_7430;
 /// The flag byte `00456c80` stores.
 const WORLD_FLAG: u32 = 0x011c_3c0d;
 /// `TES`'s byte at +0x60 and the grid's member `00456cb0` hands it to.
@@ -206,7 +203,7 @@ pub fn reset(e: &mut Engine, this: Ptr, first: u8, second: u8) {
     } {
         let cell = interior_cell(e, this.addr());
         let handler = e.global::<u32>(DATA_HANDLER);
-        e.call(UNLOAD_CELL, &args![handler, cell]);
+        engine_core::typed_call!(crate::forms::FAMILY, 0x0046_2290, crate::forms::plugin_loading::unload_cell(e, crate::word_as(handler), crate::word_as(cell)); registers handler, cell);
     }
     typed_call!(
         FAMILY,
@@ -332,7 +329,11 @@ pub fn save_world(e: &mut Engine, _this: Ptr, name: u32) {
             0x0040_6d50,
             crate::crt::game_wrappers::strcat_s(e, path, PATH_SIZE, Ptr::new(HKX_SUFFIX))
         );
-        e.call(WORLD_SAVE, &args![world, path]);
+        typed_call!(
+            crate::havok::FAMILY,
+            0x00c6_7430,
+            crate::havok::world_queries::save_snapshot(e, crate::word_as(world), path.addr())
+        );
     });
 }
 
