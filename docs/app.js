@@ -656,6 +656,23 @@ function bugHunts(config) {
   $("#hunts").replaceChildren(...(config.bug_hunts || []).map((s) => storyCard(s, "hunt")));
 }
 
+// The download button names the exact build it offers: the fork's latest release, its commit,
+// its date and how much of the game was native in it.
+function buildButton(data, config) {
+  const r = data.release;
+  if (!r) return;
+  const btn = $("#build-btn");
+  btn.href = r.url;
+  btn.textContent = `Download build ${r.tag.replace(/^playtest-/, "")}`;
+  $("#build-info").hidden = false;
+  $("#build-info").replaceChildren(
+    el("b", { text: r.name }), el("br"),
+    "Built from ", el("a", { href: `${config.links.repo}/commit/${r.commit}`, target: "_blank", rel: "noopener", text: r.commit.slice(0, 7) }),
+    ` on fork main, ${date(Date.parse(r.published) / 1000, { day: "numeric", month: "short", year: "numeric" })} · `,
+    el("b", { text: `${fmt(r.native)} of ${fmt(r.translated)} native (${pct(r.native, r.translated)})` }),
+    r.assets.length ? ` · ${r.assets.map((a) => a.name.match(/(windows|linux|macos)/i)?.[1]).filter(Boolean).map((s) => ({ windows: "Windows", linux: "Linux", macos: "macOS" })[s.toLowerCase()]).join(", ")}` : "");
+}
+
 function playtestFinds(config) {
   $("#finds").replaceChildren(...(config.playtest_finds || []).map((s) => storyCard(s, "find")));
 }
@@ -961,6 +978,7 @@ function stars() {
   landings(data, config, d);
   bugHunts(config);
   playtestFinds(config);
+  buildButton(data, config);
   tabs();
   reveal();
   $("#foot-data").textContent = `Counts from ${data.ref} at ${data.commit}, ${date(data.commit_time, { day: "numeric", month: "long", year: "numeric" })}. ` +
