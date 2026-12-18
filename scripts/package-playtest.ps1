@@ -154,8 +154,8 @@ try {
     }
     $sha = (Get-FileHash -LiteralPath (Join-Path $stage 'app/FalloutNV.exe') -Algorithm SHA256).Hash
     $launcherSha = (Get-FileHash -LiteralPath (Join-Path $stage 'Play.exe') -Algorithm SHA256).Hash
-    # A GitHub run links to the repository it belongs to (a fork's run to the fork).
-    $repository = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'slaterain/nv-rs' }
+    # A GitHub run links to the repository it belongs to; a package made elsewhere to this fork.
+    $repository = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'phase-1ne/nv-rs' }
     $source = if ($TestBuild) { 'test build, not for release' } else { "Source: https://github.com/$repository/tree/$commit" }
     $build = @("nv-rs Windows preview $Version", "Source commit: $commit", "app\FalloutNV.exe SHA256: $sha", "Play.exe SHA256: $launcherSha", "Platform: Windows x64, Cargo profile $CargoProfile")
     # GitHub's run, which check-unix-package.ps1 asks GitHub about; a run that packaged another
