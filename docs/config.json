@@ -94,14 +94,6 @@
   },
   "upcoming": [
     {
-      "what": "Gamebryo batches",
-      "who": "",
-      "adds": 2169,
-      "system": "gamebryo",
-      "status": "Merging within hours",
-      "url": ""
-    },
-    {
       "what": "Havok batches, fork PR #38",
       "who": "Bipboop-beep",
       "adds": 971,
@@ -261,6 +253,19 @@
         {
           "label": "fork #42",
           "url": "https://github.com/phase-1ne/nv-rs/pull/42"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-18",
+      "title": "Gamebryo lands",
+      "tag": "Gamebryo",
+      "text": "2,169 Gamebryo functions land on the fork in one bundle. The 3D engine goes from 56% to 98% native.",
+      "url": "https://github.com/phase-1ne/nv-rs/commit/dffdfc5c87",
+      "links": [
+        {
+          "label": "dffdfc5",
+          "url": "https://github.com/phase-1ne/nv-rs/commit/dffdfc5c87"
         }
       ]
     }
