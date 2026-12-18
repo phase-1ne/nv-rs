@@ -1,6 +1,6 @@
 //! Differential tests for `NiMainSDM` (`00a89cc0`, `00a8a5f0`).
 
-use super::math_world::object_world;
+use super::math_world::{empty_loader_map, object_world, pool_world};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::MAIN_THREAD;
@@ -9,8 +9,6 @@ use engine_typed::nimain::{main_sdm, NIMAIN};
 const INITIALIZED: u32 = 0x011f_5b80;
 const CONSTRUCTED_COUNT: u32 = 0x011f_5b84;
 const SHARED_POINT: u32 = 0x011f_426c;
-const REGISTER_LOADER: u32 = 0x00a6_4900;
-const STREAM_CONSTRUCT: u32 = 0x00a6_6150;
 const SET_START_HOOK: u32 = 0x00aa_2060;
 const NI_NEW: u32 = 0x00aa_13e0;
 
@@ -59,8 +57,10 @@ fn main_sdm_init_and_construct() {
             e.mem.set_u32(SHARED_POINT + 4, 0x4000_0000);
             e.mem.set_u32(SHARED_POINT + 8, 0x4040_0000);
             e.register(NI_NEW, |e, a| e.mem.alloc(a[0]).into_ret());
-            e.register(STREAM_CONSTRUCT, |_, a| a[0].into_ret());
-            e.register(REGISTER_LOADER, |_, _| Ret::default());
+            // `NiStream::RegisterLoader` (the family's) runs: the loader map's `SetAt` takes its node
+            // from the list node pool.
+            pool_world(e, 4);
+            empty_loader_map(e);
             for &step in EXTERNAL_STEPS {
                 e.register(step, |_, _| Ret::default());
             }

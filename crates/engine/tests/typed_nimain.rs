@@ -119,3 +119,5 @@ mod property;
 mod quaternion;
 #[path = "typed_nimain/math_world.rs"]
 mod shared_math;
+#[path = "typed_nimain/stream.rs"]
+mod stream;

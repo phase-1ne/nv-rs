@@ -1,8 +1,9 @@
 //! Differential tests for `NiExtraData` (`00a7b290`..`00a7b580`).
 
 use super::math_world::{
-    all_viewer_doubles, make_pointer_map, make_rtti, make_stream, make_viewer_strings,
-    object_world, register_stream_doubles, FAKE_STREAM_REG_OBJ, FAKE_STREAM_REG_STR,
+    absorb_net_reads, all_viewer_doubles, make_pointer_map, make_rtti, make_stream,
+    make_viewer_strings, object_world, register_stream_doubles, stream_objects_all,
+    FAKE_STREAM_REG_OBJ, FAKE_STREAM_REG_STR,
 };
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
@@ -15,7 +16,6 @@ const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const SCENE_NOTHING: u32 = 0x00a8_9af0;
 const LOAD_BYTES: u32 = 0x00a4_71d0;
 const LEGACY_CONSTRUCT: u32 = 0x0053_9f50;
-const STREAM_GET_OBJECT: u32 = 0x00a6_3430;
 const STRINGS_SET_AT: u32 = 0x0096_ae90;
 const EXTRA_DATA_RTTI: u32 = 0x011f_4a80;
 const FAKE_READ: u32 = 0x00ff_2300;
@@ -190,6 +190,7 @@ fn extra_data_stream_equality_and_viewer_strings() {
             register_stream_doubles(e);
             e.register(SCENE_NOTHING, |_, _| Ret::default());
             let stream = make_stream(e, 0x1402_0007, FAKE_READ, FAKE_WRITE, FAKE_SAVE_LINK);
+            absorb_net_reads(e, stream);
             vec![e.mem.alloc(0x0c), stream]
         })
         .run()
@@ -200,8 +201,8 @@ fn extra_data_stream_equality_and_viewer_strings() {
         .control_words(&[MAIN_THREAD])
         .inputs(&[Input::Of(&[0x0500_000a, 0x0500_000b])])
         .setup(|e, c| {
-            e.register(STREAM_GET_OBJECT, |_, _| 0x4444u32.into_ret());
             let stream = make_stream(e, c.word(0), FAKE_READ, FAKE_WRITE, FAKE_SAVE_LINK);
+            stream_objects_all(e, stream, 0x4444);
             vec![e.mem.alloc(0x0c), stream]
         })
         .run()
@@ -267,6 +268,7 @@ fn extra_data_stream_equality_and_viewer_strings() {
             });
             e.register(FAKE_STREAM_REG_28, |_, _| Ret::default());
             let stream = make_stream(e, version, FAKE_READ, FAKE_WRITE, FAKE_SAVE_LINK);
+            absorb_net_reads(e, stream);
             let svt = e.mem.u32(stream);
             e.mem.set_u32(svt + 0x28, FAKE_STREAM_REG_28);
             let vt = e.mem.alloc(0x10);

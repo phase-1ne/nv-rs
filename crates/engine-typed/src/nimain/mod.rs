@@ -4,7 +4,7 @@
 //! The classes are `NiPalette`, `NiParticleMeshes`, `NiParticleMeshesData`, `NiParticles`,
 //! `NiParticlesData`, `NiPersistentSrcTextureRendererData`, `NiPixelData`, `NiPixelFormat`,
 //! `NiPlane`, `NiPoint3`, `NiPointLight`, `NiProperty` and `NiQuaternion`, from the Xbox PDB's
-//! `NiMain` units (`crates/engine-gamebryo`).
+//! `NiMain` units (`crates/engine-gamebryo`), and `NiStream`, the model-file loader and saver.
 //!
 //! The objects are loaded by the main thread (and by the streaming threads when a cell's
 //! textures and particle meshes load) and their maths also runs in the renderer and the scene
@@ -77,6 +77,7 @@ pub mod point3_xenon;
 pub mod point_light;
 pub mod property;
 pub mod quaternion;
+pub mod stream;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(37);
@@ -148,5 +149,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(point_light::funcs());
     all.extend(property::funcs());
     all.extend(quaternion::funcs());
+    all.extend(stream::funcs());
     all
 }
