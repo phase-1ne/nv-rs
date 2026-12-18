@@ -73,6 +73,11 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           RELEASE: ${{ inputs.release }}
         run: |
+          # The package script's own rule for the version, checked before it goes into the ZIP's name
+          # and $GITHUB_ENV (a newline would add a line there).
+          case $VERSION in
+            '' | [!a-zA-Z0-9]* | *[!a-zA-Z0-9._-]*) echo "version must be letters, digits, '.', '_' or '-' (for example 2026-12-18.1): $VERSION"; exit 1 ;;
+          esac
           head=$(git rev-parse HEAD)
           if [ -n "$COMMIT" ]; then
             case $COMMIT in
