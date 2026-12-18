@@ -661,7 +661,7 @@ function bugHunts(config) {
 // under them names the exact build: its release, commit, date and native count.
 const SYSTEMS = [
   { key: "windows", name: "Windows", needs: "Windows 10 or 11, 64-bit" },
-  { key: "linux", name: "Linux", needs: "x86-64, Vulkan" },
+  { key: "linux", name: "Linux", needs: "x86-64, glibc 2.34+, Vulkan" },
   { key: "macos", name: "macOS", needs: "Apple silicon, macOS 11+" },
 ];
 

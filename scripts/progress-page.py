@@ -450,7 +450,6 @@ def code_size(ref):
 def latest_release(repo_url, blobs):
     """The fork's newest playtest release on GitHub: its tag, name, date, assets, and the commit it
     was built from with that commit's native count. None when the fork has published none."""
-    import urllib.error
     import urllib.request
     repo = repo_url.removeprefix("https://github.com/")
 
@@ -459,12 +458,10 @@ def latest_release(repo_url, blobs):
                                          headers={"Accept": "application/vnd.github+json"})
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
-    try:
-        release = get("releases/latest")
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        raise
+    # Not releases/latest: GitHub leaves pre-releases out of it, and playtest builds are pre-releases.
+    release = next((r for r in get("releases?per_page=20") if not r["draft"]), None)
+    if release is None:
+        return None
     commit = get(f"commits/{release['tag_name']}")["sha"]
     subprocess.run(["git", "fetch", "--quiet", "origin", commit], check=True)
     state = scan_tree(blobs, commit)
