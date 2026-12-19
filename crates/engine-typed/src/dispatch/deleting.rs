@@ -16,19 +16,31 @@ pub fn delete_tile_extra(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00a0d5c0
 pub fn delete_tile_string_map(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00a0_d2a0, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x00a0_d2a0,
+        super::menu_maps::destroy_tile_strings(e, this)
+    );
     free_mm_if_deleting(e, this, flags)
 }
 
 // Typed from 00a11d80
 pub fn delete_print_data_array(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00a1_1d00, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x00a1_1d00,
+        super::menu_arrays::destroy_prints(e, this)
+    );
     free_mm_if_deleting(e, this, flags)
 }
 
 // Typed from 00a1c100
 pub fn delete_button_icon_array(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00a1_bf80, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x00a1_bf80,
+        super::menu_arrays::destroy_icons(e, this)
+    );
     free_mm_if_deleting(e, this, flags)
 }
 
@@ -40,13 +52,21 @@ pub fn delete_menu(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00a1ea70
 pub fn delete_xml_map(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00a1_e900, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x00a1_e900,
+        super::menu_maps::destroy_xml_strings(e, this)
+    );
     free_mm_if_deleting(e, this, flags)
 }
 
 // Typed from 00a1ec40
 pub fn delete_build_map(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00a1_ec70, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x00a1_ec70,
+        super::menu_maps::destroy_build_strings(e, this)
+    );
     free_mm_if_deleting(e, this, flags)
 }
 

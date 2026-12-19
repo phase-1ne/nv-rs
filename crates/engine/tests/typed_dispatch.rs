@@ -16,12 +16,22 @@ mod allocator;
 mod answers;
 #[path = "typed_dispatch/callbacks.rs"]
 mod callbacks;
+#[path = "typed_dispatch/debug_text.rs"]
+mod debug_text;
 #[path = "typed_dispatch/deleting.rs"]
 mod deleting;
 #[path = "typed_dispatch/fields.rs"]
 mod fields;
+#[path = "typed_dispatch/font.rs"]
+mod font;
 #[path = "typed_dispatch/forward.rs"]
 mod forward;
+#[path = "typed_dispatch/menu_arrays.rs"]
+mod menu_arrays;
+#[path = "typed_dispatch/menu_maps.rs"]
+mod menu_maps;
+#[path = "typed_dispatch/templates.rs"]
+mod templates;
 /// The word the snapshot steps by.
 const WORD: u32 = 4;
 #[path = "typed_lifecycle/snapshot.rs"]
