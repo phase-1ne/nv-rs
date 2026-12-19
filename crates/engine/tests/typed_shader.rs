@@ -86,6 +86,7 @@ mod effects;
 mod image_space;
 #[path = "typed_shader/loaders.rs"]
 mod loaders;
+mod materials;
 #[path = "typed_shader/misc.rs"]
 mod misc;
 #[path = "typed_shader/particle_property.rs"]
@@ -112,6 +113,7 @@ mod sky;
 mod sky_property;
 #[path = "typed_shader/splatter.rs"]
 mod splatter;
+mod static_pass;
 #[path = "typed_shader/tall_grass.rs"]
 mod tall_grass;
 #[path = "typed_shader/tasks.rs"]
@@ -120,6 +122,7 @@ mod tasks;
 mod texture_set;
 #[path = "typed_shader/tile.rs"]
 mod tile;
+mod tree_property;
 #[path = "typed_shader/unlit.rs"]
 mod unlit;
 #[path = "typed_shader/unlit_shader.rs"]
@@ -169,6 +172,10 @@ fn ret(eax: u32) -> Ret {
 }
 
 fn setup_rsg_pools(e: &mut Engine) {
+    render_pools(e, 4, 16);
+}
+
+fn render_pools(e: &mut Engine, blocks: u32, entries: u32) {
     if !e.mem.is_mapped(0x0126_f000) {
         e.map(0x0126_f000, 0x1000);
     }
@@ -187,8 +194,8 @@ fn setup_rsg_pools(e: &mut Engine) {
         e.mem.set_u32(pool + 0x14, 4);
         pool
     };
-    let block_pool = make_pool(e, 4, 0x14);
-    let entry_pool = make_pool(e, 16, 0x10);
+    let block_pool = make_pool(e, blocks, 0x14);
+    let entry_pool = make_pool(e, entries, 0x10);
     e.mem.set_u32(0x0126_f718, block_pool);
     e.mem.set_u32(0x0126_f71c, entry_pool);
 }
