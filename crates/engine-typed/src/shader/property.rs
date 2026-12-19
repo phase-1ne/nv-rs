@@ -23,8 +23,6 @@ const PASS_RECORD: u32 = 0x0120_05c0;
 const PROPERTY_RTTI: u32 = 0x0120_05fc;
 /// The base property's constructor (`00ba8e50`), copy (`00ba8b10`) and destructor body
 /// (`00baa0e0`); this property's vtable (`010b9008`).
-const SHADER_PROPERTY_CONSTRUCT: u32 = 0x00ba_8e50;
-const SHADER_PROPERTY_COPY: u32 = 0x00ba_8b10;
 const PROPERTY_VTABLE: u32 = 0x010b_9008;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 
@@ -105,7 +103,11 @@ pub fn construct(
     seventh: u32,
 ) -> Ptr {
     let base = this.addr();
-    e.call(SHADER_PROPERTY_CONSTRUCT, &args![base]);
+    engine_core::typed_call!(
+        crate::shader::FAMILY,
+        0x00ba_8e50,
+        crate::shader::base_property::construct(e, crate::word_as(base))
+    );
     e.mem.set_u32(
         base + ShaderProperty::float_68.off,
         engine_core::x87::x87_quiet_bits(value),
@@ -177,7 +179,16 @@ pub fn delete_object(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// it differs, the source's taken with a count when not null) and the word +0x94.
 pub fn copy_into(e: &mut Engine, this: Ptr, target: u32, word: u32) {
     let base = this.addr();
-    e.call(SHADER_PROPERTY_COPY, &args![base, target, word]);
+    engine_core::typed_call!(
+        crate::shader::FAMILY,
+        0x00ba_8b10,
+        crate::shader::base_property::copy_members(
+            e,
+            crate::word_as(base),
+            crate::word_as(target),
+            crate::word_as(word)
+        )
+    );
     let value = e.mem.u32(base + ShaderProperty::word_60.off);
     e.mem.set_u32(target + ShaderProperty::word_60.off, value);
     for offset in (ShaderProperty::block_6c.off..=0x8c).step_by(4) {
@@ -205,7 +216,6 @@ const TLS_CONTEXT: u32 = 0x2b4;
 /// (a name), `00a7d4d0` (a label and an int), `00a7d550` (a float), `00a7d5a0` (a pointer),
 /// `00a7d5e0` (a text), `00a7d370` (a label and a flag) and `00a7db60` (a label and a word);
 /// the array's grow (`0096ad30`) and set (`0096ae90`); the texture name (`00c4bb40`).
-const GET_VIEWER_STRINGS: u32 = 0x00ba_9890;
 const ARRAY_SET_SIZE: u32 = 0x0096_ad30;
 const TEXTURE_NAME: u32 = 0x00c4_bb40;
 /// The labels: the word at +0x60's, the reference's, the flag's and the +0x98's.
@@ -215,10 +225,9 @@ const LABEL_FLAG: u32 = 0x010a_e344;
 const LABEL_98: u32 = 0x010b_90dc;
 /// `00654640` and `RenderPassArray::Add` (`00ba9ee0`).
 const GEOMETRY_CALL: u32 = 0x0065_4640;
-const RENDER_PASS_ARRAY_ADD: u32 = 0x00ba_9ee0;
 
 /// Adds `text` at the end of the viewer-string array, grown first when full.
-fn add_viewer_string(e: &mut Engine, strings: u32, text: u32) {
+pub(super) fn add_viewer_string(e: &mut Engine, strings: u32, text: u32) {
     let index = u32::from(e.mem.u16(strings + 0xa));
     if index >= u32::from(e.mem.u16(strings + 8)) {
         let grow = u32::from(e.mem.u16(strings + 0xe));
@@ -276,9 +285,12 @@ pub fn rebuild_passes(
             let array = e.mem.u32(base + 0x3c);
             e.mem.set_u32(array + 0x10, 0);
             let array = e.mem.u32(base + 0x3c);
-            e.call(
-                RENDER_PASS_ARRAY_ADD,
-                &args![array, geometry, 0x2cfu32, 1u32, 0u32, 0u32, 0u32, 0u32, 0u32],
+            typed_call!(
+                super::FAMILY,
+                0x00ba_9ee0,
+                super::pass_list::add(
+                    e, array, geometry, 0x2cfu32, 1u32, 0u32, 0u32, 0u32, 0u32, 0u32
+                )
             );
             e.mem.set_u32(base + 0x38, (high << 8) | key);
         }
@@ -299,7 +311,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, word: u32) -> u32 {
             crate::crt::ni_file::allocate(e, 0xa0u32)
         );
         if block != 0 {
-            e.call(SHADER_PROPERTY_CONSTRUCT, &args![block]);
+            engine_core::typed_call!(
+                crate::shader::FAMILY,
+                0x00ba_8e50,
+                crate::shader::base_property::construct(e, crate::word_as(block))
+            );
             e.mem.set_u32(block + ShaderProperty::float_68.off, 0);
             e.mem.set_u32(block, PROPERTY_VTABLE);
             e.mem.set_u32(block + ShaderProperty::word_60.off, 0);
@@ -319,7 +335,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, word: u32) -> u32 {
 /// the reference as a pointer), a flag when the vtable +0xcc answers 0, and the word at +0x98.
 pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: u32) {
     let base = this.addr();
-    e.call(GET_VIEWER_STRINGS, &args![base, strings]);
+    engine_core::typed_call!(
+        crate::shader::FAMILY,
+        0x00ba_9890,
+        crate::shader::base_property::viewer_strings(e, crate::word_as(base), strings)
+    );
     let rtti = e.mem.u32(PROPERTY_RTTI);
     let string = engine_core::typed_call!(crate::nimain::FAMILY, 0x00a7_d330, crate::nimain::viewer_strings::class_name(e, crate::word_as(rtti)); registers rtti).u32();
     add_viewer_string(e, strings, string);
