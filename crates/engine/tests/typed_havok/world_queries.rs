@@ -5145,6 +5145,7 @@ fn world_check_proxy_support() {
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
     .setup(|e, _| prepare_proxy_checks_the_support_without_the_collector(e))
+    .goes_by_address(&[0x00d2_4360])
     .run()
     .assert_same();
 }
@@ -5184,6 +5185,7 @@ fn world_hkp_character_proxy_check_support_with_collector() {
         1 => prepare_proxy_checks_the_support_with_a_collector(e, 1),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00d2_4360])
     .run()
     .assert_same();
 }
@@ -6605,6 +6607,7 @@ fn world_bhk_world_init_system() {
             1 => prepare_init_system_builds_the_havok_system_once(e, 1),
             _ => unreachable!(),
         })
+        .goes_by_address(&[0x00cd_0a60])
         .run()
         .assert_same();
 }
@@ -6690,6 +6693,7 @@ fn world_bhk_world_scale_solver_info() {
 _=>unreachable!(),
 }
     })
+    .goes_by_address(&[0x00cb_fef0])
     .run()
     .assert_same();
 }
