@@ -224,6 +224,7 @@ fn files() {
         .family(&CRT)
         .inputs(FLAGS)
         .setup(object(Some(0x00b4_e1e0)))
+        .goes_by_address(&[0x00b4_e1e0])
         .run()
         .assert_same();
 }
@@ -611,6 +612,7 @@ fn scene_and_tasks() {
         .family(&DISPATCH)
         .family(&CRT)
         .inputs(FLAGS)
+        .goes_by_address(&[0x00c5_3e40])
         .setup(object(Some(0x00c5_3e40)))
         .run()
         .assert_same();

@@ -71,11 +71,13 @@ pub mod d3d_vb_blocks;
 pub mod d3d_vertex_packers;
 pub mod d3d_xenon_decl;
 pub mod decal;
+pub mod distant;
 pub mod distant_tree;
 pub mod dx9_renderer;
 pub mod dx9_renderer_ops;
 pub mod effects;
 pub mod geometry;
+pub mod grass;
 pub mod image_space;
 pub mod layout;
 pub mod lighting;
@@ -1079,6 +1081,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(d3d_vertex_packers::funcs());
     all.extend(d3d_xenon_decl::funcs());
     all.extend(decal::funcs());
+    all.extend(distant::funcs());
+    all.extend(grass::funcs());
     all.extend(image_space::funcs());
     all.extend(materials::funcs());
     all.extend(base_property::funcs());
@@ -1102,7 +1106,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
 pub fn initialize(e: &mut engine_core::Engine) {
     const INITIALIZED: u32 = 0x0120_1f70;
     if e.global::<u8>(INITIALIZED) == 0 {
-        e.call(0x00b4_e270, &[]);
+        engine_core::typed_call!(
+            crate::culling::FAMILY,
+            0x00b4_e270,
+            crate::culling::fade::init_sdm(e)
+        );
         e.call(0x00b6_ba70, &[]);
         e.set_global(INITIALIZED, 1u8);
     }

@@ -1913,6 +1913,7 @@ fn fn_00453dc0_switches_the_loaded_cell() {
         0x00b5_d180,
         0x00b5_ddf0,
         0x00b5_fd60,
+        0x00b6_2a20,
     ])
     .goes_by_address(&[0x008d_7dc0])
     .goes_by_address(&[0x00ec_7d40])
@@ -2068,6 +2069,7 @@ fn fn_00454450_leaves_the_interior() {
         .goes_by_address(&[0x00c6_a640])
         .goes_by_address(&[0x0045_0ff0, 0x0058_eeb0])
         .goes_by_address(&[0x00a7_4410, 0x00a7_4480])
+        .goes_by_address(&[0x00b5_8070])
         .run()
         .assert_same();
 }

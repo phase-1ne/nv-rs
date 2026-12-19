@@ -194,7 +194,11 @@ pub fn delete_task_group(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00b4ed40
 pub fn delete_fade_node(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00b4_e1e0, &args![this]);
+    engine_core::typed_call!(
+        crate::culling::FAMILY,
+        0x00b4_e1e0,
+        crate::culling::fade::destroy(e, crate::word_as(this))
+    );
     free_sized_if_deleting(e, this, flags, 0xe4)
 }
 
@@ -520,7 +524,11 @@ pub fn delete_particle_manager(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00c53e10
 pub fn delete_bone_lod_controller(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00c5_3e40, &args![this]);
+    typed_call!(
+        crate::animation::FAMILY,
+        0x00c5_3e40,
+        crate::animation::bs_bone_lod::destruct(e, this)
+    );
     free_sized_if_deleting(e, this, flags, 0x4c)
 }
 

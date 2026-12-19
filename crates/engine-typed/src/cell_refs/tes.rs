@@ -2001,7 +2001,11 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
         if accumulator != 0 {
             e.call(0x00b6_31d0, &args![accumulator]);
         }
-        e.call(0x00b6_2a20, &args![]);
+        engine_core::typed_call!(
+            crate::shader::FAMILY,
+            0x00b6_2a20,
+            crate::shader::grass::clear_caches(e)
+        );
         let grid_cells = e.get(this, TES::pGridCellA);
         typed_call!(
             crate::game_update::FAMILY,
@@ -2220,7 +2224,11 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
             crate::forms::actor_forms::bgsimpactdataset_update_set_impact(e, crate::word_as(value))
         );
     }
-    e.call(0x00b5_8070, &args![0u32]);
+    engine_core::typed_call!(
+        crate::shader::FAMILY,
+        0x00b5_8070,
+        crate::shader::distant::set_hidden(e, 0)
+    );
     let world = havok_world(e);
     typed_call!(
         crate::game_update::FAMILY,

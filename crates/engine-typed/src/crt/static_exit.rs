@@ -941,9 +941,12 @@ pub fn release_reference_42(e: &mut Engine) {
 
 // Typed from 00fdcc30
 pub fn destroy_global_7(e: &mut Engine) {
-    const DESTRUCTOR: u32 = 0x00b5_80a0;
     const GLOBAL: u32 = 0x011f_9670_u32;
-    e.call(DESTRUCTOR, &args![GLOBAL]);
+    engine_core::typed_call!(
+        crate::shader::FAMILY,
+        0x00b5_80a0,
+        crate::shader::distant::destroy_map(e, Ptr::new(GLOBAL))
+    );
 }
 
 // Typed from 00fdcc40
@@ -962,9 +965,11 @@ pub fn destroy_global_9(e: &mut Engine) {
 
 // Typed from 00fdcc90
 pub fn destroy_global_10(e: &mut Engine) {
-    const DESTRUCTOR: u32 = 0x00b6_0420;
-    const GLOBAL: u32 = 0x011f_9f1c_u32;
-    e.call(DESTRUCTOR, &args![GLOBAL]);
+    typed_call!(
+        crate::shader::FAMILY,
+        0x00b6_0420,
+        crate::shader::grass::destroy_names(e, Ptr::new(0x011f_9f1c))
+    );
 }
 
 // Typed from 00fdcca0
