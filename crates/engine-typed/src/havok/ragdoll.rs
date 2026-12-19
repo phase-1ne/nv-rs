@@ -133,11 +133,8 @@ const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
 /// `hkpConstraintData::getConstraintInfoUtil` (`00d21a60`, cdecl `(atoms, size, info)`).
 /// `hkRotation::isOrthonormal` (`00cb2e70`, `this` = the rotation, `(result byte, epsilon)`,
 /// `RET 8`).
-const IS_ORTHONORMAL: u32 = 0x00cb_2e70;
 /// `hkMatrix3::setMul` (`00cd55b0`, `this` = the result, `(first, second)`, `RET 8`).
-const MATRIX_SET_MUL: u32 = 0x00cd_55b0;
 /// `hkUFloat8::operator=` (`00ca9360`, `this` = the value, a pointer to the float, `RET 4`).
-const UFLOAT8_ASSIGN: u32 = 0x00ca_9360;
 
 /// The `float` tolerance `isValid` passes to `isOrthonormal` (`01017d00`).
 const ORTHONORMAL_EPSILON: u32 = 0x0101_7d00;
@@ -455,8 +452,7 @@ pub fn ragdoll_is_valid(e: &mut Engine, this: Ptr, valid: u32) -> u32 {
         e.mem.set_u8(valid, 1);
         for rotation in [data.wrapping_add(0x20), data.wrapping_add(0x60)] {
             let epsilon = x87_quiet(e.global::<f32>(ORTHONORMAL_EPSILON));
-            let got = e
-                .call(IS_ORTHONORMAL, &args![rotation, scratch.addr(), epsilon])
+            let got = engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_2e70, crate::havok::world_utilities::hkrotation_state::hk_rotation_is_orthonormal(e,crate::word_as(rotation),crate::word_as(scratch.addr()),crate::word_as(epsilon)); registers rotation, scratch.addr(), epsilon)
                 .u32();
             if e.mem.u8(got) == 0 {
                 return false;
@@ -529,10 +525,7 @@ pub fn ragdoll_destructor_body(e: &mut Engine, this: Ptr) {
 // Typed from 00cdf230
 pub fn ragdoll_set_target(e: &mut Engine, this: Ptr, matrix: u32) {
     let data = this.addr();
-    e.call(
-        MATRIX_SET_MUL,
-        &args![data.wrapping_add(0xb0), data.wrapping_add(0x60), matrix],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cd_55b0, crate::havok::matrix_and_memory_ops::hkmatrix3_dispatch::hk_matrix3_set_mul_ov2(e,crate::word_as(data.wrapping_add(0xb0)),crate::word_as(data.wrapping_add(0x60)),crate::word_as(matrix)));
 }
 
 // Typed from 00cdf290
@@ -632,10 +625,7 @@ pub fn ragdoll_atoms_construct(e: &mut Engine, this: Ptr) -> Ptr {
         e.mem.set_u16(atoms.wrapping_add(0x114), 0x10);
         e.mem.set_u8(atoms.wrapping_add(0x12a), 0);
         e.mem.set_u16(atoms.wrapping_add(0x128), 5);
-        e.call(
-            UFLOAT8_ASSIGN,
-            &args![atoms.wrapping_add(0x12b), one.addr()],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00ca_9360, crate::havok::binary_serialization::hkbasetypes_geometry::hk_ufloat8_operator_assign(e,crate::word_as(atoms.wrapping_add(0x12b)),crate::word_as(one.addr())));
     });
     copy_quiet(e, ATOMS_FLOAT_12C, atoms.wrapping_add(0x12c));
     this
@@ -684,20 +674,12 @@ pub fn ragdoll_limits_is_valid(e: &mut Engine, this: Ptr, result: Ptr) -> Ptr {
     let tolerance = x87_quiet_bits(e.global::<u32>(ORTHONORMAL_EPSILON));
     e.with_stack(4, |e, flag| {
         e.mem.set_u8(result.addr(), 1);
-        let first = e
-            .call(
-                IS_ORTHONORMAL,
-                &args![me.wrapping_add(0x20), flag, tolerance],
-            )
+        let first = engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_2e70, crate::havok::world_utilities::hkrotation_state::hk_rotation_is_orthonormal(e,crate::word_as(me.wrapping_add(0x20)),crate::word_as(flag),crate::word_as(tolerance)); registers me.wrapping_add(0x20), flag, tolerance)
             .u32();
         let mut valid = e.mem.u8(first) != 0;
         e.mem.set_u8(result.addr(), u8::from(valid));
         if valid {
-            let second = e
-                .call(
-                    IS_ORTHONORMAL,
-                    &args![me.wrapping_add(0x50), flag, tolerance],
-                )
+            let second = engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_2e70, crate::havok::world_utilities::hkrotation_state::hk_rotation_is_orthonormal(e,crate::word_as(me.wrapping_add(0x50)),crate::word_as(flag),crate::word_as(tolerance)); registers me.wrapping_add(0x50), flag, tolerance)
                 .u32();
             valid = e.mem.u8(second) != 0;
         }

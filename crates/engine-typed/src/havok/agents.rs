@@ -38,7 +38,6 @@ const GSK_END: u32 = 0x010c_41f8;
 const CALC_AABB_AND_QUERY_TREE: u32 = 0x00d2_d4f0;
 /// `hk4dGskCollideCalcToi` (cdecl, seven words), `hkGskAgentUtil::processCollisionNoTim` (cdecl,
 /// seven words) and the manifold's point adder (`00dae3a0`, cdecl, five words).
-const ADD_POINTS: u32 = 0x00da_e3a0;
 /// The shapes' `convertVertexIdsToVertices` slot and the bodies this family has.
 const SLOT_GET_VERTICES: u32 = 0x3c;
 const SPHERE_VERTICES: u32 = 0x00cd_8080;
@@ -299,16 +298,7 @@ fn collide_vertices(
         let motion_b = e.mem.u32(body_b.wrapping_add(8));
         transform_vertices(e, motion_b, second_array, count_b);
         let manager = e.mem.u32(pair.wrapping_add(0x10));
-        e.call(
-            ADD_POINTS,
-            &args![
-                data.wrapping_add(CACHE),
-                first_array,
-                0u32,
-                collector,
-                manager
-            ],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00da_e3a0, crate::havok::object_dispatch_helpers::support_98_a_segment_entry_that_passes_writes_its_output_record_dispatch::a_segment_entry_that_passes_writes_its_output_record(e,crate::word_as(data.wrapping_add(CACHE)),crate::word_as(first_array),crate::word_as(0u32),crate::word_as(collector),crate::word_as(manager)));
     });
     let entries = u32::from(e.mem.u8(data.wrapping_add(CACHE + 2)));
     if entries == 0 {
@@ -400,7 +390,6 @@ pub fn pred_gsk_process(
     next
 }
 
-const SWEPT_LERP2: u32 = 0x00cf_1510;
 /// The distance a restarted entry keeps (`0104e148`).
 const UNSET_DISTANCE: u32 = 0x0104_e148;
 /// The dispatcher's tables of agent functions, by the entry's agent type (byte +1, 0x50 bytes
@@ -659,12 +648,12 @@ fn prepare_at_time(e: &mut Engine, base: u32, entry: u32, ctx: u32) {
     e.mem.set_u32(base + 0x128, 0);
     let motion_a = e.mem.u32(first.wrapping_add(8)).wrapping_add(0x40);
     let time = x87_quiet_bits(e.mem.u32(ctx.wrapping_add(0x50)));
-    e.call(SWEPT_LERP2, &args![motion_a, time, base + 0xa0]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cf_1510, crate::havok::strings_and_transforms::hkswepttransformutil_link::hk_swept_transform_util_lerp2(e,crate::word_as(motion_a),crate::word_as(time),crate::word_as(base + 0xa0)));
     let second = e.mem.u32(base + 4);
     let motion_b = e.mem.u32(second.wrapping_add(8)).wrapping_add(0x40);
     let input = e.mem.u32(base + 0xc);
     let time = x87_quiet_bits(e.mem.u32(input.wrapping_add(0x50)));
-    e.call(SWEPT_LERP2, &args![motion_b, time, base + 0xe0]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cf_1510, crate::havok::strings_and_transforms::hkswepttransformutil_link::hk_swept_transform_util_lerp2(e,crate::word_as(motion_b),crate::word_as(time),crate::word_as(base + 0xe0)));
     let word = e.mem.u32(base + 0x10);
     e.mem.set_u32(base + 0x130, word);
     let first_words = [e.mem.u32(first), e.mem.u32(first.wrapping_add(4))];

@@ -19,11 +19,9 @@ const MEMORY_ROUTER: u32 = 0x00c8_5750;
 const ARRAY_RESERVE: u32 = 0x00c9_08c0;
 /// `hkCachedHashMap<...>` lookup and insert (`0x00d8_7800`, `0x00d8_74d0`).
 const STRING_MAP_GET_WITH_DEFAULT: u32 = 0x00d8_7800;
-const STRING_MAP_INSERT: u32 = 0x00d8_74d0;
 
 /// `ObjectTracker::findTrackedObjectsByBase` (`0x00dc_92d0`).
 /// `ObjectTracker::retractCastedObject` (`0x00dc_ab50`).
-const TRACKER_RETRACT_CASTED_OBJECT: u32 = 0x00dc_ab50;
 
 /// The interned copy of `name` through the tracker's interned-name map (`+0x4c`): the copy already
 /// there, or a `strDup` of it inserted into the map. A null name stays null.
@@ -41,7 +39,7 @@ fn intern_name(e: &mut Engine, tracker: u32, name: u32) -> u32 {
             0x00cb_1410,
             crate::havok::entity_simulation::hk_string_str_dup(e, crate::word_as(name))
         );
-        e.call(STRING_MAP_INSERT, &args![map, interned, interned]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d8_74d0, crate::havok::strings_and_transforms::hkstringmap_native_data::hk_cached_hash_map_insert(e,crate::word_as(map),crate::word_as(interned),crate::word_as(interned)));
     }
     interned
 }
@@ -292,8 +290,5 @@ pub fn cast_object(e: &mut Engine, this: Ptr, first: u32, second: u32) {
     let tracker = e.mem.u32(this.addr().wrapping_add(8));
     let first_word = e.mem.u32(first);
     let second_word = e.mem.u32(second);
-    e.call(
-        TRACKER_RETRACT_CASTED_OBJECT,
-        &args![tracker, first_word, second_word],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dc_ab50, crate::havok::dictionary_operations::hkdataobjectdict_dictionary::object_tracker_retract_casted_object(e,crate::word_as(tracker),crate::word_as(first_word),crate::word_as(second_word)));
 }

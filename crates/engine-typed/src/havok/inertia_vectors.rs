@@ -172,7 +172,7 @@ fn component_subtract_record(e: &mut Engine, outer: u32, hollow: u32, out: u32) 
             crate::word_as(outer + INERTIA)
         )
     );
-    e.call(0x00cd_5180, &args![out + INERTIA, hollow + INERTIA]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cd_5180, crate::havok::matrix_and_memory_ops::hkmatrix3_state::hk_matrix3_sub(e,crate::word_as(out + INERTIA),crate::word_as(hollow + INERTIA)));
     {
         let addr = out + MASS;
         let value = ({
@@ -1379,7 +1379,7 @@ pub fn hkp_limited_hinge_constraint_data_atoms_construct(e: &mut Engine, this: P
     e.mem.set_u8(me + FIELD_C6, 0);
     e.with_stack(FRAME_BYTES, |e, one| {
         e.mem.set_f32(one.addr(), 1.0f32);
-        e.call(0x00ca_9360, &args![me + FIELD_C7, one]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00ca_9360, crate::havok::binary_serialization::hkbasetypes_geometry::hk_ufloat8_operator_assign(e,crate::word_as(me + FIELD_C7),crate::word_as(one)));
     });
     let large = engine_core::x87::x87_quiet_bits(e.mem.u32(LARGE_FLOAT));
     e.mem.set_u32(me + FIELD_C8, large);
@@ -1543,7 +1543,7 @@ pub fn hk_hinge_constraint_cinfo_clone_data(
     }
     let scale_bits = engine_core::x87::x87_quiet_bits(e.mem.u32(context + FIELD_10));
     if f32::from_bits(scale_bits) != 1.0f32 {
-        e.call(0x00cb_d9e0, &args![scale_bits, data]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_d9e0, crate::havok::rigid_body_serialization::bhkragdollconstraint_dispatch::hk_hinge_constraint_cinfo_apply_scale(e,crate::word_as(scale_bits),crate::word_as(data)));
     }
     let result = engine_core::typed_call!(crate::havok::FAMILY, 0x00c8_a1b0, crate::havok::bhk_constraint::hk_constraint_cinfo_clone_data(e, crate::word_as(this), crate::word_as(data), crate::word_as(context)); registers this, data, context).u32();
     e.mem.set_u32(word, saved);
@@ -1606,7 +1606,7 @@ pub fn hkp_hinge_constraint_data_atoms_construct(e: &mut Engine, this: Ptr) -> P
     e.mem.set_u8(me + FIELD_96, 0);
     e.with_stack(FRAME_BYTES, |e, one| {
         e.mem.set_f32(one.addr(), 1.0f32);
-        e.call(0x00ca_9360, &args![me + FIELD_97, one]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00ca_9360, crate::havok::binary_serialization::hkbasetypes_geometry::hk_ufloat8_operator_assign(e,crate::word_as(me + FIELD_97),crate::word_as(one)));
     });
     let large = engine_core::x87::x87_quiet_bits(e.mem.u32(LARGE_FLOAT));
     e.mem.set_u32(me + FIELD_98, large);
@@ -1683,7 +1683,7 @@ pub fn hkp_havok_snapshot_convert_listener_add_object_callback(
         {
             let object = e.mem.u32(object_slot);
             let block = super::constraint_context::component_havok_allocate(e, ARGUMENT);
-            let copy = e.call(0x00d4_bab0, &args![block, object]).u32();
+            let copy = engine_core::typed_call!(crate::havok::FAMILY, 0x00d4_bab0, crate::havok::group_index_helpers::support_93_copies_the_object_and_its_records_sdk::copies_the_object_and_its_records(e,crate::word_as(block),crate::word_as(object)); registers block, object).u32();
             component_push_back_pointer(e, list, copy);
             e.mem.set_u32(object_slot, copy);
             e.mem.set_u32(class_slot, REPLACED_A);
@@ -1694,7 +1694,7 @@ pub fn hkp_havok_snapshot_convert_listener_add_object_callback(
         {
             let object = e.mem.u32(object_slot);
             let block = super::constraint_context::component_havok_allocate(e, ARGUMENT_2);
-            let copy = e.call(0x00d4_aa70, &args![block, object]).u32();
+            let copy = engine_core::typed_call!(crate::havok::FAMILY, 0x00d4_aa70, crate::havok::springs_and_storage::hkpstorageextendedmeshshape_object::hkp_storage_extended_mesh_shape_construct_copy(e,crate::word_as(block),crate::word_as(object)); registers block, object).u32();
             component_push_back_pointer(e, list, copy);
             e.mem.set_u32(object_slot, copy);
             e.mem.set_u32(class_slot, REPLACED_B);
@@ -1705,7 +1705,7 @@ pub fn hkp_havok_snapshot_convert_listener_add_object_callback(
             let object = e.mem.u32(object_slot);
             if e.mem.u8(object + FIELD_1D) == LIMIT {
                 let block = super::constraint_context::component_havok_allocate(e, ARGUMENT_3);
-                let copy = e.call(0x00d4_9750, &args![block, object]).u32();
+                let copy = engine_core::typed_call!(crate::havok::FAMILY, 0x00d4_9750, crate::havok::springs_and_storage::hkpstoragesampledheightfieldshape_vector::constructor_copies_the_source_and_samples_its_heights(e,crate::word_as(block),crate::word_as(object)); registers block, object).u32();
                 component_push_back_pointer(e, list, copy);
                 e.mem.set_u32(object_slot, copy);
                 e.mem.set_u32(class_slot, REPLACED_C);
@@ -2462,7 +2462,7 @@ pub fn hk_matrix3_update_build_matrix(e: &mut Engine, this: Ptr, out: Ptr) {
                     .set_u32((scale.addr() + VALUE_2 * row) + VALUE_3 * row, bits);
             }
             e.with_stack(FRAME_BYTES, |e, product| {
-                e.call(0x00cd_55b0, &args![product, rotation, scale]);
+                engine_core::typed_call!(crate::havok::FAMILY, 0x00cd_55b0, crate::havok::matrix_and_memory_ops::hkmatrix3_dispatch::hk_matrix3_set_mul_ov2(e,crate::word_as(product),crate::word_as(rotation),crate::word_as(scale)));
                 e.with_stack(FRAME_BYTES_2, |e, transform| {
                     for row in 0..COUNT_2 {
                         super::capsule_triangle_agent::copy_vec(
@@ -2472,7 +2472,7 @@ pub fn hk_matrix3_update_build_matrix(e: &mut Engine, this: Ptr, out: Ptr) {
                         );
                     }
                     super::capsule_triangle_agent::copy_vec(e, base, transform.addr() + FIELD_30);
-                    e.call(0x00cb_2050, &args![transform, out]);
+                    engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_2050, crate::havok::runtime_helpers::support_90_matrix_copy_masks_the_fourth_lane_of_three_rows_and_sets_the_last_word_object::matrix_copy_masks_the_fourth_lane_of_three_rows_and_sets_the_last_word(e,crate::word_as(transform),crate::word_as(out)));
                 });
             });
         });
@@ -2487,7 +2487,7 @@ pub fn hk_math_util_initialize(e: &mut Engine, this: Ptr, out: Ptr, input: Ptr) 
     const FIELD_31: u32 = 0x31;
     let base = this.addr();
     e.with_stack(FRAME_BYTES, |e, result| {
-        e.call(0x00d7_2e90, &args![input, result]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d7_2e90, crate::havok::matrix_and_memory_ops::hkmathutil_callback::hk_math_util_decompose_4x4_col_transform(e,crate::word_as(input),crate::word_as(result)));
         for row in 0..COUNT {
             super::capsule_triangle_agent::copy_vec(
                 e,
@@ -2778,7 +2778,15 @@ pub fn hkp_aabb_phantom_set_aabb(e: &mut Engine, this: Ptr, aabb: Ptr) {
     let own = this.addr() + FIELD_B0;
     super::capsule_triangle_agent::copy_vec(e, aabb.addr(), own);
     super::capsule_triangle_agent::copy_vec(e, aabb.addr() + FIELD_10, own + FIELD_10);
-    e.call(0x00d0_7ec0, &args![this, own]);
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00d0_7ec0,
+        crate::havok::physics_context::hkpphantom_service::hkp_phantom_update_broad_phase(
+            e,
+            crate::word_as(this),
+            crate::word_as(own)
+        )
+    );
 }
 
 // Typed from 00cf2cb0
@@ -2839,9 +2847,9 @@ pub fn transform_pivots(e: &mut Engine, this: Ptr, first_out: Ptr, second_out: P
     const FIELD_18: u32 = 0x18;
     let data = e.mem.u32(this.addr() + FIELD_C);
     e.with_stack(FRAME_BYTES, |e, vectors| {
-        let first = e.call(0x00d8_4ca0, &args![data]).u32();
+        let first = engine_core::typed_call!(crate::havok::FAMILY, 0x00d8_4ca0, crate::havok::axis_selection_helpers::support_96_locators_follow_both_kinds_of_wrapper_sdk::locators_follow_both_kinds_of_wrapper(e,crate::word_as(data)); registers data).u32();
         super::capsule_triangle_agent::copy_vec(e, first, vectors.addr());
-        let second = e.call(0x00d8_4d30, &args![data]).u32();
+        let second = engine_core::typed_call!(crate::havok::FAMILY, 0x00d8_4d30, crate::havok::axis_selection_helpers::support_96_locators_follow_both_kinds_of_wrapper_state::locators_follow_both_kinds_of_wrapper(e,crate::word_as(data)); registers data).u32();
         super::capsule_triangle_agent::copy_vec(e, second, vectors.addr() + FIELD_10);
         let first_entity = e.mem.u32(this.addr() + FIELD_14);
         let second_entity = e.mem.u32(this.addr() + FIELD_18);
@@ -3057,10 +3065,7 @@ pub fn sort_pair_list(e: &mut Engine, list: u32) {
     let count = e.mem.i32(list + FIELD_4);
     if count > 1 {
         let data = e.mem.u32(list);
-        e.call(
-            0x00d0_4200,
-            &args![data, 0i32, count.wrapping_sub(1), ARGUMENT],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d0_4200, crate::havok::multi_shape::hkpmultithreadedsimulation_scene::hk_algorithm_quick_sort_recursive_hkp_typed_broad_phase_handle_pair(e,crate::word_as(data),crate::word_as(0i32),crate::word_as(count.wrapping_sub(1)),crate::word_as(ARGUMENT)));
     }
 }
 
@@ -3792,10 +3797,7 @@ pub fn hk_default_builtin_type_registry_init(e: &mut Engine) {
         cursor += FIELD_4;
     }
     let vtable_classes = e.mem.u32(VTABLE_CLASS_REGISTRY);
-    e.call(
-        0x00db_78a0,
-        &args![vtable_classes, TYPE_INFO_LIST, VTABLE_LIST],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00db_78a0, crate::havok::object_dispatch_helpers::support_98_every_object_with_a_word_is_told_its_value_object::every_object_with_a_word_is_told_its_value(e,crate::word_as(vtable_classes),crate::word_as(TYPE_INFO_LIST),crate::word_as(VTABLE_LIST)));
 }
 
 // Typed from 00d47a50

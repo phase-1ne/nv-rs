@@ -427,14 +427,7 @@ fn atom_angular_motor(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
     fstp(e, fp + 0x150, remaining);
     let passed = rounded(m32(e, value) - angle);
     fstp(e, fp + 0x154, passed);
-    e.call(
-        0x00dc_fff0,
-        &args![
-            Ptr::<()>::new(motor),
-            Ptr::<()>::new(fp + 0x140),
-            Ptr::<()>::new(fp + 0x200)
-        ],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dc_fff0, crate::havok::mopp_compilation::hkpmotorbuildjacobian_sdk::hk_calc_motor_data(e,crate::word_as(Ptr::<()>::new(motor)),crate::word_as(Ptr::<()>::new(fp + 0x140)),crate::word_as(Ptr::<()>::new(fp + 0x200))));
     let weight = rounded(fld(e, fp + 0x200) * m32(e, fp + SCHEMA + 8));
     fstp(e, record + 0x1c, weight);
     motor_commit_record(e, fp, cursor, true);
@@ -517,17 +510,11 @@ fn atom_body_scaling(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
     let scaled_b = mul(load_vec(e, copy_b + 0x30), load_vec(e, fp + 0x330));
     e.mem.set_u32(copy + 0x34, copy_b);
     store_vec(e, copy_b + 0x30, scaled_b);
-    e.call(
-        0x00dc_ed90,
-        &args![copy_a + 0x30, copy_b + 0x30, cursor.addr()],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dc_ed90, crate::havok::object_dispatch_helpers::support_98_a_record_of_two_vectors_is_appended_and_its_first_word_tagged_sdk::a_record_of_two_vectors_is_appended_and_its_first_word_tagged(e,crate::word_as(copy_a + 0x30),crate::word_as(copy_b + 0x30),crate::word_as(cursor.addr())));
     child_jacobian(e, next, id, copy, fp + 0x250, 1, cursor);
     let body_b = e.mem.u32(fp + SCHEMA + 0x34);
     let body_a = e.mem.u32(fp + SCHEMA + 0x30);
-    e.call(
-        0x00dc_ed90,
-        &args![body_a + 0x30, body_b + 0x30, cursor.addr()],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dc_ed90, crate::havok::object_dispatch_helpers::support_98_a_record_of_two_vectors_is_appended_and_its_first_word_tagged_sdk::a_record_of_two_vectors_is_appended_and_its_first_word_tagged(e,crate::word_as(body_a + 0x30),crate::word_as(body_b + 0x30),crate::word_as(cursor.addr())));
 }
 
 fn atom_centre_of_mass(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
@@ -626,10 +613,7 @@ fn atom_centre_of_mass(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
             copy_vec(e, matrix + 0x10 * row, scaled + 0x10 * row);
         }
         store_bits(e, factor, [minus_one, 0, 0, 0]);
-        e.call(
-            0x00cd_4c70,
-            &args![Ptr::<()>::new(scaled), Ptr::<()>::new(factor)],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00cd_4c70, crate::havok::matrix_and_memory_ops::hkmatrix3_sdk::columns_scaled_by_lane_zero_of_a_vector(e,crate::word_as(Ptr::<()>::new(scaled)),crate::word_as(Ptr::<()>::new(factor))));
     }
     let (product_a, product_b) = (fp + 0x4a0, fp + 0x430);
     typed_call!(
@@ -868,16 +852,7 @@ fn atom_linear_motor(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
     fstp(e, block + 0xc, 0.0);
     e.mem.set_u32(fp + 0x3c, record);
     let row = u32::from(e.mem.u8(atom + 3)) << 4;
-    e.call(
-        0x00dd_0260,
-        &args![
-            Ptr::<()>::new(fp + ROWS_A + row),
-            Ptr::<()>::new(fp + PIVOT_B),
-            Ptr::<()>::new(fp + SCHEMA),
-            Ptr::<()>::new(record),
-            Ptr::<()>::new(block)
-        ],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dd_0260, crate::havok::mopp_compilation::hkpmotorbuildjacobian_vector::hk1d_linear_velocity_motor_begin_jacobian(e,crate::word_as(Ptr::<()>::new(fp + ROWS_A + row)),crate::word_as(Ptr::<()>::new(fp + PIVOT_B)),crate::word_as(Ptr::<()>::new(fp + SCHEMA)),crate::word_as(Ptr::<()>::new(record)),crate::word_as(Ptr::<()>::new(block))));
     let pivot_a = load_vec(e, fp + PIVOT_A);
     let remaining = rounded(fld(e, atom + 8) - m32(e, value));
     let pivot_b = load_vec(e, fp + PIVOT_B);
@@ -895,23 +870,8 @@ fn atom_linear_motor(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
     e.mem.set_u32(fp + 0x264, along.to_bits());
     let passed = rounded(current - m32(e, fp + 0x264));
     fstp(e, block + 0x14, passed);
-    e.call(
-        0x00dc_fff0,
-        &args![
-            Ptr::<()>::new(motor),
-            Ptr::<()>::new(block),
-            Ptr::<()>::new(fp + 0x200)
-        ],
-    );
-    e.call(
-        0x00dd_03c0,
-        &args![
-            Ptr::<()>::new(fp + 0x200),
-            Ptr::<()>::new(fp + SCHEMA),
-            Ptr::<()>::new(record),
-            Ptr::<()>::new(cursor.addr())
-        ],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dc_fff0, crate::havok::mopp_compilation::hkpmotorbuildjacobian_sdk::hk_calc_motor_data(e,crate::word_as(Ptr::<()>::new(motor)),crate::word_as(Ptr::<()>::new(block)),crate::word_as(Ptr::<()>::new(fp + 0x200))));
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dd_03c0, crate::havok::mopp_compilation::hkpmotorbuildjacobian_sdk::hk1d_linear_velocity_motor_commit_jacobian(e,crate::word_as(Ptr::<()>::new(fp + 0x200)),crate::word_as(Ptr::<()>::new(fp + SCHEMA)),crate::word_as(Ptr::<()>::new(record)),crate::word_as(Ptr::<()>::new(cursor.addr()))));
     let now = fld(e, value);
     let target = fld(e, atom + 8);
     let status = compare_status(target, now);
@@ -982,15 +942,7 @@ fn atom_moving_surface(e: &mut Engine, atom: u32, fp: u32, cursor: Ptr) {
     e.mem.set_u8(fp + 0x258, 0);
     let contact_flag = e.mem.u32(fp + 0x258);
     store_vec(e, body_copy + 0x10, moved);
-    e.call(
-        0x00d7_2190,
-        &args![
-            Ptr::<()>::new(node),
-            Ptr::<()>::new(copy),
-            contact_flag.to_le_bytes()[0],
-            Ptr::<()>::new(cursor.addr())
-        ],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00d7_2190, crate::havok::simple_contacts::hkpsimplecontactconstraintinfo_link::hk_simple_contact_constraint_data_build_jacobian(e,crate::word_as(Ptr::<()>::new(node)),crate::word_as(Ptr::<()>::new(copy)),crate::word_as(contact_flag.to_le_bytes()[0]),crate::word_as(Ptr::<()>::new(cursor.addr()))));
     let flag_word = e.mem.u32(fp + 0x38);
     let opposite = negate(e, load_vec(e, fp + 0xf0));
     store_vec(e, fp + 0xf0, opposite);
@@ -1175,7 +1127,7 @@ fn atan2_of(e: &mut Engine, first: f32, second: f32) -> f64 {
         x87_quiet_bits(first.to_bits()),
         x87_quiet_bits(second.to_bits()),
     ];
-    e.call(ATAN2_APPROXIMATION, &args![words[0], words[1]])
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_ff80, crate::havok::matrix_and_memory_ops::hkmathtypes_computation::hk_math_atan2f_approximation(e,crate::word_as(words[0]),crate::word_as(words[1])); registers words[0], words[1])
         .f64()
 }
 
@@ -1199,15 +1151,7 @@ fn child_jacobian(
     if e.mem.u16(next) == 0x16 {
         e.mem.set_u8(flag_at, flag);
         let word = e.mem.u32(flag_at);
-        e.call(
-            0x00d7_2190,
-            &args![
-                Ptr::<()>::new(next),
-                Ptr::<()>::new(copy),
-                word.to_le_bytes()[0],
-                Ptr::<()>::new(cursor.addr())
-            ],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d7_2190, crate::havok::simple_contacts::hkpsimplecontactconstraintinfo_link::hk_simple_contact_constraint_data_build_jacobian(e,crate::word_as(Ptr::<()>::new(next)),crate::word_as(Ptr::<()>::new(copy)),crate::word_as(word.to_le_bytes()[0]),crate::word_as(Ptr::<()>::new(cursor.addr()))));
     } else {
         typed_call!(FAMILY,0x00d6_f460, crate::havok::collision_builders::hkpbuildjacobianfromatoms_link::hk_solver_build_jacobian_from_atoms_not_contact(e, Ptr::new(next), id, Ptr::new(copy), Ptr::new(cursor.addr())));
     }
@@ -1402,14 +1346,7 @@ fn ragdoll_motor_axis(e: &mut Engine, fp: u32, cursor: Ptr, motor: u32) {
     e.mem.set_u32(fp + 0x14c, bound);
     fstp(e, fp + 0x150, rounded(second - m32(e, value_at)));
     fstp(e, fp + 0x154, rounded(m32(e, value_at) - first));
-    e.call(
-        0x00dc_fff0,
-        &args![
-            Ptr::<()>::new(motor),
-            Ptr::<()>::new(fp + 0x140),
-            Ptr::<()>::new(fp + 0x200)
-        ],
-    );
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00dc_fff0, crate::havok::mopp_compilation::hkpmotorbuildjacobian_sdk::hk_calc_motor_data(e,crate::word_as(Ptr::<()>::new(motor)),crate::word_as(Ptr::<()>::new(fp + 0x140)),crate::word_as(Ptr::<()>::new(fp + 0x200))));
     let weight = rounded(fld(e, fp + 0x200) * m32(e, fp + SCHEMA + 8));
     let value_at = e.mem.u32(fp + 0x2c).wrapping_add(e.mem.u32(fp + 0x34));
     fstp(e, record + 0x1c, weight);
@@ -1498,7 +1435,6 @@ fn wrap_turns(e: &mut Engine, angle_at: u32, limit: f64) -> f64 {
     angle
 }
 
-const ATAN2_APPROXIMATION: u32 = 0x00cb_ff80;
 
 const LIMIT_SCALE: u32 = 0x0103_c7c8;
 

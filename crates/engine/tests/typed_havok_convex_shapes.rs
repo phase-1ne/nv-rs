@@ -35,7 +35,7 @@ trait Hk {
 
 impl Hk for Diff {
     fn hk(self) -> Diff {
-        self.family(&engine_typed::havok::HAVOK).goes_by_address(&[
+        self.family_with_doubles(&engine_typed::havok::HAVOK).goes_by_address(&[
             0x00aa_0ad0,
             0x00c8_4cc0,
             0x00c8_76f0,
@@ -3027,9 +3027,6 @@ mod convex_vertices_shape {
             cv::bhk_convex_vertices_shape_build_display_geometry(Ptr, u32, u32)
         ))
         .hk()
-        // The hull build's sort (`00d7af90`) and vertex pool growth (`00d7c2a0`), which its
-        // translation calls as Rust.
-        .translation_calls_plainly(&[0x00d7_af90, 0x00d7_c2a0])
         .goes_by_address(&[0x00a2_9680, 0x00ec_62c0])
         .inputs(&[Input::Of(&[0, 2]), Input::Word, Input::Word])
         .setup(|e, c| {

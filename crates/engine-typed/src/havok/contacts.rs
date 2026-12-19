@@ -27,11 +27,8 @@ type Vec4 = [f32; 4];
 const SIGN_MASK: u32 = 0x010c_44d0;
 /// The lookup of a modifier of a given type on an instance (`00d277c0`, cdecl: instance, type);
 /// answers the modifier or 0.
-const FIND_MODIFIER: u32 = 0x00d2_77c0;
 /// Adds a modifier block to an instance (`00d27960`, cdecl: instance, owner, block).
-const ADD_MODIFIER: u32 = 0x00d2_7960;
 /// Removes the modifier of a type from an instance (`00d27690`, cdecl: instance, owner, type).
-const REMOVE_MODIFIER: u32 = 0x00d2_7690;
 
 /// The profiling labels of the three response-modifier functions.
 const LABEL_SET_SURFACE_VELOCITY: u32 = 0x010c_b7dc;
@@ -125,8 +122,7 @@ pub fn response_modifier_set_surface_velocity(
             vector[lane] ^= mask[lane];
         }
     }
-    let modifier = e
-        .call(FIND_MODIFIER, &args![instance, TYPE_SURFACE_VELOCITY])
+    let modifier = engine_core::typed_call!(crate::havok::FAMILY, 0x00d2_77c0, crate::havok::world_utilities::hkpworldconstraintutil_sdk::hkp_world_constraint_util_find_modifier(e,crate::word_as(instance),crate::word_as(TYPE_SURFACE_VELOCITY)); registers instance, TYPE_SURFACE_VELOCITY)
         .u32();
     if modifier != 0 {
         for lane in 0..4u32 {
@@ -144,7 +140,7 @@ pub fn response_modifier_set_surface_velocity(
             e.mem
                 .set_u32(block.wrapping_add(0x20 + 4 * lane), vector[lane as usize]);
         }
-        e.call(ADD_MODIFIER, &args![instance, owner, block]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d2_7960, crate::havok::world_utilities::hkpworldconstraintutil_service::hkp_world_constraint_util_add_modifier(e,crate::word_as(instance),crate::word_as(owner),crate::word_as(block)));
     }
     profile_record(e, PROFILE_END);
 }
@@ -153,10 +149,10 @@ pub fn response_modifier_set_surface_velocity(
 pub fn response_modifier_disable_constraint(e: &mut Engine, instance: Ptr, owner: Ptr) {
     e.vcall(owner.addr(), 0x18, &args![]);
     profile_record(e, LABEL_DISABLE_CONSTRAINT);
-    let found = e.call(FIND_MODIFIER, &args![instance, TYPE_DISABLE]).u32();
+    let found = engine_core::typed_call!(crate::havok::FAMILY, 0x00d2_77c0, crate::havok::world_utilities::hkpworldconstraintutil_sdk::hkp_world_constraint_util_find_modifier(e,crate::word_as(instance),crate::word_as(TYPE_DISABLE)); registers instance, TYPE_DISABLE).u32();
     if found == 0 {
         let block = allocate_modifier(e, TYPE_DISABLE, 0x20);
-        e.call(ADD_MODIFIER, &args![instance, owner, block]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d2_7960, crate::havok::world_utilities::hkpworldconstraintutil_service::hkp_world_constraint_util_add_modifier(e,crate::word_as(instance),crate::word_as(owner),crate::word_as(block)));
     }
     profile_record(e, PROFILE_END);
 }
@@ -165,7 +161,7 @@ pub fn response_modifier_disable_constraint(e: &mut Engine, instance: Ptr, owner
 pub fn response_modifier_enable_constraint(e: &mut Engine, instance: Ptr, owner: Ptr) {
     e.vcall(owner.addr(), 0x18, &args![]);
     profile_record(e, LABEL_ENABLE_CONSTRAINT);
-    e.call(REMOVE_MODIFIER, &args![instance, owner, TYPE_DISABLE]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00d2_7690, crate::havok::world_utilities::hkpworldconstraintutil_sdk::hkp_world_constraint_util_remove_and_delete_modifier(e,crate::word_as(instance),crate::word_as(owner),crate::word_as(TYPE_DISABLE)));
     let internal = e.mem.u32(instance.addr().wrapping_add(0x30));
     let results = e.mem.u32(internal.wrapping_add(0x1c));
     if results != 0 {
@@ -193,7 +189,6 @@ fn point_velocity(r: Vec4, w: Vec4, linear: Vec4) -> Vec4 {
 }
 
 /// The event constructor (`00cfcba0`, `this` = the event, ten stack words, the last a float).
-const EVENT_CONSTRUCT: u32 = 0x00cf_cba0;
 
 /// The manager's vtable, and its factory's.
 const REPORT_CONTACT_MGR_VTABLE: u32 = 0x010c_c86c;
@@ -263,22 +258,7 @@ pub fn report_contact_mgr_add_contact_point_impl(
     let relative = zip(v_second, v_first, |a, b| a - b);
     let along = sum3(zip(relative, normal, |a, b| a * b));
     e.with_stack(0x40, |e, event| {
-        e.call(
-            EVENT_CONSTRUCT,
-            &args![
-                event,
-                0u32,
-                this,
-                p3,
-                p4,
-                p1,
-                p2,
-                point,
-                p5,
-                0u32,
-                x87_quiet_bits(along.to_bits())
-            ],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00cf_cba0, crate::havok::handle_and_word_helpers::support_91_record_is_filled_from_the_stack_words_query::record_is_filled_from_the_stack_words(e,crate::word_as(event),crate::word_as(0u32),crate::word_as(this),crate::word_as(p3),crate::word_as(p4),crate::word_as(p1),crate::word_as(p2),crate::word_as(point),crate::word_as(p5),crate::word_as(0u32),crate::word_as(x87_quiet_bits(along.to_bits()))));
         let world = e.mem.u32(me.wrapping_add(0xc));
         typed_call!(
             FAMILY,

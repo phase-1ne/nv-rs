@@ -184,6 +184,9 @@ const DICTIONARY_CALLS: &[u32] = &[
     0x00c8_5750,
     0x00c9_08c0,
     0x00c9_0940,
+    0x00cb_0fa0,
+    0x00cb_0fe0,
+    0x00cb_10d0,
     0x00cb_1260,
     0x00cb_1280,
     0x00cb_13c0,
@@ -4904,6 +4907,7 @@ fn dictionary_hk_data_class_dict_is_super_class() {
         0x00dc_ac80,
         data_objects::hk_data_class_dict_is_super_class(Ptr<HkDataClassDict>, u32, u32) -> u32
     ))
+    .goes_by_address(&[0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .max_calls(4096)
@@ -4943,6 +4947,7 @@ fn dictionary_object_tracker_track_class() {
         0x00dc_a820,
         data_objects::object_tracker_track_class(u32, u32)
     ))
+    .goes_by_address(&[0x00d8_7580, 0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(4096)
@@ -4999,6 +5004,7 @@ fn dictionary_hk_data_world_dict_new_array() {
         1 => prepare_new_array_with_the_tuple_flag_gives_a_zero_size(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00dc_7de0])
     .run()
     .assert_same();
 }
@@ -5129,6 +5135,7 @@ fn dictionary_hk_serialize_multi_map_remove_key() {
         1 => prepare_multi_map_remove_key_of_an_empty_chain_changes_no_entries(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00cb_18f0, 0x00cb_19b0])
     .run()
     .assert_same();
 }
@@ -5164,6 +5171,7 @@ fn dictionary_hk_data_class_dict_get_member_index_by_name() {
         0x00dc_ada0,
         data_objects::hk_data_class_dict_get_member_index_by_name(Ptr<HkDataClassDict>, u32) -> i32
     ))
+    .goes_by_address(&[0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .max_calls(4096)
@@ -5221,6 +5229,7 @@ fn dictionary_add_tree_values() {
         .inputs(&[Input::Of(&[0])])
         .max_calls(4096)
         .setup(|e, _| prepare_adding_trees_sums_the_values_and_makes_missing_children(e))
+        .goes_by_address(&[0x00e0_cb80])
         .run()
         .assert_same();
 }
@@ -5380,6 +5389,7 @@ fn dictionary_hk_monitor_stream_analyzer_node_set_timers() {
 #[test]
 fn dictionary_object_tracker_intern_class_name_handle() {
     Diff::new(entry!(0x00dc_8d70, data_objects::object_tracker_intern_class_name_handle(u32, u32, u32) -> u32))
+       .goes_by_address(&[0x00d8_74d0])
        .goes_by_address(DICTIONARY_CALLS)
 
 
@@ -5418,6 +5428,7 @@ fn dictionary_hkp_mopp_default_assembler_calc_term_cut() {
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
     .setup(|e, _| prepare_a_term_cut_widens_the_extents_by_the_scaled_width(e))
+    .goes_by_address(&[0x00cb_fef0])
     .run()
     .assert_same();
 }
@@ -5449,6 +5460,7 @@ fn dictionary_struct_array_implementation_add_member_impl() {
 2=>prepare_struct_array_add_member_without_a_type_adds_nothing(e),
 _=>unreachable!(),
 })
+       .goes_by_address(&[0x00dc_7de0])
        .run().assert_same();
 }
 
@@ -5526,6 +5538,7 @@ fn dictionary_merge_child_values() {
         1 => prepare_merging_children_creates_the_missing_ones_and_blends_one_value(e, 1),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e0_c690])
     .run()
     .assert_same();
 }
@@ -5673,6 +5686,7 @@ fn dictionary_write_tga() {
         .setup(|e, _| {
             prepare_the_tga_dump_builds_the_trees_writes_the_image_and_destroys_the_trees(e)
         })
+        .goes_by_address(&[0x00e0_d0a0])
         .run()
         .assert_same();
 }
@@ -5688,6 +5702,7 @@ fn dictionary_hk_monitor_stream_analyzer_write_statistics() {
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
     .setup(|e, _| prepare_write_statistics_prints_the_version_and_destroys_one_tree_per_thread(e))
+    .goes_by_address(&[0x00e0_fec0, 0x00e0_d0a0])
     .run()
     .assert_same();
 }
@@ -5769,7 +5784,7 @@ fn dictionary_hk_build_size_per_name() {
         0x00e0_f880,
         data_objects::hk_build_size_per_name(Ptr, u32)
     ))
-    .goes_by_address(&[0x00d8_7800, 0x00e0_d000])
+    .goes_by_address(&[0x00d8_7800, 0x00e0_d000, 0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1])])
@@ -5835,6 +5850,7 @@ fn dictionary_hk_serialize_multi_map_remove_by_index() {
 3=>prepare_multi_map_remove_by_index_of_head_or_second_entry(e, 1),
 _=>unreachable!(),
 })
+       .goes_by_address(&[0x00cb_18f0])
        .run().assert_same();
 }
 
@@ -5877,6 +5893,7 @@ fn dictionary_hk_data_object_dict_read_access() {
         5 => prepare_read_access_sizes_the_array_of_a_tuple_member_to_the_extra_word(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00dc_7de0])
     .run()
     .assert_same();
 }
@@ -5927,7 +5944,7 @@ fn dictionary_hk_data_world_dict_new_class() {
         0x00dc_80c0,
         data_objects::hk_data_world_dict_new_class(Ptr<HkDataWorldDict>, u32) -> u32
     ))
-    .goes_by_address(&[0x00dc_abb0])
+    .goes_by_address(&[0x00dc_abb0, 0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(4096)
@@ -5946,6 +5963,7 @@ fn dictionary_hk_data_world_dict_rename_class_member() {
         0x00dc_73f0,
         data_objects::hk_data_world_dict_rename_class_member(Ptr<HkDataWorldDict>, u32, u32, u32)
     ))
+    .goes_by_address(&[0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(4096)
@@ -5973,6 +5991,7 @@ fn dictionary_object_tracker_untrack_class() {
         1 => prepare_untrack_class_destroys_the_objects_of_the_class(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00dc_a890])
     .run()
     .assert_same();
 }
@@ -5994,6 +6013,7 @@ fn dictionary_hkp_mopp_default_assembler_pre_calc_cut_positions() {
         2 => prepare_cut_positions_of_an_inner_node_merge_the_cuts_of_its_child(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00cb_fef0])
     .run()
     .assert_same();
 }
@@ -6011,6 +6031,7 @@ fn dictionary_hkp_mopp_default_assembler_pre_calc_scale() {
 2=>prepare_a_leaf_scale_follows_the_bits_of_the_best_extent(e, 1),
 _=>unreachable!(),
 })
+       .goes_by_address(&[0x00cb_fef0])
        .run().assert_same();
 }
 
@@ -6089,6 +6110,7 @@ fn dictionary_draw_statistics() {
         1 => prepare_a_strip_of_a_frame_without_timers_is_left_alone(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00cb_1fe0, 0x00cb_1870])
     .run()
     .assert_same();
 }
@@ -6119,7 +6141,7 @@ fn dictionary_release_reference_tracker() {
         0x00dc_7750,
         data_objects::release_reference_tracker(Ptr<ObjectTracker>)
     ))
-    .goes_by_address(&[0x00cc_0280])
+    .goes_by_address(&[0x00cc_0280, 0x00d8_7480])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(4096)
@@ -6138,12 +6160,13 @@ fn dictionary_print_statistics_by_type() {
         0x00e0_fc50,
         data_objects::print_statistics_by_type(u32, Ptr, f32)
     ))
-    .goes_by_address(&[0x00e0_bfe0, QUICK_SORT])
+    .goes_by_address(&[0x00e0_bfe0, QUICK_SORT, 0x00d8_7480])
     .goes_by_address(DICTIONARY_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
     .setup(|e, _| prepare_the_by_type_summary_prints_the_big_entries_and_frees_every_entry(e))
+    .goes_by_address(&[0x00e1_0930])
     .run()
     .assert_same();
 }
@@ -6194,7 +6217,7 @@ fn dictionary_hk_data_world_dict_wrap_class() {
         0x00dc_8270,
         data_objects::hk_data_world_dict_wrap_class(Ptr<HkDataWorldDict>, u32) -> u32
     ))
-    .goes_by_address(&[0x00dc_1c50, 0x00dc_abb0])
+    .goes_by_address(&[0x00dc_1c50, 0x00dc_abb0, 0x00d8_74d0])
     .goes_by_address(DICTIONARY_CALLS)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(4096)
@@ -6218,6 +6241,7 @@ fn dictionary_hk_monitor_stream_analyzer_make_statistics_tree_for_single_frame()
        .inputs(&[Input::Of(&[0])])
        .max_calls(4096)
        .setup(|e,_| prepare_a_timer_begin_and_end_add_the_elapsed_ticks_to_a_child_of_the_root(e))
+       .goes_by_address(&[0x00e0_d100])
        .run().assert_same();
 }
 
@@ -6278,6 +6302,7 @@ fn dictionary_hk_monitor_stream_analyzer_write_statistics_details_to_texture() {
         1 => prepare_the_texture_of_no_threads_is_not_made(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e0_dd30, 0x00cb_1fe0])
     .run()
     .assert_same();
 }

@@ -408,7 +408,7 @@ pub fn build_tree_single_threaded(e: &mut Engine, this: Ptr, tree_slot: Ptr, col
             )
         );
         let projected = e.mem.u32(buffers);
-        e.call(0x00d9_dab0, &args![mediator, 0u32, count, projected]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d9_dab0, crate::havok::kdtree_and_streams::hkkdtreebuildingutils_dispatch::hk_kd_tree_building_utils_project_primitives(e,crate::word_as(mediator),crate::word_as(0u32),crate::word_as(count),crate::word_as(projected)));
         let tree = e.mem.u32(slot);
         engine_core::typed_call!(
             crate::havok::FAMILY,
@@ -503,7 +503,7 @@ pub fn hkp_continuous_simulation_advance_time_internal(e: &mut Engine, this: Ptr
     super::sdk::monitor_record(e, PROFILE_TT_PHYSICS);
     if e.mem.u32(this.byte_add(WORD_28).addr()) != 0 {
         super::sdk::monitor_record(e, PROFILE_TT_RECOLLIDE_AFTER_STEP_FAILURE);
-        let result = e.call(0x00cf_8820, &args![this]).u32();
+        let result = engine_core::typed_call!(crate::havok::FAMILY, 0x00cf_8820, crate::havok::simple_contacts::hkpsimulation_dispatch::hkp_simulation_re_collide_after_step_failure(e,crate::word_as(this)); registers this).u32();
         if result != 0 {
             super::sdk::monitor_record(e, PROFILE_END);
             super::sdk::monitor_record(e, PROFILE_END);
@@ -511,7 +511,7 @@ pub fn hkp_continuous_simulation_advance_time_internal(e: &mut Engine, this: Ptr
         }
         super::sdk::monitor_record(e, PROFILE_END);
     }
-    let target = engine_core::x87::x87_quiet(e.call(0x00cf_89c0, &args![this]).f32());
+    let target = engine_core::x87::x87_quiet(engine_core::typed_call!(crate::havok::FAMILY, 0x00cf_89c0, crate::havok::simple_contacts::hkpsimulation_callback::hkp_simulation_snap_simulate_time_and_get_time_to_advance_to(e,crate::word_as(this)); registers this).f32());
     if e.mem.i32(this.byte_add(EVENT_COUNT).addr()) != 0 {
         super::sdk::monitor_record(e, PROFILE_TT_TOIS);
         let result = engine_core::abi::RetVal::into_ret(engine_core::typed_call!(crate::havok::FAMILY, 0x00d0_e9c0, crate::havok::world_simulation::handle_all_tois_till(e, crate::word_as(this), crate::word_as(target)); inline)).u32();
@@ -787,7 +787,7 @@ pub fn find_text_value(e: &mut Engine, haystack: u32, needle: u32, destination: 
     if found == 0 {
         return 0;
     }
-    let length = e.call(0x00cb_10d0, &args![needle]).u32();
+    let length = engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_10d0, crate::havok::streams_and_strings::hkstring_dispatch::hk_string_str_len(e,crate::word_as(needle)); registers needle).u32();
     let after_key = found.wrapping_add(length);
     let equals = engine_core::typed_call!(
         crate::havok::FAMILY,
@@ -981,9 +981,15 @@ pub fn hk_cpu_solve_apply_gravity_job(e: &mut Engine, owner: Ptr, second: u32, j
     let state = e.mem.u32(owner.addr());
     let first = e.mem.u32(job + FIELD_20);
     let second_word = e.mem.u32(job + FIELD_24);
-    e.call(
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
         0x00d8_9ed0,
-        &args![state.wrapping_add(STEP), first, second_word],
+        crate::havok::island_solver::hkpsolver_vector::solver_elements_are_cleared_by_type(
+            e,
+            crate::word_as(state.wrapping_add(STEP)),
+            crate::word_as(first),
+            crate::word_as(second_word)
+        )
     );
     super::sdk::monitor_record(e, LABEL_JOB_END);
     typed_call!(
@@ -1019,10 +1025,7 @@ pub fn hk_cpu_solve_integrate_velocities_job(
             e.mem.u32(job + FIELD_20),
             e.mem.u32(job + FIELD_24),
         ];
-        e.call(
-            0x00d8_9f80,
-            &args![words[0], words[1], words[2], words[3], cell],
-        );
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d8_9f80, crate::havok::island_solver::hkpsolver_link::solver_integration_limits_and_advances_each_element_type(e,crate::word_as(words[0]),crate::word_as(words[1]),crate::word_as(words[2]),crate::word_as(words[3]),crate::word_as(cell)));
         e.mem.u8(cell.addr())
     });
     e.mem.set_u8(job + FIELD_2C, flag);
@@ -1322,7 +1325,19 @@ pub fn hk_calculate_penetration_depth(
             .call(0x00df_a940, &args![state, arg9])
             .i32();
         if outcome == LIMIT {
-            e.call(0x00e2_db70, &args![arg1, arg2, transform, arg5, arg6, arg9]);
+            engine_core::typed_call!(
+                crate::havok::FAMILY,
+                0x00e2_db70,
+                crate::havok::mesh_support::transpose_vertex_pairs::refine_support_direction(
+                    e,
+                    crate::word_as(arg1),
+                    crate::word_as(arg2),
+                    crate::word_as(transform),
+                    crate::word_as(arg5),
+                    crate::word_as(arg6),
+                    crate::word_as(arg9)
+                )
+            );
             outcome = 1;
         }
         outcome
@@ -1349,18 +1364,12 @@ pub fn hkgp_mesh_nearest_feature_policy_add_leaf(e: &mut Engine, this: Ptr, node
     let v1 = e.mem.u32(triangle + FIELD_C);
     let v0 = e.mem.u32(triangle + FIELD_8);
     e.with_stack(FRAME_BYTES, |e, locals| {
-        let result = e
-            .call(
-                0x00de_9f10,
-                &args![
-                    t + FIELD_10,
+        let result = engine_core::typed_call!(crate::havok::FAMILY, 0x00de_9f10, crate::havok::geometry_and_allocators::hkgeometryprocessing_face_selection::hk_geometry_processing_squared_distance_from_point_to_triangle(e,crate::word_as(t + FIELD_10),crate::word_as(v0 + VERTEX_POSITION),crate::word_as(v1 + VERTEX_POSITION),crate::word_as(v2 + VERTEX_POSITION),crate::word_as(locals),crate::word_as(locals.addr() + FIELD_10)); registers t + FIELD_10,
                     v0 + VERTEX_POSITION,
                     v1 + VERTEX_POSITION,
                     v2 + VERTEX_POSITION,
                     locals,
-                    locals.addr() + FIELD_10
-                ],
-            )
+                    locals.addr() + FIELD_10)
             .f32();
         let result = engine_core::x87::x87_quiet(result);
         let best = engine_core::x87::x87_quiet(e.mem.f32(t + FIELD_20));
@@ -1482,8 +1491,7 @@ pub fn step_vehicles_synchronously(
         crate::havok::agents::memory_router(e)
     );
     let allocator = e.mem.u32(router + FIELD_10);
-    let semaphore = e
-        .call(0x00c8_5620, &args![allocator, ARGUMENT, ARGUMENT_2])
+    let semaphore = engine_core::typed_call!(crate::havok::FAMILY, 0x00c8_5620, crate::havok::matrix_and_memory_ops::hkmemoryrouter_sdk::hk_memory_router_aligned_alloc(e,crate::word_as(allocator),crate::word_as(ARGUMENT),crate::word_as(ARGUMENT_2)); registers allocator, ARGUMENT, ARGUMENT_2)
         .u32();
     if semaphore != 0 {
         engine_core::typed_call!(

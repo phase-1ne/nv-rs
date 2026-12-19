@@ -24,7 +24,6 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 /// `strstr` (`00ec7750`), `hkString::strCasecmp` (`00cb0fe0`), `hkString::strRchr`
 /// (`00cb1150`) and `hkString::strDup` (`00cb1410`), all cdecl.
 const STRSTR: u32 = 0x00ec_7750;
-const STR_CASECMP: u32 = 0x00cb_0fe0;
 
 /// `"TES4"` and `"tes4"`: the folder the engine's source tree is rooted at.
 const TES4_UPPER: u32 = 0x0101_c664;
@@ -67,8 +66,6 @@ const ARRAY_APPEND: u32 = 0x0062_66f0;
 const ARRAY_ELEMENT_COPY: u32 = 0x0062_67c0;
 const MAP_CONSTRUCT: u32 = 0x0062_6560;
 const MAP_INSERT: u32 = 0x0062_65c0;
-const MAP_GET_WITH_DEFAULT: u32 = 0x00cb_1930;
-const MAP_CLEAR: u32 = 0x00cb_1a60;
 /// Release of a Havok singleton's reference (`00c903b0`).
 const REMOVE_REFERENCE: u32 = 0x00c9_03b0;
 /// `TESFile` read and write (`00462d80`, `00473180`: `this`, buffer, size), its tell
@@ -798,7 +795,7 @@ pub fn havok_error_is_report_enabled(
                 .ptr::<HkFileLine>();
             let report_file = e.get(element, HkFileLine::m_file);
             let report_line = e.get(element, HkFileLine::m_line);
-            let same_file = e.call(STR_CASECMP, &args![name, report_file]).i32() == 0;
+            let same_file = engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_0fe0, crate::havok::streams_and_strings::hkstring_sdk::hk_string_str_casecmp(e,crate::word_as(name),crate::word_as(report_file)); registers name, report_file).i32() == 0;
             if same_file && line == report_line as u32 {
                 return false;
             }
@@ -825,7 +822,7 @@ pub fn havok_error_enable_report(e: &mut Engine, this: Ptr<HavokError>, file: Pt
                 .ptr::<HkFileLine>();
             let report_file = e.get(element, HkFileLine::m_file);
             let report_line = e.get(element, HkFileLine::m_line);
-            let same_file = e.call(STR_CASECMP, &args![name, report_file]).i32() == 0;
+            let same_file = engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_0fe0, crate::havok::streams_and_strings::hkstring_sdk::hk_string_str_casecmp(e,crate::word_as(name),crate::word_as(report_file)); registers name, report_file).i32() == 0;
             if same_file && line == report_line as u32 {
                 typed_call!(FAMILY, 0x0062_6760, fn_00626760(e, report_file));
                 typed_call!(FAMILY, 0x0062_6680, fn_00626680(e, reports, index as u32));
@@ -1187,14 +1184,14 @@ pub fn fn_00626470(e: &mut Engine, this: Ptr, key: u32, value: u32) {
 
 // Typed from 00626490
 pub fn fn_00626490(e: &mut Engine, this: Ptr, key: u32, default: u32) -> u32 {
-    e.call(MAP_GET_WITH_DEFAULT, &args![this, key, default])
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_1930, crate::havok::matrix_and_memory_ops::hkmap_group::hk_map_base_u32_get_with_default(e,crate::word_as(this),crate::word_as(key),crate::word_as(default)); registers this, key, default)
         .u32()
 }
 
 // Typed from 006264d0
 /// `hkPointerMap::clear` (by its use): the map's clear (`00cb1a60`).
 pub fn fn_006264d0(e: &mut Engine, this: Ptr) {
-    e.call(MAP_CLEAR, &args![this]);
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_1a60, crate::havok::matrix_and_memory_ops::hkmap_group::clear_empties_the_slots_and_keeps_the_ownership_flag(e,crate::word_as(this)));
 }
 
 // Typed from 006264f0

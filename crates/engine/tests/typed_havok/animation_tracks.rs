@@ -4221,12 +4221,14 @@ fn animation_hka_spline_compressed_animation_initialize() {
         0x00e3_1d50,
         animation_tracks::hka_spline_compressed_animation_initialize(Ptr, u32, u32, u32)
     ))
-    .goes_by_address(&[0x00cc_0280, 0x00cc_02d0, 0x00cc_0320])
+    .goes_by_address(&[0x00cc_0280, 0x00cc_02d0, 0x00cc_0320, 0x00e5_8740])
     .goes_by_address(ANIMATION_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
+    .goes_by_address(&[0x00e3_1800, 0x00e3_1850])
     .setup(|e, _| prepare_initialize_compresses_one_block_of_one_track_and_reports(e))
+    .goes_by_address(&[0x00e3_1650])
     .run()
     .assert_same();
 }
@@ -4692,7 +4694,7 @@ fn animation_write_quantized_track() {
         0x00e3_1ca0,
         animation_tracks::write_quantized_track(Ptr, u32, u32, u32)
     ))
-    .goes_by_address(&[0x00e3_17c0])
+    .goes_by_address(&[0x00e3_17c0, PUSH_WORD])
     .goes_by_address(ANIMATION_CALLS)
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1])])
@@ -5020,6 +5022,7 @@ fn animation_decompress_ov2() {
         3 => prepare_the_decompression_record_sits_at_0x10_of_the_exe_frame(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e5_1660, 0x00e5_92a0])
     .run()
     .assert_same();
 }
@@ -5033,6 +5036,7 @@ fn animation_write_normalized_vectors() {
     .goes_by_address(ANIMATION_CALLS)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .max_calls(4096)
+    .goes_by_address(&[0x00e3_18a0, 0x00e3_1800, 0x00e3_0f50])
     .setup(|e, c: &Case| match c.word(0) {
         0 => prepare_write_normalized_vectors_normalises_and_writes_the_vectors_for_the_mask(e, 0),
         1 => prepare_write_normalized_vectors_normalises_and_writes_the_vectors_for_the_mask(e, 1),
@@ -5055,6 +5059,13 @@ fn animation_write_quantized_bounds() {
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(4096)
+    .goes_by_address(&[
+        0x00e3_1850,
+        0x00e3_1b00,
+        0x00e3_0f70,
+        0x00e3_0fb0,
+        0x00e3_1ad0,
+    ])
     .setup(|e, c: &Case| match c.word(0) {
         0 => prepare_write_quantized_bounds_writes_the_bounds_and_the_quantised_samples(e, 0),
         1 => prepare_write_quantized_bounds_writes_the_bounds_and_the_quantised_samples(e, 1),
@@ -5201,6 +5212,7 @@ fn animation_hka_spline_compressed_animation_sample_individual_transform_tracks(
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0])])
     .max_calls(4096)
+    .goes_by_address(&[0x00e5_2fa0])
     .setup(|e, _| {
         prepare_sample_individual_transform_tracks_samples_the_requested_tracks_and_zeroes_the_rest(
             e,
@@ -5220,6 +5232,7 @@ fn animation_hka_spline_compressed_animation_constructor() {
        .inputs(&[Input::Of(&[0])])
        .max_calls(4096)
        .setup(|e,_| prepare_constructor_builds_the_params_runs_initialize_and_destroys_them(e))
+       .goes_by_address(&[0x00e2_f500])
        .run().assert_same();
 }
 
@@ -5268,6 +5281,7 @@ fn animation_decompress() {
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .max_calls(4096)
+    .goes_by_address(&[0x00e5_1140])
     .setup(|e, c: &Case| match c.word(0) {
         0 => prepare_decompress_quantises_each_row_with_the_default_width(e),
         1 => prepare_decompress_takes_each_rows_width_from_the_width_array(e),
@@ -5275,6 +5289,7 @@ fn animation_decompress() {
         3 => prepare_decompress_of_a_nan_range_quantises_to_zero_and_zero_rows_decode_nothing(e, 1),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e5_1a60, 0x00e5_1660])
     .run()
     .assert_same();
 }
@@ -5317,6 +5332,7 @@ fn animation_swap_spline_endian() {
         4 => prepare_the_endian_pass_keeps_its_statistics_at_0x24_of_the_exe_frame(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e4_ebb0])
     .run()
     .assert_same();
 }
@@ -5333,6 +5349,7 @@ fn animation_hka_spline_compressed_animation_sample_partial_tracks() {
     .control_words(ROUNDING_BY_THREAD)
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(4096)
+    .goes_by_address(&[0x00e5_2fa0])
     .setup(|e, c: &Case| match c.word(0) {
         0 => prepare_sample_partial_tracks_samples_the_tracks_between_two_profile_records(e),
         1 => prepare_sample_partial_tracks_stops_when_the_headers_are_missing(e),
@@ -5359,6 +5376,7 @@ fn animation_swap_animation_endian() {
         3 => prepare_the_swap_statistics_sit_at_0x20_of_the_exe_frame(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e4_ebb0])
     .run()
     .assert_same();
 }
@@ -5421,6 +5439,7 @@ fn animation_sample_wavelet_chunks() {
         2 => prepare_sampling_from_chunks_keeps_its_blocks_at_the_exe_frame_offsets(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e4_f640])
     .run()
     .assert_same();
 }
@@ -5443,6 +5462,7 @@ fn animation_sample_partial_tracks() {
         4 => prepare_track_counts_that_differ_are_recounted(e, 1),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e4_f640])
     .run()
     .assert_same();
 }
@@ -5462,6 +5482,7 @@ fn animation_sample_delta_chunks() {
         1 => prepare_chunk_sampling_blends_inside_a_block_or_adds_the_next_block(e, 1),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e4_f640])
     .run()
     .assert_same();
 }
@@ -5487,6 +5508,7 @@ fn animation_hka_wavelet_compressed_animation_sample_partial_tracks() {
         5 => prepare_sampling_tracks_keeps_its_slots_at_the_exe_frame_offsets(e),
         _ => unreachable!(),
     })
+    .goes_by_address(&[0x00e4_f640])
     .run()
     .assert_same();
 }

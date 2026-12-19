@@ -8,7 +8,6 @@ use engine_core::ptr::Ptr;
 use engine_core::{args, Engine};
 
 /// `hkMapBase<unsigned long,unsigned long>::getWithDefault(key, default)`.
-const POINTER_MAP_GET_WITH_DEFAULT: u32 = 0x00cb_1930;
 /// The memory router (`0x00c8_5750`): its field `+0x10` is the allocator.
 const MEMORY_ROUTER: u32 = 0x00c8_5750;
 /// `hkArrayUtil::_reserve(allocator, array, count, element size)`.
@@ -17,7 +16,6 @@ const ARRAY_RESERVE: u32 = 0x00c9_08c0;
 /// and its insert.
 const STRING_MAP_GET_WITH_DEFAULT: u32 = 0x00d8_7800;
 
-const STRING_MAP_INSERT: u32 = 0x00d8_74d0;
 
 /// `hkArray::reserve` growth as the exe inlines it: when the capacity (without its flag bits) is
 /// below `wanted`, `hkArrayUtil::_reserve` gets the larger of `wanted` and twice the capacity.
@@ -46,7 +44,7 @@ pub(super) fn intern_string(e: &mut Engine, map: u32, name: u32) -> u32 {
             0x00cb_1410,
             crate::havok::entity_simulation::hk_string_str_dup(e, crate::word_as(name))
         );
-        e.call(STRING_MAP_INSERT, &args![map, interned, interned]);
+        engine_core::typed_call!(crate::havok::FAMILY, 0x00d8_74d0, crate::havok::strings_and_transforms::hkstringmap_native_data::hk_cached_hash_map_insert(e,crate::word_as(map),crate::word_as(interned),crate::word_as(interned)));
     }
     interned
 }
@@ -90,10 +88,7 @@ pub fn array_of_tuples_view_as_string(e: &mut Engine, this: Ptr, index: i32) -> 
 /// Unnamed method of a multi-map (the map gives it only a range): the first entry index of
 /// `key`, `-1` when missing (`hkMapBase::getWithDefault` on the index map at `+0xc`).
 pub fn fn_00dc8e30(e: &mut Engine, this: u32, key: u32) -> i32 {
-    e.call(
-        POINTER_MAP_GET_WITH_DEFAULT,
-        &args![this.wrapping_add(0xc), key, 0xffff_ffffu32],
-    )
+    engine_core::typed_call!(crate::havok::FAMILY, 0x00cb_1930, crate::havok::matrix_and_memory_ops::hkmap_group::hk_map_base_u32_get_with_default(e,crate::word_as(this.wrapping_add(0xc)),crate::word_as(key),crate::word_as(0xffff_ffffu32)); registers this.wrapping_add(0xc), key, 0xffff_ffffu32)
     .i32()
 }
 

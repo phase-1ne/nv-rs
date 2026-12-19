@@ -25,11 +25,7 @@ fn build_box_display(e: &mut Engine, shape: u32, transform: u32, out: u32, radiu
         store_vec(e, scratch, extents);
         let block = allocate(e, 0x70);
         e.mem.set_u16(block + 4, 0x70);
-        let display = e
-            .call(
-                0x00de_1f50,
-                &args![Ptr::<()>::new(block), Ptr::<()>::new(scratch)],
-            )
+        let display = engine_core::typed_call!(crate::havok::FAMILY, 0x00de_1f50, crate::havok::command_and_memory_ops::hkdisplaybox_sdk::hk_display_box_construct(e,crate::word_as(Ptr::<()>::new(block)),crate::word_as(Ptr::<()>::new(scratch))); registers Ptr::<()>::new(block), Ptr::<()>::new(scratch))
             .ptr::<()>()
             .addr();
         engine_core::typed_call!(
@@ -193,18 +189,12 @@ fn build_cylinder_display(e: &mut Engine, shape: u32, transform: u32, out: u32, 
         let block = allocate(e, 0x90);
         e.mem.set_u16(block + 4, 0x90);
         let total = crate::native::to_float(f64::from(radius) + f64::from(cylinder_radius));
-        let display = e
-            .call(
-                0x00d5_8510,
-                &args![
-                    Ptr::<()>::new(block),
+        let display = engine_core::typed_call!(crate::havok::FAMILY, 0x00d5_8510, crate::havok::command_and_memory_ops::hkdisplaycylinder_vector::hk_display_cylinder_constructor(e,crate::word_as(Ptr::<()>::new(block)),crate::word_as(Ptr::<()>::new(first)),crate::word_as(Ptr::<()>::new(second)),crate::word_as(total),crate::word_as(9u32 as i32),crate::word_as(1u32 as i32)); registers Ptr::<()>::new(block),
                     Ptr::<()>::new(first),
                     Ptr::<()>::new(second),
                     total,
                     9u32 as i32,
-                    1u32 as i32
-                ],
-            )
+                    1u32 as i32)
             .ptr::<()>()
             .addr();
         engine_core::typed_call!(
@@ -247,17 +237,11 @@ fn build_triangle_display(e: &mut Engine, shape: u32, transform: u32, out: u32, 
     let (vertex_a, vertex_b, vertex_c) = (shape + 0x20, shape + 0x30, shape + 0x40);
     let epsilon = engine_core::x87::x87_quiet_bits(e.mem.u32(TRIANGLE_EPSILON));
     let degenerate = e.with_stack(1, |e, flag| {
-        let result = e
-            .call(
-                0x00ce_b8d0,
-                &args![
-                    Ptr::<()>::new(flag.addr()),
+        let result = engine_core::typed_call!(crate::havok::FAMILY, 0x00ce_b8d0, crate::havok::transform_and_triangle::hkptriangleutil_scene::hkp_triangle_util_is_degenerate(e,crate::word_as(Ptr::<()>::new(flag.addr())),crate::word_as(Ptr::<()>::new(vertex_a)),crate::word_as(Ptr::<()>::new(vertex_b)),crate::word_as(Ptr::<()>::new(vertex_c)),crate::word_as(f32::from_bits(epsilon))); registers Ptr::<()>::new(flag.addr()),
                     Ptr::<()>::new(vertex_a),
                     Ptr::<()>::new(vertex_b),
                     Ptr::<()>::new(vertex_c),
-                    f32::from_bits(epsilon)
-                ],
-            )
+                    f32::from_bits(epsilon))
             .ptr::<()>()
             .addr();
         e.mem.u8(result) != 0

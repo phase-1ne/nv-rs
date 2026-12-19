@@ -61,12 +61,9 @@ const ENQUEUE_OPERATION: u32 = 0x00c9_1160;
 const UPDATE_MOTION_FILTER: u32 = 0x00c9_0ed0;
 const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
-const PHANTOM_SET_AABB: u32 = 0x00d0_7950;
-const PHANTOM_AFTER_ADD: u32 = 0x00d0_7b90;
 const REMOVE_PHANTOM: u32 = 0x00c9_2c70;
 const REMOVE_ENTITY: u32 = 0x00c9_1620;
 
-const KD_TREE_QUERY: u32 = 0x00d1_b850;
 const DELETING_DESTRUCTOR: u32 = 0x00c9_82e0;
 const TLS_GET_VALUE: u32 = 0x00fd_f044;
 const PROFILE_INDEX: u32 = 0x0126_835c;
@@ -353,7 +350,7 @@ pub fn add_phantom_batch(e: &mut Engine, this: Ptr, phantoms: u32, count: i32) {
                 .mem
                 .u32(bounds)
                 .wrapping_add((index as u32).wrapping_mul(0x20));
-            e.call(PHANTOM_SET_AABB, &args![phantom, slot]);
+            engine_core::typed_call!(crate::havok::FAMILY, 0x00d0_7950, crate::havok::physics_context::hkpphantom_dispatch::hkp_phantom_set_bounding_volume_data(e,crate::word_as(phantom),crate::word_as(slot)));
             e.call(ADD_REFERENCE, &args![phantom]);
             array_push_word(e, world.wrapping_add(WORLD_PHANTOMS), phantom);
             typed_call!(
@@ -361,7 +358,7 @@ pub fn add_phantom_batch(e: &mut Engine, this: Ptr, phantoms: u32, count: i32) {
                 0x00d0_0780,
                 super::listeners::world_phantom_added(e, Ptr::new(world), phantom)
             );
-            e.call(PHANTOM_AFTER_ADD, &args![phantom]);
+            engine_core::typed_call!(crate::havok::FAMILY, 0x00d0_7b90, crate::havok::physics_context::hkpphantom_service::hkp_phantom_fire_phantom_added(e,crate::word_as(phantom)));
             index += 1;
         }
         let capacity = e.mem.u32(world.wrapping_add(WORLD_BROAD_PHASE_ARRAY_SIZE));
@@ -624,7 +621,7 @@ pub fn get_closest_points(e: &mut Engine, this: Ptr, collidable: u32, query: u32
                 e.mem.set_u32(array, 0);
                 e.mem.set_u32(array.wrapping_add(4), 0);
                 e.mem.set_u32(array.wrapping_add(8), 0x8000_0000);
-                e.call(KD_TREE_QUERY, &args![kd_tree, bounds, array]);
+                engine_core::typed_call!(crate::havok::FAMILY, 0x00d1_b850, crate::havok::pair_sorting_helpers::support_92_sorts_the_pairs_by_unsigned_first_word_link::queries_between_two_profiling_records(e,crate::word_as(kd_tree),crate::word_as(bounds),crate::word_as(array)));
                 profile_record(e, PROFILE_CLOSEST_KD_TREE_NARROW);
                 let first_type = e.mem.u32(e.mem.u32(collidable).wrapping_add(0xc));
                 closest_points_over_array(
