@@ -4745,6 +4745,29 @@ fn logged_free<const TAG: u32>(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 #[test]
+fn master_emitter_list() {
+    use engine_typed::scene::master;
+    Diff::new(entry!(0x00c5_de30, master::clear_emitters(Ptr)))
+        .common(0x00c5_de30)
+        .family(&engine_typed::scene_node::SCENE_NODE)
+        .inputs(&EMITTERS[..1])
+        .setup(|e, c| {
+            let system = master_system(
+                e,
+                Master {
+                    emitters: c.word(0),
+                    cursor: 1,
+                    ..Master::default()
+                },
+            );
+            e.mem.set_u32(0x011c_5f84, c.word(0));
+            vec![system]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn master_child_array() {
     // The constructor's most and growth (none, some, the top bit), the destructors' flags.
     Diff::new(entry!(

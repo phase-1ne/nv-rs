@@ -35,6 +35,19 @@ fn object(body: Option<u32>) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
     }
 }
 
+fn extra_data(e: &mut Engine, c: &Case) -> Vec<u32> {
+    let args = object(None)(e, c);
+    e.map(0x0109_b000, 0x1000);
+    e.map(0x011f_4000, 0x1000);
+    e.mem.set_u32(0x011f_4400, 7);
+    e.register(0x00fd_f1c4, |e, a| {
+        let next = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], next);
+        ret(next)
+    });
+    args
+}
+
 #[test]
 fn menu() {
     Diff::new(entry!(0x00a0_bde0, deleting::delete_tile_3d(Ptr, u32) -> Ptr))
@@ -576,7 +589,8 @@ fn scene_and_tasks() {
         .family(&DISPATCH)
         .family(&CRT)
         .inputs(FLAGS)
-        .setup(object(Some(0x00c4_3070)))
+        .family(&engine_typed::nimain::NIMAIN)
+        .setup(extra_data)
         .run()
         .assert_same();
     Diff::new(entry!(0x00c4_f820, deleting::delete_portal_shared_node(Ptr, u32) -> Ptr))
@@ -618,7 +632,23 @@ fn scene_and_tasks() {
         .family(&DISPATCH)
         .family(&CRT)
         .inputs(FLAGS)
-        .setup(object(Some(0x00c6_13a0)))
+        .family(&engine_typed::particles::PARTICLES)
+        .family(&engine_typed::nimain::NIMAIN)
+        .setup(|e, c| {
+            let args = extra_data(e, c);
+            let values = e.mem.alloc(8);
+            e.mem.set_u32(args[0] + 0x10, values);
+            e.register_double(ni_allocator::FREE, move |e, a| {
+                if a[1] == values {
+                    assert_eq!(a[2], 9);
+                } else {
+                    assert_eq!(a[2], 3);
+                    e.mem.set_u32(a[1] + 4, a[3]);
+                }
+                ret(0)
+            });
+            args
+        })
         .run()
         .assert_same();
     Diff::new(entry!(0x00ec_19d0, deleting::delete_movie_player(Ptr, u32) -> Ptr))

@@ -494,7 +494,11 @@ pub fn delete_task_thread(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00c43620
 pub fn delete_extra_flags(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00c4_3070, &args![this]);
+    typed_call!(
+        crate::nimain::FAMILY,
+        0x00c4_3070,
+        crate::nimain::flags::destruct(e, this)
+    );
     free_sized_if_deleting(e, this, flags, 0x10)
 }
 
@@ -506,7 +510,11 @@ pub fn delete_portal_shared_node(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00c51590
 pub fn delete_particle_manager(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00c5_04e0, &args![this]);
+    engine_core::typed_call!(
+        crate::particles::FAMILY,
+        0x00c5_04e0,
+        crate::particles::manager::destruct(e, this)
+    );
     free_sized_if_deleting(e, this, flags, 0xb8)
 }
 
@@ -524,13 +532,21 @@ pub fn delete_portal_graph(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 00c5f360
 pub fn delete_texture_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00c5_ed60, &args![this]);
+    engine_core::typed_call!(
+        crate::nimain::FAMILY,
+        0x00c5_ed60,
+        crate::nimain::texture_data::destruct(e, this)
+    );
     free_sized_if_deleting(e, this, flags, 0x1c)
 }
 
 // Typed from 00c617e0
 pub fn delete_word_array(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00c6_13a0, &args![this]);
+    engine_core::typed_call!(
+        crate::particles::FAMILY,
+        0x00c6_13a0,
+        crate::particles::array_tags::destruct(e, this)
+    );
     free_sized_if_deleting(e, this, flags, 0x14)
 }
 
