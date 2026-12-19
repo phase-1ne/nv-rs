@@ -1735,7 +1735,7 @@ pub fn fn_00b92450(e: &mut Engine, this: Ptr) {
 /// `00b92450`, then, when bit 0 of the flags is set, the 0xd4 bytes freed through `00aa1460`.
 /// Answers `this`.
 pub fn fn_00b924d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00b92450(e, this);
+    e.call(0x00b9_2450, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_SIZED_FREE_00AA1460, &args![this, 0xd4u32]);
     }
@@ -1747,11 +1747,8 @@ pub fn fn_00b924d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `00b924d0` (slot 0 of the vtable `010b5954`): `SUB ECX,0x6c`, then a jump to it with the same
 /// stack word (the flags). Answers what it answers.
 pub fn fn_00b92440(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00b924d0(
-        e,
-        Ptr::new(this.addr().wrapping_sub(SHADER_EFFECT_BASE)),
-        flags,
-    )
+    let shader = this.addr().wrapping_sub(SHADER_EFFECT_BASE);
+    e.call(0x00b9_24d0, &args![shader, flags]).ptr()
 }
 
 /// `ImageSpaceShaderVolumetricFog::ReturnVolumetricFogTexture` (engine map, `00b63d10`;
@@ -1800,7 +1797,7 @@ pub fn image_space_shader_volumetric_fog_destructor(e: &mut Engine, this: Ptr) {
 /// `~ImageSpaceShaderVolumetricFog` (`00b8d4d0`), then, when bit 0 of the flags is set, the
 /// 0xd0 bytes freed through `00aa1460`. Answers `this`.
 pub fn fn_00b8d580(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    image_space_shader_volumetric_fog_destructor(e, this);
+    e.call(0x00b8_d4d0, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_SIZED_FREE_00AA1460, &args![this, 0xd0u32]);
     }
@@ -1812,11 +1809,8 @@ pub fn fn_00b8d580(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `00b8d580` (slot 0 of the vtable `010b04f4`): `SUB ECX,0x6c`, then a jump to it with the same
 /// stack word (the flags). Answers what it answers.
 pub fn fn_00b8d430(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00b8d580(
-        e,
-        Ptr::new(this.addr().wrapping_sub(SHADER_EFFECT_BASE)),
-        flags,
-    )
+    let shader = this.addr().wrapping_sub(SHADER_EFFECT_BASE);
+    e.call(0x00b8_d580, &args![shader, flags]).ptr()
 }
 
 // Translated from 00b8bda0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -7110,8 +7104,8 @@ const NI_FREE_00AA10F0: u32 = 0x00aa_10f0;
 pub fn fn_00b97690(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     if e.mem.u8(base + INITIALIZED) != 0 {
-        fn_00b8b2e0(e, this);
-        fn_00b8c690(e, this);
+        e.call(0x00b8_b2e0, &args![this]);
+        e.call(0x00b8_c690, &args![this]);
         e.call(SHADER_PARAM_00B8A7E0, &args![CONSTANT_MAP_01202410]);
         let texture = e.mem.u32(base + 0x318);
         e.mem.set_u8(base + INITIALIZED, 0);

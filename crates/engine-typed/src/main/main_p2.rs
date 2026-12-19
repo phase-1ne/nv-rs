@@ -4602,7 +4602,11 @@ pub fn main_init_sky(e: &mut Engine) {
             0x004e_3270,
             crate::game_update::image_space::image_space_manager(e)
         );
-        e.call(0x00b8_b200, &args![target, setting as u32]);
+        typed_call!(
+            crate::shader::FAMILY,
+            0x00b8_b200,
+            crate::shader::image_space::set_effect_option(e, Ptr::new(target), setting as u32)
+        );
         if setting_byte(e, 0x011d_eadc) != 0 {
             let block = typed_call!(
                 crate::crt::FAMILY,
@@ -5132,10 +5136,24 @@ pub fn fn_00876ad0(e: &mut Engine, buffer: u32) {
                 crate::word_as(name)
             )
         );
-        for handle in [0x00c3_bb80u32, 0x00c3_bbd0, 0x00c3_bc20] {
-            let value = e.call(handle, &args![]).u32();
-            e.call(0x00fd_f0d4, &args![value]);
-        }
+        let value = typed_call!(
+            crate::dispatch::FAMILY,
+            0x00c3_bb80,
+            crate::dispatch::answers::handler_path(e)
+        );
+        e.call(0x00fd_f0d4, &args![value]);
+        let value = typed_call!(
+            crate::dispatch::FAMILY,
+            0x00c3_bbd0,
+            crate::dispatch::answers::second_handler_path(e)
+        );
+        e.call(0x00fd_f0d4, &args![value]);
+        let value = typed_call!(
+            crate::dispatch::FAMILY,
+            0x00c3_bc20,
+            crate::dispatch::answers::third_handler_path(e)
+        );
+        e.call(0x00fd_f0d4, &args![value]);
         if typed_call!(
             crate::crt::FAMILY,
             0x00ec_bf05,
