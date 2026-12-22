@@ -295,3 +295,52 @@ lists the ones no one has picked up yet.
 Open pull requests at the time of writing, besides the native ones in section 3: draft
 fixes #1341, #1342 and #1351, and script extender work #910, #911, #951, #1005, #1008, #1009,
 #1015 and #1019.
+
+## 8. The community fork
+
+This file is the fork's copy ([phase-1ne/nv-rs](https://github.com/phase-1ne/nv-rs)). Every `#`
+number above is an issue or pull request of upstream
+([slaterain/nv-rs](https://github.com/slaterain/nv-rs)); the fork's own are written "fork #" here.
+The candidate for the handover is `873bbf78b` of the fork's `main`; what follows describes that
+commit as of 22 December 2026.
+
+- **Against upstream.** Upstream's `main` at `f03e427e4` and 2,557 commits on top, none of them on
+  upstream's `main`. The 24 commits of upstream's pull request #1522 are among them under their
+  own ids. The work of #1491 is in as fork #40, from the same author: three commits with other
+  ids than #1491's two. Fork #39 ports #1482, and fork #41 the first group of commands from
+  #1464. Fork #38 ports 2,081 Havok functions from #1528; it is closed, not merged, because 45 of
+  its 78 batches landed as one integration commit and the rest through fork #69. At least 178 of
+  #1528's 362 commits are among the 2,557 under their own ids. The fork did not always
+  squash-merge as section 7 describes: its `main` also holds merge commits and commits pushed
+  without a pull request. Which commits were reviewed is not recorded here.
+- **Commit ids.** On 22 December 2026 the fork's history was rewritten to change author details.
+  Every commit kept its files. Of the 2,557 commits, 2,202 got a new id and 355 kept theirs. Where
+  an issue, a pull request, a CI run or the playtest's notes gives one of the replaced ids, it
+  names a commit that is on none of the fork's branches now.
+- **CI.** No run of CI has finished on this commit: its run
+  ([51198371536](https://github.com/phase-1ne/nv-rs/actions/runs/51198371536)) was cancelled
+  before any job started.
+- **What was tried in play.** One build is released, the pre-release `playtest-2026-12-18.1`,
+  made from `4606926f3` (its notes give the id from before the rewrite) when 38,742 of the 47,770
+  functions were native; its notes say most of that code had never been played. Nothing built
+  since the last functions went native (`d7f428cdc`) is released. `distribution/linux/READ ME.txt`
+  and `distribution/macos/READ ME.txt` say what was tried on 22 December on one Linux PC and one
+  rented Mac (a scripted walk from a loaded save) and what was not (no long play on either; no AMD
+  or Intel card and no X11 desktop on Linux; the Mac's sound not heard). The packages tried were
+  built before this commit.
+- **A stop on a Windows virtual machine, not tried again at this commit.** Where wgpu finds no
+  Vulkan or Direct3D 12 card, the game draws with the system's Direct3D 9. There a test package
+  from `07d5ef9a5` loaded the save with "Continue" and stopped with `read of unmapped memory at
+  00000000 (in 0043ecb0 < 00c3fc80 < 00c410b0 < 00c42da0)`, and the same with `NV_TYPED=off`. The
+  machine's driver is `d3d10warp.dll`. The report suspects a missing face shader under a driver
+  name the game does not know. This is the kind of cause section 5 gives for #1344, but the two
+  traces differ. Neither the cause nor a fix was checked, and the report is not in an issue yet.
+- **Known picture differences, open.** Both compare native code with the translation, not with
+  the original game. Fork #28: the native family `lockfree` changes the outdoor dust frame during
+  a repeatable walk in Goodsprings. Fork #29: in Doc Mitchell's house, the native family
+  `dispatch` alone reproduces a small difference in the interior's colours.
+- **One function without a native version.** The 47,770 of
+  [NATIVE-BATCHES.md](NATIVE-BATCHES.md) counts `// Translated from <address>` comments.
+  `00753340` (`CharGenMenu::GetClass` in `research/engine-map/engine_map.tsv`) has a translation
+  in engine-fallout-interface's `chargenmenu.rs` without that comment, so the count leaves it
+  out. It has no native version.
