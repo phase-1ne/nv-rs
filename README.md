@@ -1,115 +1,111 @@
 <p align="center">
-  <img src=".github/media/logo-ranger-2.png" alt="nv-rs logo: an NCR Ranger with a revolver in front of a Mojave sunset, inside a gear" width="260">
+  <img src=".github/media/logo-ranger-2.png" alt="nv-rs" width="160">
 </p>
 
-<h1 align="center">nv-rs</h1>
+# nv-rs · Fallout: New Vegas in Rust
 
-[![Download](https://img.shields.io/github/v/release/slaterain/nv-rs?label=Download&color=brightgreen)](https://github.com/slaterain/nv-rs/releases/latest)
-[![Rust](https://img.shields.io/badge/Rust-2021_edition-orange.svg)](https://www.rust-lang.org/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows_|_Linux_|_macOS-purple.svg)](#play-it)
-[![Discord](https://img.shields.io/badge/Discord-join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/pn5kjZJJxx)
+**We want to play vanilla New Vegas as if its engine had been written today.**
 
-**Fallout: New Vegas, rebuilt in Rust, aiming to play exactly like the original.**
+Load an old save, walk out of Goodsprings and pick up a quest where you left off. The dialogue,
+timing, combat and music should feel familiar. If you play with mods, you should be able to
+bring your load order along too.
 
-This is the [community fork](https://github.com/phase-1ne/nv-rs). The download above is
-slaterain's upstream release. To try this fork, [build from source](#get-involved).
+This is the [community fork](https://github.com/phase-1ne/nv-rs) of
+[slaterain’s nv-rs](https://github.com/slaterain/nv-rs). We’re working toward **one easy-to-install
+release** with native 64-bit game memory, smooth frame pacing and full mod compatibility.
+Those are release goals. **The build available today is a playtest.**
 
-nv-rs is a new engine for Fallout: New Vegas, written in Rust, that runs the game from your own
-copy's files. The game should look and play exactly like the original, while underneath it becomes
-a modern 64-bit engine: high frame rates, fewer crashes, built-in modding and more platforms.
-
-> [!IMPORTANT]
-> nv-rs is an independent project, not affiliated with or endorsed by Bethesda Softworks, ZeniMax
-> Media, Obsidian Entertainment or Microsoft. It contains no game files; you need your own legally
-> obtained copy of the game. See [LEGAL.md](LEGAL.md).
-
----
+[Try the playtest](#play-it) · [Report a bug](https://github.com/phase-1ne/nv-rs/issues/new?template=bug_report.yml) · [What comes next](#what-comes-next) · [Help out](#get-involved)
 
 ## Play it
 
-**[Download the latest release](https://github.com/slaterain/nv-rs/releases/latest)**
-for Windows, Linux or macOS (Apple silicon). You need Fallout: New Vegas, version 1.4.0.525.
+You need your own legally obtained PC copy of **Fallout: New Vegas 1.4.0.525**. No game files
+are included. Keep a backup of your saves and use a separate test profile.
 
-- **Windows:** extract the ZIP to a folder of its own (not Documents, AppData, Program Files or the
-  game's folder) and double-click `Play.exe`.
-- **Linux:** extract the archive in your home folder and start `./nv-rs`.
-- **macOS:** unpack it, allow it once in Terminal (`xattr -dr com.apple.quarantine` and the
-  folder), then start `./nv-rs`.
+1. Open the [18 December 2026 community playtest](https://github.com/phase-1ne/nv-rs/releases/tag/playtest-2026-12-18.1).
+   Choose the package for **Windows x64**, **Linux x86-64** or **macOS on Apple silicon**.
+   The source archives don’t contain a playable build.
+2. Extract the package into its own folder outside the game installation. Follow the platform
+   instructions in the release notes and the included `READ ME.txt`. Start `Play.exe` on
+   Windows or `./nv-rs` on Linux and macOS.
+3. Try a short route you know well. If something goes wrong, press **F12** to capture a report.
+   [Tell us what happened](#get-involved) and include the build from `BUILD.txt`.
 
-The launcher finds your game and plays it, imports your saves, installs mods and has the settings.
-It never changes your game, your saves or your settings: everything it writes stays in its own
-folder. It asks once whether crash reports may be sent, and sends nothing unless you agree. Press
-F12 in the game to save a report of anything that looks wrong. The download page has the
-details.
-
-Using a mod manager? nv-rs plays Mod Organizer 2, Vortex and Amethyst setups; the release notes
-say how.
-
-Players have run earlier builds on Linux and macOS too. Please tell us how it runs on yours.
+The playtest predates the work below. To try the current source, build with
+`cargo build --profile play -p nv-viewer` and follow [Build and run](CONTRIBUTING.md#build-and-run).
+For older builds published by slaterain, use the [upstream releases](https://github.com/slaterain/nv-rs/releases)
+and [upstream issue tracker](https://github.com/slaterain/nv-rs/issues).
 
 ## Where it stands
 
-**Playable.** The whole game runs on its own translated code: the opening, the open world, quests,
-dialogue, combat, V.A.T.S., the Pip-Boy, saves, mods and the DLCs, with the original graphics and
-sound. Bugs remain.
+You can explore the Mojave, follow quests, talk to NPCs, fight, save and reload.
+For one concrete example, a scripted test loaded a save, walked through a house and out
+into Goodsprings, then saved and loaded again. It ran on
+[one Linux PC](distribution/linux/READ%20ME.txt) and [one Mac](distribution/macos/READ%20ME.txt).
+We still need to compare full playthroughs with the original.
 
-**Next:** more of the game's code in native 64-bit Rust and faster drawing, for speed and to lift
-the 4 GB memory limit. After that: co-op and VR. [HANDOVER.md](HANDOVER.md) lists what is left
-and how to pick it up.
+- **Rust conversion.** Every function in the [inventory](NATIVE-BATCHES.md) now has a native
+  Rust implementation on `main`. That tells us which code exists. It can’t tell us whether a quest
+  remembers a choice you made three hours ago.
+- **Memory.** The program runs on a 64-bit host, but the engine still models the
+  [game’s 32-bit address space](crates/engine-core/src/mem.rs). The 4 GiB ceiling remains.
+- **Mods.** You can try `.esp` and `.esm` mods. The engine includes functionality from xNVSE,
+  JIP LN NVSE, UI Organizer and JohnnyGuitar. It [doesn’t load external plugin DLLs](crates/nvse/src/commands/extender.rs).
+  A built-in command can work even when the original plugin cannot run.
 
-| | What | Today |
-| :---: | --- | --- |
-| ✅ | **The whole game** | Quests, combat, dialogue, saves, the open world and the DLCs, playable. |
-| ✅ | **Fixes** | Bug fixes on by default, each with its own setting. |
-| ✅ | **Launcher** | Play, mods, saves, settings and crash reports in one window. |
-| ✅ | **Windows, Linux, macOS** | Released for all three. |
-| 🔨 | **Mods** | `.esp`/`.esm` mods and mod installers work; xNVSE, JIP LN NVSE and UI Organizer are built in. A player reports Tale of Two Wastelands working. Other `.dll` plugins don't load yet. |
-| 🔨 | **Native code** | This fork has native Rust versions of all of the game's 47,770 functions. The [batch inventory](NATIVE-BATCHES.md) counts them by subsystem. |
-| 🔨 | **Graphics** | Vulkan by default (Metal on macOS). Optional new lighting: ambient occlusion and sun shadows (Shift+F11 in the game). |
-| ⬜ | **Co-op, VR** | Planned; co-op has no design yet. |
+## What comes next
 
-✅ means working, not free of bugs.
+**First, make comparisons repeatable.** Build from a known revision. Run the same route in
+the original game and nv-rs on the same hardware, with the same save and settings. Record what
+happens, how long each frame takes and how memory use changes. Set limits for hitches and
+memory growth before tuning.
 
-## Why it's different
+In parallel, map the remaining 32-bit assumptions, the dependencies between engine systems
+and the mods people actually use. Start the refactor with one subsystem and test its new
+Rust interface before applying the pattern elsewhere.
 
-- **Translated, not guessed.** The game's program is translated into Rust piece by piece, each
-  piece checked against the original.
-- **Your game, your files.** nv-rs reads the game's data from your installation and never changes it.
-- **Better where it doesn't change the game.** Fixes and upgrades are switchable; the original
-  stays available.
+| Before release | What we need to show |
+| --- | --- |
+| Maintainable code | Review the full tree, remove duplication and give each subsystem a small, tested interface in one application. |
+| Third-party code | Trace and remove or replace embedded code, preserve the behaviour mods rely on and account for remaining dependencies in each package. |
+| Vanilla fidelity | Compare a new game through the ending, including quest choices, physics, visuals, sound and save continuity. Document intentional fixes. |
+| Native 64-bit memory | Keep more than 4 GiB of live game data through travel, saving and reloading. |
+| Full mod compatibility | Test real load orders, managers, scripts, extenders, original DLLs and companion save files. Record workarounds and untested cases separately. |
+| Smooth play | Measure frame times and stalls during streaming, high-refresh play and long sessions, with and without mods. |
 
----
-
-## How it's made
-
-To be upfront: nv-rs is built almost entirely with AI coding agents (mainly Claude). The maintainer
-directs the project: the plan, the priorities, playtesting and what gets merged.
-
-What keeps it honest is the method: agents don't get to invent behaviour. Every piece of logic is
-translated from the original game's program, marked with where it came from, and checked against
-the original's own code and recordings of the original game. Judge it by how it plays.
+The same revision must pass these checks. Then we’ll test installation and rollback on Windows,
+Linux and macOS. Co-op, VR and visual overhauls are outside this release.
 
 ## Get involved
 
-- **Play and report:** report bugs in this fork to [fork Issues](https://github.com/phase-1ne/nv-rs/issues)
-  and bugs in the upstream release to [upstream Issues](https://github.com/slaterain/nv-rs/issues).
-  [Reporting bugs](CONTRIBUTING.md#reporting-bugs) is the short
-  guide: get a build running, what to write down, and what to leave out.
-- **Contribute a native batch:** [choose a batch](NATIVE-BATCHES.md#start-here) and check
-  [upstream claims](https://github.com/slaterain/nv-rs/issues) before starting. For this fork,
-  branch from `phase-1ne/nv-rs` main, follow the [conversion checks](CONTRIBUTING.md#how-to-convert-a-file)
-  and open one [pull request here](https://github.com/phase-1ne/nv-rs/pulls) linking your upstream claim.
-- **Chat** on the project's [Discord](https://discord.gg/pn5kjZJJxx).
-- **Support** the project on [Ko-fi](https://ko-fi.com/slater41n). It's a voluntary gift: it buys
-  nothing and promises no release date.
-- **Build from source:** with Rust installed (the version is pinned in `rust-toolchain.toml`),
-  `cargo build --release -p nv-viewer`; [Build and run](CONTRIBUTING.md#build-and-run) says how to
-  start it.
+- **Players** — [File a bug here](https://github.com/phase-1ne/nv-rs/issues/new?template=bug_report.yml).
+  Include the build, OS, GPU, mods, steps, what the original does and what you saw instead.
+  Redact names and local paths from diagnostics. Leave out game files, saves and recordings.
+- **Mod authors** — [Suggest a compatibility test](https://github.com/phase-1ne/nv-rs/issues/new?template=task.yml).
+  Give us one mod, its version and dependencies, and a short action that proves it works.
+  A script that needs to keep its state after a reload is a good example.
+- **Developers** — [Read the contribution guide](CONTRIBUTING.md), check
+  [open issues](https://github.com/phase-1ne/nv-rs/issues) and send focused
+  [pull requests](https://github.com/phase-1ne/nv-rs/pulls) against this fork’s `main`.
+  [HANDOVER.md](HANDOVER.md) gives technical background on the inherited engine.
 
-Final decisions rest with the maintainer, **slaterain**.
+Join the [nv-rs Discord](https://discord.gg/pn5kjZJJxx) for discussion.
+Please put reproducible problems on GitHub so others can follow them.
+
+## How the engine was built
+
+This is a reverse-engineering project. We study the original executable, translate its logic
+into Rust and compare behaviour against the original game. We also use community research
+and debug symbols as described in [LEGAL.md](LEGAL.md). **This is not a clean-room implementation.**
+
+AI coding agents wrote most of the code. Contributors use source addresses, comparisons with
+the original and regression tests to check the work. [The contribution guide](CONTRIBUTING.md#rules-for-game-code)
+explains what evidence a change needs.
 
 ## Credits
+
+Thanks to [slaterain](https://github.com/slaterain/nv-rs) for starting nv-rs and to everyone
+who has contributed code, research, tests and reports to both repositories.
 
 nv-rs builds these mods in, translated into Rust from their published source and distributed as
 their licences allow (each crate's `NOTICE` and every package carry the notices). No C++ of theirs
@@ -134,6 +130,7 @@ alongside the game's program as a reference for names, types and logic.
 
 ## Legal and license
 
-Original code is licensed under the [GNU GPL v3 or later](LICENSE). The licence covers only
-original work. Fallout and Fallout: New Vegas are trademarks of their respective owners. Read
-[LEGAL.md](LEGAL.md) for the full notice.
+nv-rs is independent and unaffiliated with Bethesda Softworks, ZeniMax Media, Obsidian
+Entertainment and Microsoft. Fallout and Fallout: New Vegas are trademarks of their respective
+owners. The [GNU GPL v3 or later](LICENSE) covers contributors’ original work only.
+See [LEGAL.md](LEGAL.md) for provenance, third-party notices and licence limits.
