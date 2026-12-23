@@ -82,18 +82,18 @@
   },
   "links": {
     "repo": "https://github.com/phase-1ne/nv-rs",
-    "playtest": "https://github.com/slaterain/nv-rs/releases/latest",
     "build": "https://github.com/phase-1ne/nv-rs/blob/main/CONTRIBUTING.md#build-and-run",
-    "report": "https://github.com/phase-1ne/nv-rs/issues",
+    "report": "https://github.com/phase-1ne/mojave-ci/issues",
     "reporting_guide": "https://github.com/phase-1ne/nv-rs/blob/main/CONTRIBUTING.md#reporting-bugs",
-    "batches": "https://github.com/phase-1ne/nv-rs/blob/main/NATIVE-BATCHES.md",
-    "converting": "https://github.com/phase-1ne/nv-rs/blob/main/CONTRIBUTING.md#how-to-convert-a-file",
     "claims": "https://github.com/slaterain/nv-rs/issues",
     "pulls": "https://github.com/phase-1ne/nv-rs/pulls",
-    "discord": "https://discord.gg/pn5kjZJJxx",
+    "mci": "https://mojaveconservationinitiative.org/",
+    "mci_repo": "https://github.com/phase-1ne/mojave-ci",
+    "mci_issues": "https://github.com/phase-1ne/mojave-ci/issues",
+    "mci_guide": "https://github.com/phase-1ne/mojave-ci/blob/main/CONTRIBUTING.md",
+    "discord": "https://discord.gg/c4G6PZBrdK",
     "upstream": "https://github.com/slaterain/nv-rs",
-    "legal": "https://github.com/phase-1ne/nv-rs/blob/main/LEGAL.md",
-    "kofi": "https://ko-fi.com/slater41n"
+    "legal": "https://github.com/phase-1ne/nv-rs/blob/main/LEGAL.md"
   },
   "milestones": [
     {
@@ -327,13 +327,9 @@
   ],
   "creator": {
     "name": "slaterain",
-    "aka": [
-      "slaterain on GitHub",
-      "slater41n on Ko-fi"
-    ],
     "github": "slaterain",
     "lead": "nv-rs exists because of slaterain.",
-    "text": "He translated the entire game into Rust, 99.95% within 27 days of launch. He marked all {total} functions with their original addresses and checked each against the original game. He shipped nv-rs 1.0, 1.0.1 and 1.1 for Windows, Linux and macOS. You could play from the opening through the DLCs. He wrote the first native code and the largest native function. He also built the batch list and checks the whole community uses today. Every count here builds on his work. slaterain leads the project and has the final say.",
+    "text": "He translated the entire game into Rust, 99.95% within 27 days of launch. He marked all {total} functions with their original addresses and checked each against the original game. He shipped nv-rs 1.0, 1.0.1 and 1.1 for Windows, Linux and macOS. You could play from the opening through the DLCs. He wrote the first native code and the largest native function. He also built the batch list and checks the whole community uses today. Every count here builds on his work.",
     "history": [
       {
         "date": "2026-10-03",

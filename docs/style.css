@@ -262,10 +262,6 @@ b, strong { color: #fff; font-weight: 600; }
   font: 600 13px var(--mono); color: var(--amber); border: 1px solid rgba(255, 181, 71, 0.4);
 }
 .small { font-size: 13px; color: var(--dim) !important; margin-bottom: 6px !important; }
-.picks { display: flex; flex-direction: column; gap: 6px; }
-.pick { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(62, 224, 197, 0.07); border: 1px solid rgba(62, 224, 197, 0.18); font-size: 14px; color: var(--muted); }
-.pick code { font: 600 13px var(--mono); color: var(--teal); white-space: nowrap; }
-.pick span { text-align: right; }
 .sys-legend .lg::before { background: var(--c); height: 10px; width: 10px; border-radius: 3px; }
 
 /* Tabs */
@@ -376,14 +372,10 @@ b, strong { color: #fff; font-weight: 600; }
 .creator-lead { margin: 0 0 6px; font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); }
 .creator h3 { margin: 0; font-size: clamp(34px, 5vw, 52px); line-height: 1; letter-spacing: -0.02em;
   background: linear-gradient(90deg, #fff6e6, #ffd38a 50%, #ff8a3d); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.creator-aka { margin: 8px 0 0; color: var(--dim); font-size: 14px; }
 .creator-text { margin: 16px 0 0; color: var(--ink); font-size: 17px; max-width: 760px; }
 .creator-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .creator-stats .chip { opacity: 1; transform: none; animation: none; }
 .creator .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.btn.kofi { background: linear-gradient(135deg, #ff7a8a, #ff5e5b); color: #fff; box-shadow: 0 8px 28px -8px rgba(255, 94, 91, 0.8); }
-.btn.kofi::before, .btn.kofi-ghost::before { content: "\2615"; }
-.btn.kofi-ghost { background: transparent; }
 .sub-head { margin: 44px 0 6px; font-size: 22px; }
 .built-on { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .built-on a { display: block; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--card-edge); color: var(--ink); font-weight: 600; }
