@@ -6,7 +6,7 @@
 <title>nv-rs progress: Fallout: New Vegas, rebuilt in native Rust</title>
 <meta name="description" content="How far the community rebuild of Fallout: New Vegas in native Rust has come, function by function.">
 <meta property="og:title" content="nv-rs: New Vegas, rebuilt in native Rust">
-<meta property="og:description" content="Every function of the game translated into Rust, and most of them already native. See the climb, then come playtest.">
+<meta property="og:description" content="Every function of the game translated into Rust, then rewritten as native code. See the climb. Work continues at the Mojave Conservation Initiative.">
 <meta property="og:image" content="logo.png">
 <meta name="theme-color" content="#0b0910">
 <link rel="icon" href="logo.png">
@@ -25,7 +25,7 @@
     <a class="nav-live" href="#live"><i class="live-dot"></i>Live</a>
     <a href="#milestones">Milestones</a>
     <a href="#credits">Credits</a>
-    <a class="nav-cta" href="#help">Playtest</a>
+    <a class="nav-cta" href="#help">Join MCI</a>
     <a href="#deeper">Dig deeper</a>
     <a class="gh" data-link="repo" href="#">GitHub</a>
   </nav>
@@ -35,7 +35,7 @@
   <section class="hero">
     <div class="sun" aria-hidden="true"></div>
     <div class="hero-inner">
-      <a class="wanted" href="#help"><span class="beacon"></span>Playtesters wanted. Try any save →</a>
+      <a class="wanted" data-link="mci" href="#help"><span class="beacon"></span>Development here has stopped. Work continues at MCI →</a>
       <p class="eyebrow">Fallout: New Vegas · rebuilt in native Rust</p>
       <h1><span class="big" id="hero-native">0</span>
         <span class="unit">game functions rewritten as native Rust <span id="hero-weeks">in six weeks</span></span></h1>
@@ -66,7 +66,7 @@
       <a class="live-pill" id="live-pill" href="#live"><i class="live-dot"></i><b>Live</b><span id="live-pill-text">Checking what's happening now…</span></a>
 
       <div class="hero-cta">
-        <a class="btn primary big" href="#help">Help us playtest</a>
+        <a class="btn primary big" href="#help">Join us at MCI</a>
         <a class="btn" href="#milestones">How we got here ↓</a>
       </div>
     </div>
@@ -79,54 +79,52 @@
 
   <section id="help" class="section">
     <div class="section-head reveal">
-      <p class="eyebrow wanted-eyebrow"><span class="beacon"></span>Playtesters wanted</p>
-      <h2>We need you to play it.</h2>
-      <p class="sub big-sub">We need playtesters most right now. <b id="help-week">Thousands of</b> functions became native Rust
-        in the last seven days. Some bugs only show up when you play.
-        Try any save or quest on any machine. You'll need your own copy of Fallout: New Vegas (1.4.0.525).</p>
+      <p class="eyebrow wanted-eyebrow"><span class="beacon"></span>What's next</p>
+      <h2>Work continues at MCI.</h2>
+      <p class="sub big-sub">Active development on this fork has stopped. Everything on main is ready for upstream to adopt.
+        We're carrying on in the Mojave Conservation Initiative (MCI), a native 64-bit Rust engine that aims
+        to keep the original game, its saves and its mods working. Come and join us.</p>
     </div>
     <div class="help-grid">
       <article class="help-card playtest">
         <div class="help-icon" aria-hidden="true">▶</div>
-        <h3>Playtest in four steps</h3>
+        <h3>Try the last playtest build</h3>
         <ol class="steps">
-          <li><b>Get a build.</b> Download the latest package, or build the fork from source.</li>
+          <li><b>Get a build.</b> Download the last package, or build from source. You need your own copy of the game (1.4.0.525).</li>
           <li><b>Play.</b> Any save, any quest, anywhere in the Mojave.</li>
           <li><b>Press F12</b> if something looks wrong. It saves a screenshot and log in a report.</li>
-          <li><b>Tell us</b> what you did. Post the report in an issue or on Discord.</li>
+          <li><b>Tell us</b> what you did. Report it to MCI, on GitHub or Discord.</li>
         </ol>
         <div class="downloads" id="downloads" hidden></div>
         <div class="row">
           <a class="btn" data-link="build" href="#">Build from source</a>
-          <a class="btn ghost" data-link="report" href="#">Report a bug</a>
+          <a class="btn ghost" data-link="report" href="#">Report a bug to MCI</a>
         </div>
         <p class="build-info" id="build-info" hidden></p>
       </article>
       <article class="help-card code">
         <div class="help-icon" aria-hidden="true">{ }</div>
-        <h3>Make a batch native</h3>
-        <p>Claim a batch of 30 to 100 functions from one system. Convert it and open a pull request on the fork.
-          The checks show if it matches the original.</p>
-        <p class="small">Good first picks:</p>
-        <div class="picks" id="picks"></div>
+        <h3>Work on the engine</h3>
+        <p>MCI started from this fork and kept its history. Pick an open issue there and read the contributor guide
+          before you send a pull request.</p>
         <div class="row">
-          <a class="btn primary" data-link="batches" href="#">Choose a batch</a>
-          <a class="btn" data-link="converting" href="#">How to convert</a>
+          <a class="btn primary" data-link="mci_repo" href="#">MCI on GitHub</a>
+          <a class="btn" data-link="mci_guide" href="#">Contributor guide</a>
         </div>
       </article>
       <article class="help-card talk">
         <div class="help-icon" aria-hidden="true">#</div>
         <h3>Join the crew</h3>
-        <p>Ask questions, share playtest notes or claim a batch on Discord.</p>
+        <p>Ask questions, share playtest notes or find something to work on.</p>
         <div class="row">
-          <a class="btn primary discord" data-link="discord" href="#">Open Discord</a>
-          <a class="btn kofi-ghost" data-link="kofi" href="#">Support slaterain on Ko-fi</a>
+          <a class="btn primary discord" data-link="discord" href="#">MCI Discord</a>
+          <a class="btn" data-link="mci" href="#">MCI website</a>
         </div>
       </article>
     </div>
     <div class="finds-wrap reveal">
       <h3 class="sub-head">Bugs only a running game caught</h3>
-      <p class="panel-note">Tests compare each function with the original. Some bugs only show up when the game runs. These four did. Your save could turn up another.</p>
+      <p class="panel-note">Tests compare each function with the original. Some bugs only show up when the game runs. These four did.</p>
       <div class="stories" id="finds"></div>
     </div>
   </section>
@@ -134,8 +132,8 @@
   <section id="live" class="section">
     <div class="section-head reveal">
       <p class="eyebrow"><i class="live-dot"></i> Live</p>
-      <h2>Happening right now</h2>
-      <p class="sub">Who's converting what, what waits for review, what's landing on main and what just landed. The board refreshes by itself.</p>
+      <h2>The last work on this fork</h2>
+      <p class="sub">Active development here has stopped. The board shows the claims and pull requests still open and what landed last.</p>
     </div>
     <div class="live-bar" id="live-bar">
       <span class="live-state"><i class="live-dot"></i><b id="live-mode">Connecting</b></span>
@@ -196,12 +194,10 @@
       <div class="creator-body">
         <p class="creator-lead" id="creator-lead"></p>
         <h3 id="creator-name"></h3>
-        <p class="creator-aka" id="creator-aka"></p>
         <p class="creator-text" id="creator-text"></p>
         <div class="creator-stats" id="creator-stats"></div>
         <div class="row">
-          <a class="btn primary kofi" data-link="kofi" href="#">Support slaterain on Ko-fi</a>
-          <a class="btn" data-link="upstream" href="#">slaterain/nv-rs on GitHub</a>
+          <a class="btn primary" data-link="upstream" href="#">slaterain/nv-rs on GitHub</a>
         </div>
       </div>
     </article>
@@ -212,8 +208,7 @@
       <div class="chart-card road-chart"><div class="chart tiny" id="road-chart"></div><div class="tip" id="road-tip" hidden></div></div>
       <ol class="road-list" id="road-list"></ol>
       <div class="road-thanks">
-        <p>Thanks, slaterain. Enjoying nv-rs? Buy him a coffee.</p>
-        <a class="btn primary kofi" data-link="kofi" href="#">Support slaterain on Ko-fi</a>
+        <p>Thanks, slaterain.</p>
       </div>
     </div>
 
@@ -291,7 +286,7 @@
 </main>
 
 <footer class="foot">
-  <p><a data-link="upstream" href="#">slaterain</a> started nv-rs and leads the project. The community credited above builds it with him.</p>
+  <p><a data-link="upstream" href="#">slaterain</a> started nv-rs, and the community credited above built on it. The work here stays available to upstream. We continue it at <a data-link="mci" href="#">MCI</a>.</p>
   <p id="foot-data"></p>
   <p>nv-rs is a community project, not affiliated with or endorsed by Bethesda Softworks, ZeniMax Media, Obsidian Entertainment or Microsoft.
     It contains no game files. You need your own copy of Fallout: New Vegas. <a data-link="legal" href="#">Legal</a> ·

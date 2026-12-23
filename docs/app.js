@@ -385,15 +385,6 @@ function milestones(data, config, d) {
   $("#timeline").replaceChildren(...list);
 }
 
-/* ---------- Get involved ---------- */
-
-function picks(data, config) {
-  const base = config.links.batches;
-  $("#picks").replaceChildren(...(data.start_here || []).map((p) =>
-    el("a", { class: "pick", href: `${base}#start-here`, target: "_blank", rel: "noopener" },
-      el("code", { text: p.id }), el("span", { text: p.what.replace(/\s+/g, " ") }))));
-}
-
 /* ---------- Dig deeper ---------- */
 
 function systemTotals(data, config, d) {
@@ -498,7 +489,6 @@ function creator(data, config, d, badges) {
   $("#creator-img").src = `https://github.com/${c.github}.png?size=264`;
   $("#creator-lead").textContent = c.lead;
   $("#creator-name").textContent = c.name;
-  $("#creator-aka").textContent = `Also known as ${c.aka.join(" and ")}`;
   $("#creator-text").textContent = c.text.replace("{total}", fmt(d.total)).replace("{days}", days);
   const items = [
     [fmt(d.total), "functions translated"],
@@ -619,7 +609,9 @@ function left(data, config, d) {
     .sort((a, b) => b.left - a.left);
   const remaining = d.total - data.native;
   const batchesLeft = crates.reduce((a, c) => a + ((c.batches || 0) - (c.done || 0)), 0);
-  $("#left-note").textContent = `${fmt(remaining)} functions still need a native version. The batch list groups them into ${fmt(batchesLeft)} batches you can claim.`;
+  $("#left-note").textContent = remaining
+    ? `${fmt(remaining)} functions still need a native version, in ${fmt(batchesLeft)} batches.`
+    : "Every function has a native version.";
   $("#bosses").replaceChildren(...(config.boss_fights || []).map((b) =>
     el("div", { class: "boss" },
       el("div", { class: "b-check", text: "✓" }),
@@ -1286,7 +1278,7 @@ function drawLive(data, config) {
     const known = Boolean(live.snap || live.api);
     setLane("work", live.snap ? board.work.length : null,
       board.work.length ? board.work.slice(0, MAX_CARDS).map((w) => workCard(w, config))
-        : [emptyCard(live.snap ? "No open claims or branches right now." : "Claims and branches arrive with the next snapshot.", { href: links.batches, text: "Claim a batch →" })],
+        : [emptyCard(live.snap ? "No open claims or branches right now." : "Claims and branches arrive with the next snapshot.", { href: links.mci_issues, text: "Find work at MCI →" })],
       moreLink(board.work.length, links.claims, "on GitHub"));
     setLane("review", known ? board.review.length : null,
       board.review.length ? board.review.slice(0, MAX_CARDS).map((r) => reviewCard(r, board, config))
@@ -1469,13 +1461,11 @@ function stars() {
   playClimb(data, chart);
   stats(data, d);
   milestones(data, config, d);
-  picks(data, config);
   systems(data, config, d);
   stackChart(data, config);
   const badges = awardBadges(data, config);
   creator(data, config, d, badges);
   road(data, config, d);
-  $("#help-week").textContent = `${fmt(d.weekGain)}`;
   people(data, config, badges);
   agentsPanel(data, config, badges);
   badgeWall(badges);
