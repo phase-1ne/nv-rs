@@ -317,9 +317,27 @@ commit as of 23 December 2026.
   Every commit kept its files. Of the 2,557 commits, 2,202 got a new id and 355 kept theirs. Where
   an issue, a pull request, a CI run or the playtest's notes gives one of the replaced ids, it
   names a commit that is on none of the fork's branches now.
-- **CI.** No run of CI has finished on this commit: its run
+- **CI.** No run of CI has passed on this commit. Its own run
   ([51198371536](https://github.com/phase-1ne/nv-rs/actions/runs/51198371536)) was cancelled
-  before any job started.
+  before any job started. The next commit of `main`, `b89e7677a`, changes only
+  `docs/config.json`. CI ran on it
+  ([51198602646](https://github.com/phase-1ne/nv-rs/actions/runs/51198602646)) and failed. The
+  four engine tests jobs passed. In the workspace job, formatting, the lints, the launcher's
+  tests and the job's share of the integration suites passed, but the step "Test every crate but
+  the engine's integration suites" did not: the compiler stopped with a stack overflow while
+  building `engine-typed`. So on Windows the tests of the crates other than `engine` did not run,
+  except the launcher's and `d3dx-tex`'s, which have steps of their own. No test failed in the
+  run. Fork #115, open, puts the stop down to the runner's memory and changes the step; that
+  cause is not proven. On Linux the same crates' tests passed, but not the ones that are built
+  only on Windows, among them tests of the Direct3D 9 device and of the game's window: those
+  have no result for this code. The Linux job of the "Other systems" workflow passed on
+  `b89e7677a` ([51198602712](https://github.com/phase-1ne/nv-rs/actions/runs/51198602712)) and,
+  before the rewrite, on a commit with the same files as `873bbf78b`
+  ([51192496432](https://github.com/phase-1ne/nv-rs/actions/runs/51192496432)). The workflow's
+  macOS job ran in neither run. CI last passed on `main` at what is now `0cfee156d`
+  ([51156985618](https://github.com/phase-1ne/nv-rs/actions/runs/51156985618)), 12 commits
+  before `873bbf78b`; those 12 change 334 files of `engine-typed` and 22 of `engine`'s tests,
+  among others.
 - **What was tried in play.** Two builds are released, both pre-releases. `playtest-2026-12-18.1`
   was made from `4606926f3` (its notes give the id from before the rewrite) when 38,742 of the
   47,770 functions were native; its notes say most of that code had never been played.
