@@ -317,27 +317,30 @@ commit as of 23 December 2026.
   Every commit kept its files. Of the 2,557 commits, 2,202 got a new id and 355 kept theirs. Where
   an issue, a pull request, a CI run or the playtest's notes gives one of the replaced ids, it
   names a commit that is on none of the fork's branches now.
-- **CI.** No run of CI has passed on this commit. Its own run
+- **CI.** No run of CI has finished on this commit itself: its run
   ([51198371536](https://github.com/phase-1ne/nv-rs/actions/runs/51198371536)) was cancelled
-  before any job started. The next commit of `main`, `b89e7677a`, changes only
-  `docs/config.json`. CI ran on it
-  ([51198602646](https://github.com/phase-1ne/nv-rs/actions/runs/51198602646)) and failed. The
-  four engine tests jobs passed. In the workspace job, formatting, the lints, the launcher's
-  tests and the job's share of the integration suites passed, but the step "Test every crate but
-  the engine's integration suites" did not: the compiler stopped with a stack overflow while
-  building `engine-typed`. So on Windows the tests of the crates other than `engine` did not run,
-  except the launcher's and `d3dx-tex`'s, which have steps of their own. No test failed in the
-  run. Fork #115, open, puts the stop down to the runner's memory and changes the step; that
-  cause is not proven. On Linux the same crates' tests passed, but not the ones that are built
-  only on Windows, among them tests of the Direct3D 9 device and of the game's window: those
-  have no result for this code. The Linux job of the "Other systems" workflow passed on
-  `b89e7677a` ([51198602712](https://github.com/phase-1ne/nv-rs/actions/runs/51198602712)) and,
-  before the rewrite, on a commit with the same files as `873bbf78b`
-  ([51192496432](https://github.com/phase-1ne/nv-rs/actions/runs/51192496432)). The workflow's
-  macOS job ran in neither run. CI last passed on `main` at what is now `0cfee156d`
-  ([51156985618](https://github.com/phase-1ne/nv-rs/actions/runs/51156985618)), 12 commits
-  before `873bbf78b`; those 12 change 334 files of `engine-typed` and 22 of `engine`'s tests,
-  among others.
+  before any job started. CI passes two commits later on `main`, at `abe667af9`
+  ([51253760749](https://github.com/phase-1ne/nv-rs/actions/runs/51253760749)): formatting, the
+  lints, the workspace's tests and the four engine tests jobs, all on Windows. Those two commits
+  change `docs/config.json`, a comment in `crates/engine/Cargo.toml` and CI itself (fork #115: the
+  workflow and `scripts/ci-engine-tests.ps1`), nothing else. Before fork #115, CI failed on the
+  commit between, `b89e7677a`
+  ([51198602646](https://github.com/phase-1ne/nv-rs/actions/runs/51198602646)): the compiler
+  stopped with a stack overflow while building `engine-typed` in the step that tests everything
+  but `engine`'s integration suites, and no test failed. Fork #115 puts the stop down to the
+  runner's memory, which is not proven, and makes that step build with one compiler at a time.
+  The Linux job of the "Other systems" workflow passed on `abe667af9`
+  ([51253760232](https://github.com/phase-1ne/nv-rs/actions/runs/51253760232)). The workflow's
+  macOS job ran on none of these commits.
+- **Licence notices missing.** Three pieces of code follow or closely match third-party code and
+  carry no notice at this commit: the Bink decoders in `crates/bink` (`src/video.rs` follows
+  FFmpeg's, and the block decoding and set-up in `src/audio.rs` closely match it; LGPL-2.1 or
+  later), the Huffman decoding in `crates/esm/src/inflate.rs` (zlib's puff) and the ambient
+  occlusion shader in `crates/d3d9-wgpu/src/scene_light.rs` (Intel's XeGTAO, MIT). These four
+  files are the same on upstream's `main`. Fork #117, open, adds the notices; the two released
+  builds do not carry them. Other files name an outside source themselves and have no notice for
+  it either, among them the game pad code in `crates/engine-platform/src/xinput` (SDL3, zlib
+  licence). The fork has not been checked for all such code.
 - **What was tried in play.** Two builds are released, both pre-releases. `playtest-2026-12-18.1`
   was made from `4606926f3` (its notes give the id from before the rewrite) when 38,742 of the
   47,770 functions were native; its notes say most of that code had never been played.
