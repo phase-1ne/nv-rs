@@ -302,7 +302,7 @@ This file is the fork's copy ([phase-1ne/nv-rs](https://github.com/phase-1ne/nv-
 number above is an issue or pull request of upstream
 ([slaterain/nv-rs](https://github.com/slaterain/nv-rs)); the fork's own are written "fork #" here.
 The candidate for the handover is `873bbf78b` of the fork's `main`; what follows describes that
-commit as of 22 December 2026.
+commit as of 23 December 2026.
 
 - **Against upstream.** Upstream's `main` at `f03e427e4` and 2,557 commits on top, none of them on
   upstream's `main`. The 24 commits of upstream's pull request #1522 are among them under their
@@ -320,14 +320,18 @@ commit as of 22 December 2026.
 - **CI.** No run of CI has finished on this commit: its run
   ([51198371536](https://github.com/phase-1ne/nv-rs/actions/runs/51198371536)) was cancelled
   before any job started.
-- **What was tried in play.** One build is released, the pre-release `playtest-2026-12-18.1`,
-  made from `4606926f3` (its notes give the id from before the rewrite) when 38,742 of the 47,770
-  functions were native; its notes say most of that code had never been played. Nothing built
-  since the last functions went native (`d7f428cdc`) is released. `distribution/linux/READ ME.txt`
-  and `distribution/macos/READ ME.txt` say what was tried on 22 December on one Linux PC and one
-  rented Mac (a scripted walk from a loaded save) and what was not (no long play on either; no AMD
-  or Intel card and no X11 desktop on Linux; the Mac's sound not heard). The packages tried were
-  built before this commit.
+- **What was tried in play.** Two builds are released, both pre-releases. `playtest-2026-12-18.1`
+  was made from `4606926f3` (its notes give the id from before the rewrite) when 38,742 of the
+  47,770 functions were native; its notes say most of that code had never been played.
+  `playtest-2026-12-23.1` was made from `153888fef`, nine commits before this one; those nine
+  change engine code as well as tests. Its notes say that 436 of the 47,770 native functions are
+  switched off by default, so the translation runs for them. They also say what was tried with
+  its packages: one scripted route from a loaded save on one Linux PC, with the Windows program
+  under Wine on that PC, and on one rented Mac; a little normal play on Linux; on Windows 11 only
+  a start to the main menu, in a virtual machine without a graphics card. And what was not: a
+  real Windows PC, the sound on Windows and macOS, and most quests, places, weapons and mods.
+  `distribution/linux/READ ME.txt` and `distribution/macos/READ ME.txt` say what was tried on
+  22 December with earlier packages. No package was built from this commit.
 - **A stop on a Windows virtual machine, not tried again at this commit.** Where wgpu finds no
   Vulkan or Direct3D 12 card, the game draws with the system's Direct3D 9. There a test package
   from `07d5ef9a5` loaded the save with "Continue" and stopped with `read of unmapped memory at
