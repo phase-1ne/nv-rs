@@ -1,7 +1,11 @@
 # Handover
 
-On 4 December 2026 the maintainer stopped day-to-day work on nv-rs. This page says where each
-part of the work stands and what comes next, so that anyone can pick up an area. The rules are in
+Active development on this fork has stopped, and everything on `main` is ready for upstream,
+[slaterain/nv-rs](https://github.com/slaterain/nv-rs), to adopt. Our work continues in the
+[Mojave Conservation Initiative (MCI)](https://github.com/phase-1ne/mojave-ci).
+
+On 4 December 2026 the maintainer, slaterain, stopped day-to-day work on nv-rs. This page says where
+each part of the work stands and what comes next, so that anyone can pick up an area. The rules are in
 [CONTRIBUTING.md](CONTRIBUTING.md); the list of native work is
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md).
 
@@ -11,8 +15,9 @@ The whole game runs on its translated code: all 47,770 functions of `FalloutNV.e
 translated into Rust, and all of them also have a native Rust rewrite
 ([NATIVE-BATCHES.md](NATIVE-BATCHES.md) has the counts, and
 `cargo run -p nvinspect --bin native-batches -- summary` counts them now).
-Releases for Windows, Linux and macOS are on the
-[Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by
+slaterain's releases for Windows, Linux and macOS are on the
+[upstream releases page](https://github.com/slaterain/nv-rs/releases), and this fork's playtest builds
+on [its own](https://github.com/phase-1ne/nv-rs/releases). Bug fixes are on by
 default (the "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu
 (Vulkan, Direct3D 12 or Metal) through a modelled Direct3D 9 device; native drawing, which skips
 that device, is built but off by default (section 4). xNVSE, JIP LN NVSE and UI Organizer are
