@@ -1,3 +1,5 @@
+// The check for the xinputhid filter driver follows SDL3's SDL_hid.c, altered, Copyright (C)
+// 1997-2026 Sam Lantinga, zlib licence: see ../../LICENSE-SDL.
 //! PlayStation pads on Windows, found through Windows' HID: a thread looks through the HID devices
 //! present every two seconds, opens each one it has not seen without access to read its vendor
 //! and product id, and opens each new Sony pad twice (read, and write) for [`HidPads::add`]. Before
