@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Where the project stands
-    url: https://github.com/slaterain/nv-rs#where-it-stands
-    about: Check where the project stands before opening an issue.
+  - name: Mojave Conservation Initiative (MCI) issues
+    url: https://github.com/phase-1ne/mojave-ci/issues
+    about: Active development on this fork has stopped. Bugs, ideas and tasks go to MCI, including bugs in the nv-rs playtest builds.
+  - name: MCI Discord
+    url: https://discord.gg/c4G6PZBrdK
+    about: Ask a question or find something to work on.

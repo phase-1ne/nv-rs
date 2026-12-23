@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Active development on this fork has stopped.** Please report problems to the [Mojave Conservation Initiative](https://github.com/phase-1ne/mojave-ci/issues) instead, including problems in the nv-rs playtest builds.
+
         Report behavior you can reproduce. Do not upload game assets, saves, recordings, executable data, or decompilation output. Before attaching an F12 report, review it for personal information such as local file paths, account names, or other identifying details. Redact those details while preserving the relevant diagnostic lines.
   - type: input
     id: version

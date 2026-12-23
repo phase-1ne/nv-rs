@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Active development on this fork has stopped.** Please take new work to the [Mojave Conservation Initiative](https://github.com/phase-1ne/mojave-ci/issues) instead.
+
         Keep the proposal focused and state what evidence would establish the result.
   - type: textarea
     id: scope
