@@ -104,7 +104,10 @@ terms, whose notice must be kept:
   only the parse that decides its errors (Microsoft Corporation, Apache-2.0 WITH
   LLVM-exception). The copyright line and licence are in
   [crates/nvse/LICENSE-msvc-stl](crates/nvse/LICENSE-msvc-stl), and the module says so
-  in its first lines.
+  in its first lines. Three more pieces of `crates/nvse` come from the same library under the
+  same notice: `std::sort` (`<algorithm>`) in `src/commands/ui.rs` and the directory walk
+  (`<filesystem>`) in `src/compile_script.rs`, both translated, and the `std::unordered_map`
+  model in `src/newlang/msvc.rs`, which follows `<xhash>` (MSVC 14.44).
 - `crates/nvse` translates parts of xNVSE 6.4.9 (GPL-3.0; its authors are named in
   [crates/nvse/NOTICE](crates/nvse/NOTICE)). Two pieces of it come from code xNVSE carries
   under other licences: the vector and quaternion commands in `src/commands/algohol.rs` from
@@ -134,6 +137,10 @@ terms, whose notice must be kept:
 - The Huffman decoding in `crates/esm/src/inflate.rs` is an altered version of zlib's
   `contrib/puff/puff.c` (Mark Adler, zlib licence); the notice is in
   [crates/esm/LICENSE-puff](crates/esm/LICENSE-puff).
+- The game's program has zlib 1.2.1 (Jean-loup Gailly and Mark Adler, zlib licence) compiled into
+  it. Its functions, translated from that copy and altered, are in
+  `crates/engine-fallout-unplaced-b` and `crates/engine-typed`; the files and the notice are in
+  [crates/engine-typed/LICENSE-zlib](crates/engine-typed/LICENSE-zlib).
 - The ambient occlusion shader in `crates/d3d9-wgpu/src/scene_light.rs` is adapted from XeGTAO
   (Intel Corporation, MIT licence); the notice is in
   [crates/d3d9-wgpu/LICENSE-XeGTAO](crates/d3d9-wgpu/LICENSE-XeGTAO).
@@ -150,6 +157,12 @@ terms, whose notice must be kept:
 - `crates/engine-platform/data/gamecontrollerdb-windows.txt` comes from SDL_GameControllerDB
   (zlib licence; its notice is in
   [crates/engine-platform/data/LICENSE-SDL_GameControllerDB](crates/engine-platform/data/LICENSE-SDL_GameControllerDB)).
+- The game pad code in `crates/engine-platform/src/xinput` (`sdl_hints.rs`, `sony.rs`,
+  `dinput_order.rs`, `sdl_db.rs`, `hid_win.rs`) takes device lists, report layouts, the order of
+  inputs, the reading of bindings and the check for the xinputhid filter driver from SDL3 (Sam
+  Lantinga and, for its `controller_list.h`, Valve Corporation; zlib licence), rewritten in Rust
+  and altered; the notices are in
+  [crates/engine-platform/LICENSE-SDL](crates/engine-platform/LICENSE-SDL).
 
 ## Requests from rights holders
 
