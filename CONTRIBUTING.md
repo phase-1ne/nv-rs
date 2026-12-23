@@ -1,5 +1,13 @@
 # Contributing to nv-rs
 
+> [!IMPORTANT]
+> **Active development on this fork has stopped.** To contribute, join the
+> [Mojave Conservation Initiative (MCI)](https://github.com/phase-1ne/mojave-ci) and follow its
+> [contributor guide](https://github.com/phase-1ne/mojave-ci/blob/main/CONTRIBUTING.md). This page
+> stays as the reference for how the code here was built, checked and reviewed, for upstream and
+> anyone else who picks it up. "The maintainer" below is slaterain, who leads upstream
+> [slaterain/nv-rs](https://github.com/slaterain/nv-rs).
+
 nv-rs is Fallout: New Vegas rebuilt in Rust, played from your own copy of the game. The game's
 program, `FalloutNV.exe` 1.4.0.525, is translated into Rust function by function, and the
 translated systems are being rewritten as fast native 64-bit code. The aim is a game that looks,
@@ -106,7 +114,8 @@ Try the same steps after a restart. If a launcher setting changes the result, in
 name and value, for example “One at a time (slower)” under Game threads, “Main thread (slower)”
 under Drawing thread, or “Direct3D 9 (the original's)” under Renderer on Windows.
 
-Use the [bug report form](https://github.com/slaterain/nv-rs/issues/new?template=bug_report.yml).
+Report it to [MCI](https://github.com/phase-1ne/mojave-ci/issues) and say that you ran nv-rs. For a
+build published by slaterain, use the [upstream issues](https://github.com/slaterain/nv-rs/issues).
 Include enough detail for someone else to repeat the run.
 
 ```text
