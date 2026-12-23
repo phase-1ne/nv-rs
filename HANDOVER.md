@@ -337,10 +337,11 @@ commit as of 23 December 2026.
   FFmpeg's, and the block decoding and set-up in `src/audio.rs` closely match it; LGPL-2.1 or
   later), the Huffman decoding in `crates/esm/src/inflate.rs` (zlib's puff) and the ambient
   occlusion shader in `crates/d3d9-wgpu/src/scene_light.rs` (Intel's XeGTAO, MIT). These four
-  files are the same on upstream's `main`. Fork #117, open, adds the notices; the two released
-  builds do not carry them. Other files name an outside source themselves and have no notice for
-  it either, among them the game pad code in `crates/engine-platform/src/xinput` (SDL3, zlib
-  licence). The fork has not been checked for all such code.
+  files are the same on upstream's `main`. Fork #117 adds the notices on the fork's `main`, at
+  `feb168a4c`, three commits after this one; the two released builds do not carry them. Other
+  files name an outside source themselves and have no notice for it either, among them the game
+  pad code in `crates/engine-platform/src/xinput` (SDL3, zlib licence). The fork has not been
+  checked for all such code.
 - **What was tried in play.** Two builds are released, both pre-releases. `playtest-2026-12-18.1`
   was made from `4606926f3` (its notes give the id from before the rewrite) when 38,742 of the
   47,770 functions were native; its notes say most of that code had never been played.
