@@ -37,10 +37,9 @@ list of rules it must not break.
    See [Reporting bugs](#reporting-bugs) for the launcher steps and report template.
 2. **Fix translation errors.** Compare a function's Rust translation with the executable (in a
    disassembler such as Ghidra) and fix what differs, with a regression test.
-3. **Turning the game native.** Every translated function is being rewritten as native Rust,
-   proven to give the same results as the translation it replaces. It is the biggest job in the
-   project and anyone can claim a batch of it: see
-   [Turning the game native](#turning-the-game-native).
+3. **Turning the game native.** Every translated function was rewritten as native Rust and tested
+   against the translation it replaces. The batches are all done; what helps now is finding where
+   the native code still differs: see [Turning the game native](#turning-the-game-native).
 4. **Linux and macOS.** Builds exist but have barely been played. Reports and fixes are welcome.
 5. **Mod and script-extender compatibility.** xNVSE, JIP LN NVSE and UI Organizer are built in,
    and JohnnyGuitar NVSE's editor ids. Fixes to them, and ports of other open-source plugins whose licence
@@ -245,12 +244,13 @@ the reference the native code is tested against).
 
 ### Where to help
 
-Every translated function that has no native version yet is in a numbered batch in
+The batches are all done, so there is nothing left to claim. This is how they worked. Every
+translated function that had no native version was put in a numbered batch in
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md): 30 to 100 functions of one crate, as one file, a slice of a
 big file (a range of addresses), or several small files of one folder (running on into the next
-folders when a folder ends with fewer than 30). Its "Start here" list names the batches that hold the functions the
-game calls most often; its tables list every batch, crate by crate. Claim a batch as [Batches for native code](#batches-for-native-code) says, then convert it as
-below. The program that wrote the file shows what is left (run it from the repository's top folder):
+folders when a folder ended with fewer than 30). Its tables list every batch, crate by crate. A batch
+was claimed as [Batches for native code](#batches-for-native-code) says, then converted as below. The
+program that wrote the file still answers these (run it from the repository's top folder):
 
 ```sh
 cargo run -p nvinspect --bin native-batches -- show <batch ID>   # the batch's functions still without a native version
