@@ -10,7 +10,7 @@
 
 nv-rs is Fallout: New Vegas rebuilt in Rust, played from your own copy of the game. The game's
 program, `FalloutNV.exe` 1.4.0.525, is translated into Rust function by function, and the
-translated systems are being rewritten as fast native 64-bit code. The aim is a game that looks,
+translated functions have all been rewritten as native 64-bit code. The aim is a game that looks,
 sounds and plays exactly like the original, without its crashes, stutters and memory limit.
 
 This page is for people and for their AI agents. **If you use an agent, point it at this file.**
@@ -22,10 +22,9 @@ list of rules it must not break.
 1. Fork the repository and work on a topic branch made from the latest `main`.
 2. For anything bigger than a small fix, open an issue first and say what you plan to do.
 3. Every behaviour comes from the original game. Nothing is invented or "tuned by feel".
-4. Keep each pull request about one thing. Run the checks and say how you verified it. Native code
-   comes in the numbered batches of [NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions
-   each, one claimed batch per pull request, never a few functions at a time (see
-   [Batches](#batches-for-native-code)).
+4. Keep each pull request about one thing. Run the checks and say how you verified it. The
+   numbered native batches of [NATIVE-BATCHES.md](NATIVE-BATCHES.md) are all done, so there are none
+   to claim.
 
 ## What helps most
 
@@ -145,7 +144,7 @@ never send crash reports. Anything you attach to a public issue is visible to ev
 
 ## Checks
 
-Run these before you push (for a native batch, the full set before you mark it ready). GitHub runs
+Run these before you push (for native code, the full set before you mark it ready). GitHub runs
 them too, and they must pass before a merge.
 
 ```sh
@@ -237,8 +236,8 @@ original stores a float.
 The translation runs every function of the game through `engine-core`'s model of the original
 program: its memory, its calls by address, its x87 floating point. That is exact but slow. A
 native rewrite is plain Rust registered at the function's address, so every caller that calls that
-address gets it, and it is checked against the translation before it is turned on. The goal is the
-whole game native. About 48,000 functions are translated, and
+address gets it, and it is checked against the translation before it is turned on. Every
+function now has one. About 48,000 functions are translated, and
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md) counts the ones with a native rewrite (the translation stays, as
 the reference the native code is tested against).
 
@@ -333,39 +332,29 @@ translation as well, with its own regression test.
 
 ### Batches for native code
 
-Every native pull request is reviewed against the executable and merged by hand, so many small ones
-cost far more than one big one. Native code therefore comes in the batches of
+> [!NOTE]
+> This section is kept as history. All 628 batches are done, so there is nothing to claim here. New
+> work goes to [MCI](https://github.com/phase-1ne/mojave-ci/issues).
+
+Every native pull request was reviewed against the executable and merged by hand, so many small ones
+cost far more than one big one. Native code therefore came in the batches of
 [NATIVE-BATCHES.md](NATIVE-BATCHES.md), 30 to 100 functions each, one batch per pull request:
 
-- **Check that it's free.** Run `cargo run -p nvinspect --bin native-batches -- show <batch ID>`
-  first: the file's counts are from its last refresh, and if `show` lists nothing the batch was
-  finished since. Then search the issues for the batch ID. If its "Earlier claim" column names an
-  issue, someone claimed one of its files before batches existed (an issue titled
-  `Native: <crate>/<file>`); that claim still holds, so ask on that issue first.
-- **Claim it** with an issue titled `Native: <batch ID>` (for example `Native: havok-014`) saying
-  `Claiming this` and your branch name. First claim wins. Hold one open claim at a time: claim your
-  next batch once the last one's pull request is merged.
-- **Convert the whole batch** in one pull request whose title names the batch ID, with
-  `Closes #<your claim's issue>` in its description.
-- **A claim lapses** after 30 days with no work pushed to its branch. Anyone may then take the batch
-  over with a comment on its issue (`Taking this over` and their branch name).
-- Have at most one native pull request open at a time. Keep adding commits to it until the batch is
-  done, and open the next one once it is merged. Mark it as a draft while you're still adding to it,
-  and as ready when the whole batch is checked.
-- Run the full set of checks once, on the finished batch, before you mark it ready:
-  `cargo fmt --all -- --check`, every `typed_*.rs` test file that names an address you converted,
-  clippy, lib tests, `repo_hygiene` and the seven family guards
-  (`cargo test -p engine --test typed_interface -- every_family_holds ...`, step 8), plus four
-  planted faults spread over the batch's riskiest functions (step 7).
-- Leave `NATIVE-BATCHES.md` out of a batch's pull request (batches would conflict there). Anyone
-  may refresh its counts in a pull request of its own with
-  `cargo run -p nvinspect --bin native-batches -- write`: batch IDs and files never change, a batch
-  with nothing left is marked done, and functions that no batch covers go into new batches. If a
-  translation file was renamed, split or moved, `write` writes nothing and names the batches that
-  lost functions: point their files at the new ones in `NATIVE-BATCHES.md` and run it again.
-- Pull requests of only a few functions aren't reviewed one at a time. If you have several open,
-  combine them into one batch pull request and close the rest. Small ones left open may be closed,
-  or gathered by the maintainer into a batch that credits their author.
+- **Claims.** A batch was claimed with an issue titled `Native: <batch ID>` that named the branch.
+  First claim won, each person held one at a time, and a claim lapsed after 30 days with no work
+  pushed. The "Earlier claim" column names issues that claimed one of a batch's files before batches
+  existed.
+- **One pull request.** The whole batch was converted in one pull request whose title named the batch
+  ID. It stayed a draft until the batch was done and checked.
+- **Checks.** The full set ran once, on the finished batch: `cargo fmt --all -- --check`, every
+  `typed_*.rs` test file that named a converted address, clippy, lib tests, `repo_hygiene` and the
+  seven family guards (`cargo test -p engine --test typed_interface -- every_family_holds ...`, step
+  8), plus four planted faults spread over the batch's riskiest functions (step 7). A change to native
+  code still needs the same checks.
+- **The list.** `cargo run -p nvinspect --bin native-batches -- write` refreshes the counts in
+  `NATIVE-BATCHES.md`. Batch IDs and files never change. If a translation file was renamed, split or
+  moved, `write` writes nothing and names the batches that lost functions: point their files at the
+  new ones in `NATIVE-BATCHES.md` and run it again.
 
 ## What can and can't be accepted
 
@@ -398,15 +387,13 @@ Not accepted:
   before you ask for review.
 - Don't build on the maintainer's `claude/*` or `codex/*` branches: they move and are deleted.
 - One system per pull request. Big work goes in as a series of pull requests, each reviewable on
-  its own. A draft is fine while it's unfinished. Native code goes in
-  [batches](#batches-for-native-code), one open pull request at a time.
+  its own. A draft is fine while it's unfinished. A change to native code lists the
+  functions it covers.
 - Fill in the pull request template: what changed and why, the evidence (addresses, records,
   recordings), the checks you ran and their results, what you checked by playing, and which AI tools
   helped.
 - Before starting on an issue someone else might take, comment `Claiming this` with your branch
-  name. First claim wins; a claim with no update for 48 hours can be released. Native batches have
-  their own claims, which last 30 days without pushed work (see
-  [Batches for native code](#batches-for-native-code)).
+  name. First claim wins; a claim with no update for 48 hours can be released.
 - Every pull request is reviewed independently before merge: reviewers check its translations
   against the executable and these rules, and only findings that hold up are sent back (see
   [Reviewing pull requests](#reviewing-pull-requests)). Pull requests are squash-merged into
@@ -439,7 +426,7 @@ git checkout --detach upstream/main
 git merge --no-ff --no-commit review/pr-<N>
 ```
 
-**A native batch.** Check it hard: at least the 15 largest functions in full, the call addresses
+**Native code.** Check it hard: at least the 15 largest functions in full, the call addresses
 of every function, and the shape of every test fixture.
 
 1. **Each native function does what the executable does**, not only what the translation does:
@@ -469,9 +456,8 @@ of every function, and the shape of every test fixture.
    ```
 
    The four planted faults are listed, each with the test that caught it.
-5. **Claims and scope.** The files are the author's claimed batch (an issue titled
-   `Native: <batch ID>`, or an earlier `Native: <crate>/<file>` claim), no file is claimed by
-   someone else, and the size is 30 to 100 functions or a whole file (say so if it is larger).
+5. **Scope.** The pull request names the functions it changes and touches no others. (While the
+   batches ran, this step also checked that the files were the author's claimed batch.)
 6. **Project rules.** No new external crates (a `Cargo.toml` change comes with `Cargo.lock` and
    `distribution/DEPENDENCY-LOCK.sha256`); no user names or absolute paths; no `unsafe` without a
    `SAFETY` comment; plain comments, with addresses instead of Ghidra's automatic names; docs that
@@ -498,7 +484,9 @@ trailers (`Generated with …`) and AI co-author lines; keep human co-authors.
 
 ## For AI agents
 
-Follow everything above. These rules matter most:
+Active development here has stopped, so don't look for work in this repository: new work goes to
+[MCI](https://github.com/phase-1ne/mojave-ci). If you were asked to change something here, follow
+everything above. These rules matter most:
 
 1. Work only on what the task asks. Don't reformat, rename or "tidy" unrelated code.
 2. Never invent game behaviour. Translate from the executable at a named address (a mod's
@@ -518,10 +506,9 @@ Follow everything above. These rules matter most:
    expect Tweaks is fine when it is built only from those mods' own files and from behaviour
    observed in the game.
 9. Say in the pull request that an AI agent helped and with what. A person reviews it and owns it.
-10. Native code goes in the numbered [batches](#batches-for-native-code) of
-    [NATIVE-BATCHES.md](NATIVE-BATCHES.md): claim one with an issue titled `Native: <batch ID>`,
-    convert the whole batch in one pull request, one open pull request at a time. Don't open a pull
-    request per function, per small group or per small file; add to the open one instead.
+10. Don't claim a native batch or open a `Native: <batch ID>` issue. All 628
+    [batches](#batches-for-native-code) are done. A fix to native code names the functions it changes
+    in its pull request.
 
 ### Rules and what enforces them
 

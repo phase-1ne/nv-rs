@@ -29,7 +29,7 @@ built in.
   Players: [Play it](README.md#play-it).
 - Checks before a push: [Checks](CONTRIBUTING.md#checks). Native work: step 8 of
   [How to convert a file](CONTRIBUTING.md#how-to-convert-a-file), which includes the seven
-  family guards in `typed_interface`. Run them on every native batch: they check the native
+  family guards in `typed_interface`. Run them on every change to native code: they check the native
   families as a whole (each address in one family, every family on at start, and no native code
   in the place of an address that an extender wraps, patches or overrides, or a fix replaces).
 - Native work and reviews need a disassembler (Ghidra was used) with your own `FalloutNV.exe`
@@ -292,10 +292,10 @@ small; none changes what a player sees.
 
 `main` changes only through pull requests, squash-merged after an independent review.
 [Reviewing pull requests](CONTRIBUTING.md#reviewing-pull-requests) is the checklist every review
-used; [Pull requests](CONTRIBUTING.md#pull-requests) and
-[Batches for native code](CONTRIBUTING.md#batches-for-native-code) say what a pull request must
-bring. Lows and nits a review leaves at merge go into the author's next pull request; section 6
-lists the ones no one has picked up yet.
+used, and [Pull requests](CONTRIBUTING.md#pull-requests) says what a pull request must bring.
+[Batches for native code](CONTRIBUTING.md#batches-for-native-code) records how the native batches
+worked; they are all done. Lows and nits a review leaves at merge go into the author's next pull
+request; section 6 lists the ones no one has picked up yet.
 
 Open pull requests at the time of writing, besides the native ones in section 3: draft
 fixes #1341, #1342 and #1351, and script extender work #910, #911, #951, #1005, #1008, #1009,

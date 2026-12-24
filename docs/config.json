@@ -329,7 +329,7 @@
     "name": "slaterain",
     "github": "slaterain",
     "lead": "nv-rs exists because of slaterain.",
-    "text": "He translated the entire game into Rust, 99.95% within 27 days of launch. He marked all {total} functions with their original addresses and checked each against the original game. He shipped nv-rs 1.0, 1.0.1 and 1.1 for Windows, Linux and macOS. You could play from the opening through the DLCs. He wrote the first native code and the largest native function. He also built the batch list and checks the whole community uses today. Every count here builds on his work.",
+    "text": "He translated the entire game into Rust, 99.95% within 27 days of launch. He marked all {total} functions with their original addresses and checked each against the original game. He shipped nv-rs 1.0, 1.0.1 and 1.1 for Windows, Linux and macOS. You could play from the opening through the DLCs. He wrote the first native code and the largest native function. He also built the batch list and the checks the whole community used. Every count here builds on his work.",
     "history": [
       {
         "date": "2026-10-03",
@@ -494,7 +494,7 @@
       {
         "date": "2026-12-04",
         "title": "The handover and the batch list",
-        "text": "HANDOVER.md lists the work ahead. He split all remaining functions into 628 batches the community can claim and make native.",
+        "text": "HANDOVER.md lists the work ahead. He split all remaining functions into 628 batches for the community to claim and make native.",
         "links": [
           {
             "label": "#1372",
@@ -756,7 +756,7 @@
       "stat": "1,213,264",
       "unit": "lines",
       "title": "Largest submission",
-      "text": "Bipboop-beep submitted 3,776 files upstream. The fork merges the native batches in parts.",
+      "text": "Bipboop-beep submitted 3,776 files upstream. The fork merged the native batches in parts.",
       "links": [
         {
           "label": "#1528",
@@ -1129,7 +1129,7 @@
     },
     {
       "name": "CodeRabbit",
-      "what": "Auto-reviews pull requests on the fork.",
+      "what": "Auto-reviewed pull requests on the fork.",
       "url": "https://github.com/phase-1ne/nv-rs/pull/12"
     }
   ],

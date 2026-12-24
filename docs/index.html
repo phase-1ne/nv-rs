@@ -22,7 +22,7 @@
   <a class="brand" href="#top"><img src="logo.png" alt="" width="32" height="32"><span>nv-rs</span></a>
   <nav>
     <a href="#top">Progress</a>
-    <a class="nav-live" href="#live"><i class="live-dot"></i>Live</a>
+    <a href="#live">Last activity</a>
     <a href="#milestones">Milestones</a>
     <a href="#credits">Credits</a>
     <a class="nav-cta" href="#help">Join MCI</a>
@@ -44,7 +44,6 @@
         <div class="legend">
           <span class="lg lg-tr">Translated into Rust</span>
           <span class="lg lg-n">Native Rust</span>
-          <span class="lg lg-next">Up next</span>
         </div>
         <div class="chart" id="climb-chart"></div>
         <div class="tip" id="climb-tip" hidden></div>
@@ -57,13 +56,13 @@
           <div class="meter-glow" id="meter-glow"></div>
         </div>
         <div class="meter-labels">
-          <span><b id="hero-pct">0%</b> of <span id="hero-total">47,770</span> native today</span>
+          <span><b id="hero-pct">0%</b> of <span id="hero-total">47,770</span> native</span>
           <span class="next-label" id="hero-next"></span>
         </div>
       </div>
 
       <div class="chips" id="hero-chips"></div>
-      <a class="live-pill" id="live-pill" href="#live"><i class="live-dot"></i><b>Live</b><span id="live-pill-text">Checking what's happening now…</span></a>
+      <a class="live-pill" id="live-pill" href="#live"><b>Last activity</b><span id="live-pill-text">Loading…</span></a>
 
       <div class="hero-cta">
         <a class="btn primary big" href="#help">Join us at MCI</a>
@@ -131,34 +130,34 @@
 
   <section id="live" class="section">
     <div class="section-head reveal">
-      <p class="eyebrow"><i class="live-dot"></i> Live</p>
+      <p class="eyebrow">Last activity</p>
       <h2>The last work on this fork</h2>
-      <p class="sub">Active development here has stopped. The board shows the claims and pull requests still open and what landed last.</p>
+      <p class="sub">Active development here has stopped. The board shows what was left open and what landed last. Ongoing work is in the <a data-link="mci_repo" href="#">Mojave Conservation Initiative</a>.</p>
     </div>
     <div class="live-bar" id="live-bar">
       <span class="live-state"><i class="live-dot"></i><b id="live-mode">Connecting</b></span>
-      <span class="live-when" id="live-when">Asking GitHub what's going on…</span>
+      <span class="live-when" id="live-when">Loading…</span>
       <span class="live-totals" id="live-totals"></span>
     </div>
     <div class="flow" id="flow">
     <div class="lane" data-lane="work">
-      <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">✎</span><b class="lane-n">·</b></span><h3>Working on</h3></header>
-      <p class="lane-sub">Claimed batches, open branches and drafts</p>
+      <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">✎</span><b class="lane-n">·</b></span><h3>Unfinished</h3></header>
+      <p class="lane-sub">Drafts and branches of this fork that never landed</p>
       <div class="lane-cards"><div class="lcard skel"></div><div class="lcard skel"></div><div class="lcard skel short"></div></div>
     </div>
     <div class="lane" data-lane="review">
-      <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">◎</span><b class="lane-n">·</b></span><h3>In review</h3></header>
-      <p class="lane-sub">Pull requests waiting on a look or a fix</p>
+      <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">◎</span><b class="lane-n">·</b></span><h3>Not merged</h3></header>
+      <p class="lane-sub">Pull requests still open on this fork</p>
       <div class="lane-cards"><div class="lcard skel"></div><div class="lcard skel"></div><div class="lcard skel short"></div></div>
     </div>
     <div class="lane" data-lane="landing">
-      <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">⇣</span><b class="lane-n">·</b></span><h3>Landing</h3></header>
-      <p class="lane-sub">Checked as a bundle, then pushed to main</p>
+      <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">⇣</span><b class="lane-n">·</b></span><h3>Main</h3></header>
+      <p class="lane-sub">Its last change and its last checks</p>
       <div class="lane-cards"><div class="lcard skel"></div><div class="lcard skel"></div><div class="lcard skel short"></div></div>
     </div>
     <div class="lane" data-lane="landed">
       <header class="lane-head"><span class="lane-icon"><span aria-hidden="true">✓</span><b class="lane-n">·</b></span><h3>Landed</h3></header>
-      <p class="lane-sub">The newest pushes to main</p>
+      <p class="lane-sub">The last pushes to main</p>
       <div class="lane-cards"><div class="lcard skel"></div><div class="lcard skel"></div><div class="lcard skel short"></div></div>
     </div>
     </div>
@@ -171,7 +170,9 @@
       <p class="eyebrow">By the numbers</p>
       <h2>First the translation, now native Rust</h2>
       <p class="sub">In October, slaterain translated the game into Rust, function by function, and marked each with its original address.
-        Since November, we've been rewriting them in native Rust and checking each against the original.</p>
+        In November and December, they were all rewritten in native Rust and checked against the original.
+        Work on this fork has stopped, and this page stays as a snapshot of the finished conversion.
+        Ongoing work is in the <a data-link="mci_repo" href="#">Mojave Conservation Initiative</a>.</p>
     </div>
     <div class="stats" id="climb-stats"></div>
   </section>
