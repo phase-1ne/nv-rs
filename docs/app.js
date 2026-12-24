@@ -656,6 +656,8 @@ function bugHunts(config) {
 // One download button per system, like a software download page: each links to that system's
 // file in the fork's latest playtest release, and the visitor's own system comes first. The line
 // under them names the exact build: its release, commit, date and native count.
+// A release also holds a .CHECKED.txt per system, so only the packages count.
+const PACKAGE = /\.(zip|tar\.gz)$/i;
 const SYSTEMS = [
   { key: "windows", name: "Windows", needs: "Windows 10 or 11, 64-bit" },
   { key: "linux", name: "Linux", needs: "x86-64, glibc 2.34+, Vulkan" },
@@ -677,8 +679,8 @@ function downloads(data, config) {
   const mine = visitorSystem();
   const mb = (b) => `${Math.round(b / 1e6)} MB`;
   const buttons = [...SYSTEMS].sort((a, b) => (b.key === mine) - (a.key === mine)).map((sys) => {
-    const asset = r.assets.find((a) => new RegExp(sys.key, "i").test(a.name));
-    if (!asset) return el("span", { class: "dl soon" }, el("b", { text: sys.name }), el("small", { text: "coming soon" }));
+    const asset = r.assets.find((a) => PACKAGE.test(a.name) && new RegExp(sys.key, "i").test(a.name));
+    if (!asset) return el("span", { class: "dl soon" }, el("b", { text: sys.name }), el("small", { text: "not in this release" }));
     return el("a", { class: `dl ${sys.key === mine ? "mine" : ""}`, href: asset.url, title: asset.name },
       el("b", { text: `Download for ${sys.name}` }), el("small", { text: `${sys.needs} · ${mb(asset.bytes)}` }));
   });
@@ -844,7 +846,7 @@ function weeklyChart(a) {
 // Each badge: who can hold it (person or agent), its rule over the refreshed data, and how it is earned.
 // Badges in one group are tiers: a holder shows only the highest.
 const BADGES = [
-  { id: "founder", for: "person", icon: "🏛️", name: "Founder", tier: "legend", how: "Started nv-rs and leads it.", test: (p, c) => p.name === c.creator },
+  { id: "founder", for: "person", icon: "🏛️", name: "Founder", tier: "legend", how: "Started nv-rs.", test: (p, c) => p.name === c.creator },
   { id: "rosetta", for: "person", icon: "📜", name: "Rosetta Stone", tier: "legend", how: "Translated 10,000+ of the game's functions into Rust.", test: (p) => p.translated >= 10000 },
   { id: "n10k", group: "native", for: "person", icon: "⚡", name: "Native 10k", tier: "gold", how: "10,000+ functions made native in commits they wrote or co-wrote.", test: (p) => p.native >= 10000 },
   { id: "n5k", group: "native", for: "person", icon: "⚡", name: "Native 5k", tier: "silver", how: "5,000+ functions made native.", test: (p) => p.native >= 5000 },
@@ -911,7 +913,7 @@ function badgeWall(badges) {
         el("div", { class: "w-icon", text: b.icon }),
         el("div", { class: "w-name", text: b.name }),
         el("div", { class: "w-how", text: b.how }),
-        el("div", { class: "w-who", text: who.length ? who.join(", ") : "No one has earned this yet" }));
+        el("div", { class: "w-who", text: who.length ? who.join(", ") : "No one earned this" }));
     })),
   ];
   $("#badge-wall").replaceChildren(...section("person", "Contributors"), ...section("agent", "Agents"));
