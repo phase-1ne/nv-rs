@@ -228,11 +228,11 @@ function climb(data, config, d) {
   }
   svg.append(fut);
 
-  // Today: a pulsing dot on the end of the native line.
+  // The last count: a dot on the end of the native line.
   const today = el("g", { class: "fade" });
   today.append(el("circle", { cx: x(tNow), cy: y(data.native), r: 6, fill: "#ffb547", class: reduced ? "" : "pulse" }));
   today.append(el("circle", { cx: x(tNow), cy: y(data.native), r: 5, fill: "#ffb547", stroke: "#0b0910", "stroke-width": 2 }));
-  if (W >= 560) today.append(el("text", { x: x(tNow) - 10, y: y(data.native) - 14, "text-anchor": "end", class: "halo", style: "fill:#fff;font-weight:600;font-size:14px", text: `${fmt(data.native)} today` }));
+  if (W >= 560) today.append(el("text", { x: x(tNow) - 10, y: y(data.native) - 14, "text-anchor": "end", class: "halo", style: "fill:#fff;font-weight:600;font-size:14px", text: `${fmt(data.native)} native` }));
   svg.append(today);
 
   // Hover: the nearest landing on main.
@@ -321,7 +321,7 @@ function escapeHtml(s) {
 function stats(data, d) {
   const items = [
     [fmt(d.total), "functions translated into Rust, each checked against the original", ""],
-    [fmt(data.native), `native today (${pct(data.native, d.total)})`, "hot"],
+    [fmt(data.native), `native (${pct(data.native, d.total)})`, "hot"],
     ...(data.upstream ? [[fmt(data.upstream.native), `native on upstream main, unchanged since ${date(data.upstream.last_native_change.t, { day: "numeric", month: "short" })}`, ""]] : []),
     ...(d.fork ? [[`+${fmt(d.fork.gain)}`, `made native on the community fork since ${date(d.fork.t, { day: "numeric", month: "short" })}`, "cool"]] : []),
     [fmt(d.total - data.native), "functions left to make native", ""],
@@ -363,7 +363,7 @@ function milestones(data, config, d) {
       text: config.fork_story.text.replace("{upstream}", fmt(d.fork.native_at_start)),
       merges, mergedTotal: merges.reduce((a, m) => a + m.adds, 0) });
   }
-  items.push({ t: data.commit_time, title: "Today", text: `${pct(data.native, d.total)} of the game runs as native Rust.`, n: `${fmt(data.native)} native`, today: true });
+  items.push({ t: data.commit_time, title: "The last change on main", text: `${pct(data.native, d.total)} of the game's functions have a native Rust version. Work continues at the Mojave Conservation Initiative.`, n: `${fmt(data.native)} native`, today: true });
   items.sort((a, b) => a.t - b.t);
   const list = items.map((it) =>
     el("li", { class: `reveal ${it.today ? "today" : ""} ${it.fork ? "fork" : ""} ${it.tag ? "tagged" : ""}` },
@@ -727,7 +727,7 @@ function agentsPanel(data, config, badges) {
   const a = data.agents;
   if (!a) return;
   const span = (r) => r.first ? `${date(r.first, { day: "numeric", month: "short" })} to ${date(r.last, { day: "numeric", month: "short" })}` : "";
-  $("#agents-note").textContent = "We use AI coding agents to build almost all of nv-rs. People choose the work, review it and decide what to merge. " +
+  $("#agents-note").textContent = "AI coding agents built almost all of nv-rs. People chose the work, reviewed it and decided what to merge. " +
     `These counts come from engine commits. Every number is a floor. Upstream squash merges drop AI co-author lines, and ${fmt(a.untraced.commits)} engine commits name no agent.`;
 
   const realModels = Object.keys(a.models).filter(named);
@@ -786,8 +786,8 @@ function agentsPanel(data, config, badges) {
   }));
   growBars($("#efforts"));
 
-  const stages = [["lead", "Lead", "Plans the train and hands out batches"], ["batch", "Batch workers", "Make one batch native each"],
-    ["repair", "Repair workers", "Fix what review and the checks found"], ["train", "Train prep", "Combines the ready batches for main"]];
+  const stages = [["lead", "Lead", "Planned the train and handed out batches"], ["batch", "Batch workers", "Made one batch native each"],
+    ["repair", "Repair workers", "Fixed what review and the checks found"], ["train", "Train prep", "Combined the ready batches for main"]];
   $("#pipeline").replaceChildren(...stages.flatMap(([role, title, what], i) => {
     const rows = Object.entries(a.models).map(([m, r]) => [m, (r.roles || {})[role] || 0]).filter(([, n]) => n);
     const card = el("div", { class: "stage" }, el("div", { class: "s-title", text: title }), el("div", { class: "s-what", text: what }),
@@ -1027,6 +1027,8 @@ function ago(t) {
   return `${Math.round(s / DAY)} d ago`;
 }
 
+const stamp = (t) => date(t / 1000, { day: "numeric", month: "long", year: "numeric" });
+const plural = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const minutes = (t) => `${Math.max(1, Math.round(t / 60e3))} min`;
 
@@ -1068,9 +1070,11 @@ function liveBoard(data) {
   const runs = (useApi ? live.api.runs : s.runs || []).filter((r) => CHECKS.includes(r.path));
   const notes = s.pull_notes || {};
   const now = Date.now();
-  // Upstream's claims come from the snapshot; the fork's from the browser when it asked last.
+  // The snapshot also holds the claims still open upstream. They are no work on this fork, so the board only counts
+  // them in a note. The fork's own claims come from the browser when it asked last.
   const forkClaim = (c) => c.html_url.includes(`/${REPO}/`);
-  const claims = useApi && live.api.claims ? [...(s.claims || []).filter((c) => !forkClaim(c)), ...live.api.claims] : s.claims || [];
+  const upstreamClaims = (s.claims || []).filter((c) => !forkClaim(c)).length;
+  const claims = useApi && live.api.claims ? live.api.claims : (s.claims || []).filter(forkClaim);
 
   const landingPulls = pulls.filter((p) => p.labels.some((l) => l.name === LANDING_LABEL));
   const open = pulls.filter((p) => !landingPulls.includes(p));
@@ -1114,7 +1118,7 @@ function liveBoard(data) {
   }
   landed = landed.slice(0, 6).map((l) => ({ ...l, ...landingGain(l, data.points) }));
 
-  return { work, review, landing, mainCI, landed, typical: s.typical || {}, jobs: s.jobs || {}, useApi };
+  return { work, upstreamClaims, review, landing, mainCI, landed, typical: s.typical || {}, jobs: s.jobs || {}, useApi };
 }
 
 function liveMode() {
@@ -1158,7 +1162,7 @@ function progressBar(start, typical, cls = "") {
 
 function ciChip(runs) {
   const state = ciState(runs);
-  if (!state) return chip("no CI yet", "dim");
+  if (!state) return chip("no CI run", "dim");
   if (state === "running") {
     const start = Math.min(...runs.filter((r) => r.status === "in_progress").map((r) => toMs(r.run_started_at)));
     return el("span", { class: "lchip run" }, "CI running ", el("span", { class: "elapsed", "data-start": start }));
@@ -1211,7 +1215,7 @@ function reviewCard({ p, withAuthor, ci }, board, config) {
   return lcard({ key: `pr-${p.number}`, href: p.html_url, cls: withAuthor ? "author" : "ready", avatar: avatarOf(p.user, config), title: p.title,
     meta: [chip(`#${p.number}`, "mono"), el("span", {}, who(p.user, config), " · opened ", agoSpan(toMs(p.created_at)))],
     extra: el("div", { class: "lcard-status" },
-      el("span", { class: `state ${withAuthor ? "wait" : "go"}`, text: withAuthor ? "Back with the author" : "Waiting for review" }),
+      el("span", { class: `state ${withAuthor ? "wait" : "go"}`, text: withAuthor ? "Left with the author" : "Not merged" }),
       ciChip(ci)) });
 }
 
@@ -1246,7 +1250,7 @@ function setLane(key, count, cards, more) {
   else countTo(n, from, count);
   lane.classList.toggle("busy", count > 0);
   const box = lane.querySelector(".lane-cards");
-  box.replaceChildren(...cards, more || []);
+  box.replaceChildren(...cards, ...[more].flat().filter(Boolean));
   box.querySelectorAll(".lcard").forEach((c, i) => {
     c.style.animationDelay = `${i * 70}ms`;
     if (live.seen && c.dataset.key && !live.seen.has(c.dataset.key)) c.classList.add("fresh");
@@ -1280,20 +1284,21 @@ function drawLive(data, config) {
     const known = Boolean(live.snap || live.api);
     setLane("work", live.snap ? board.work.length : null,
       board.work.length ? board.work.slice(0, MAX_CARDS).map((w) => workCard(w, config))
-        : [emptyCard(live.snap ? "No open claims or branches right now." : "Claims and branches arrive with the next snapshot.", { href: links.mci_issues, text: "Find work at MCI →" })],
-      moreLink(board.work.length, links.claims, "on GitHub"));
+        : [emptyCard(live.snap ? "Nothing was left unfinished." : "The snapshot didn't load.", { href: links.mci_issues, text: "Find work at MCI →" })],
+      [moreLink(board.work.length, links.pulls, "on GitHub"),
+        board.upstreamClaims ? emptyCard(`Upstream still has ${plural(board.upstreamClaims, "old claim")} open. They aren't work on this fork.`, { href: links.claims, text: "See them on slaterain/nv-rs →" }) : null]);
     setLane("review", known ? board.review.length : null,
       board.review.length ? board.review.slice(0, MAX_CARDS).map((r) => reviewCard(r, board, config))
-        : [emptyCard(known ? "Nothing is waiting for review." : "Pull requests arrive with the next answer from GitHub.", { href: links.pulls, text: "Open pull requests →" })],
+        : [emptyCard(known ? "No pull request was left open." : "GitHub didn't answer.", { href: links.pulls, text: "Pull requests on GitHub →" })],
       moreLink(board.review.length, links.pulls, "pull requests"));
     const lastLanded = board.landed[0];
-    setLane("landing", board.landing.length, [
+    setLane("landing", board.landing.length || null, [
       ...(board.landing.length ? board.landing.map((l) => landingCard(l, config))
         : [el("div", { class: "lcard idle" },
-          el("div", { class: "idle-head" }, el("i", { class: "idle-dot" }), el("b", { text: "No bundle landing right now" })),
+          el("div", { class: "idle-head" }, el("i", { class: "idle-dot" }), el("b", { text: "Work on this fork has stopped" })),
           lastLanded ? el("p", {}, "Main last moved ", agoSpan(lastLanded.t), ".") : null)]),
       board.mainCI.length ? el("div", { class: "lcard ci-card" },
-        el("div", { class: "ci-head" }, el("b", { text: "CI on main" }), el("span", { text: "runs after each push; landings don't wait for it" })),
+        el("div", { class: "ci-head" }, el("b", { text: "CI on main" }), el("span", { text: "the last run of each workflow" })),
         board.mainCI.map((m) => ciRow(m, board))) : null,
     ].filter(Boolean));
     setLane("landed", board.landed.length, board.landed.map((l) => landedCard(l, config, data)));
@@ -1302,12 +1307,12 @@ function drawLive(data, config) {
     const mainRunning = board.mainCI.find((m) => m.run.status === "in_progress");
     const mainWord = mainRunning ? "main CI running" : board.mainCI.length ? `main CI ${ciState(board.mainCI.map((m) => m.run))}` : null;
     const parts = known
-      ? [`${board.work.length} at work`, `${board.review.length} in review`, board.landing.length ? `${board.landing.length} landing` : "landing idle", mainWord].filter(Boolean)
+      ? ["work here has stopped", `${board.work.length} unfinished`, plural(board.review.length, "open pull request"), board.landing.length ? `${board.landing.length} landing` : null, mainWord].filter(Boolean)
       : [lastLanded ? `main moved ${ago(lastLanded.t)}` : "showing what landed"];
     $("#live-totals").textContent = parts.join(" · ");
     $("#live-pill-text").textContent = parts.join(" · ");
     document.documentElement.dataset.live = mode;
-    $("#live-mode").textContent = { live: "Live", snapshot: "Snapshot", resting: "Resting" }[mode];
+    $("#live-mode").textContent = { live: "From GitHub", snapshot: "Snapshot", resting: "Offline" }[mode];
     $("#live-note").replaceChildren(...liveNote(mode, config));
   }
   tickLive();
@@ -1315,20 +1320,18 @@ function drawLive(data, config) {
 
 function liveNote(mode, config) {
   const snapAt = live.snap && toMs(live.snap.generated);
-  const landingHow = "A bundle shows under Landing while its pull request carries the landing label. Its hour-long check runs off GitHub, so only the push to main and the CI after it appear here.";
   if (mode === "live") {
-    return [`Your browser asked GitHub at ${clock(live.apiAt)} and asks again every ${LIVE_EVERY / 60e3} minutes while this tab is open.`,
-      snapAt ? ` Claims and branches come from the site's snapshot of ${clock(snapAt)}.` : "", " ", landingHow];
+    return [`Pull requests and checks are from GitHub, asked at ${clock(live.apiAt)}.`,
+      snapAt ? ` Branches and upstream's claims are from the site's snapshot of ${stamp(snapAt)}.` : ""];
   }
   if (mode === "snapshot") {
     const why = live.limitedUntil > Date.now()
       ? `GitHub's hourly limit for live requests from your network is used up until ${clock(live.limitedUntil)}`
       : "GitHub didn't answer your browser just now";
-    return [`${why}, so the board shows the site's snapshot from ${clock(snapAt)}. The site refreshes it every 15 minutes. `, landingHow];
+    return [`${why}, so the board shows the site's snapshot of ${stamp(snapAt)}.`];
   }
-  return ["GitHub didn't answer just now, so the board shows only what landed. It tries again in a few minutes. Meanwhile, see the ",
-    el("a", { href: config.links.pulls, target: "_blank", rel: "noopener", text: "open pull requests" }), " and the ",
-    el("a", { href: config.links.claims, target: "_blank", rel: "noopener", text: "claims" }), " on GitHub."];
+  return ["GitHub didn't answer just now, so the board shows only what landed. See the ",
+    el("a", { href: config.links.pulls, target: "_blank", rel: "noopener", text: "open pull requests" }), " on GitHub."];
 }
 
 // Clocks, elapsed times and progress bars, every second, without redrawing the cards.
@@ -1345,8 +1348,8 @@ function tickLive() {
   const when = $("#live-when");
   if (mode === "live") when.replaceChildren("updated ", agoSpan(Math.max(live.apiAt, toMs(live.snap && live.snap.generated))));
   else if (mode === "snapshot") when.replaceChildren("from ", agoSpan(toMs(live.snap.generated)),
-    live.limitedUntil > now ? ` · live again at ${clock(live.limitedUntil)}` : "");
-  else if (mode === "resting") when.textContent = "trying again shortly";
+    live.limitedUntil > now ? ` · GitHub again at ${clock(live.limitedUntil)}` : "");
+  else if (mode === "resting") when.textContent = "GitHub didn't answer";
 }
 
 async function refreshLive(data, config) {
