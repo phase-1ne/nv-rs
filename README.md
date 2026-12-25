@@ -37,8 +37,9 @@ If you helped here, thank you. There's plenty left to do, and we'd love to have 
 - **Write code?** [Pick a task](https://github.com/phase-1ne/mojave-ci/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)
   and read the [contributor guide](https://github.com/phase-1ne/mojave-ci/blob/main/CONTRIBUTING.md).
   Work you already submitted to nv-rs doesn't need to be submitted again.
-- **Just curious?** Say hello on the [MCI Discord](https://discord.gg/c4G6PZBrdK) or look around
-  the [website](https://mojaveconservationinitiative.org/).
+- **Just curious?** Say hello on the [MCI Discord](https://discord.gg/c4G6PZBrdK), look around
+  the [website](https://mojaveconservationinitiative.org/) or explore the
+  [3D map of the Mojave](https://mojaveconservationinitiative.org/map).
 
 ## For upstream
 
